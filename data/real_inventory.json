@@ -1,0 +1,398 @@
+[
+  {
+    "sku": "SAL-001",
+    "description": "SALA 3-2-1  HOUSTON · Tapiz PREMIUM VELVET · Color BLACK",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-002",
+    "description": "SALA 3-2-1  HOUSTON · Tapiz INDONESIA · Color AHSGREY (NOTA ESTA EXIVIDA EN SUCURSAL)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-003",
+    "description": "SALA 3-2-1  TOKIO · Tapiz COSMOS · Color MARBLE",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-004",
+    "description": "SALA 3-2-1  MILAN · Tapiz LEATHER SUEDE · Color WOLF",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-005",
+    "description": "SALA 3-2-1  MILAN · Tapiz LEATHER SUEDE · Color GREY",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-006",
+    "description": "SALA DENVER 3-2-RECLINABLE · Tapiz BIG BEAR · Color DARK GREY",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-007",
+    "description": "SALA DENVER 3-2-RECLINABLE · Tapiz BIG BEAR · Color SAND",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-008",
+    "description": "SALA CALIFORNIA MODULAR · Tapiz COSMOS · Color ELEPHANT",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-009",
+    "description": "SALA HOUSTON3-2-1 · Tapiz INDONESIA · Color NUT",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-010",
+    "description": "SALA MONACO ESCUADRA · Tapiz NAPOLI · Color OXFORD",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-011",
+    "description": "SALA MONACO ESCUADRA · Tapiz GIRONA · Color CANELA",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-012",
+    "description": "SALA PARIS 3-2-1 · Tapiz BIG BEAR · Color COCOA",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-013",
+    "description": "SALA PARIS 3-2-1 · Tapiz JAYDEN · Color STEEL",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-014",
+    "description": "SALA TOKIO 3-2-1 · Tapiz GIRONA · Color CANELA",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-015",
+    "description": "SALA MONACO ESCUADRA · Tapiz GIRONA · Color CANELA",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-016",
+    "description": "SALA DENVER 3-2-RECLINABLE · Tapiz COSMOS · Color COCOA [APARTADA #420 · SUCURSAL / Bodega]",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-017",
+    "description": "SALA LIVORNO 3-2-1 · Tapiz COSMOS · Color MARBLE [APARTADA #402 · SUCURSAL / Bodega]",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "SAL-018",
+    "description": "SALA TORONTO 3-2-1 · Tapiz JAYDEN · Color GRAVEL [APARTADA #788 · SANTA ANA / CASA GIL.]",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-001",
+    "description": "VIDRIO PEDIDO NAVISA 190*106 · PARA MESAS MONTSE DE 190 (1 ES PARA UNA ENTREGA DE SUC)",
+    "category": "Muebles",
+    "stock_matriz": 4,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-002",
+    "description": "VIDRIO PEDIDO NAVISA 229*109 · PARA MESA DE ONIX DE 230 (PARA NO 0336 SUC)",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-003",
+    "description": "VIDRIO PEDIDO NAVISA 109,5*229 · PARA MESA DE ONIX DE 200 S/ARENERO (PARA MAT NOTA 0342 · 46368.0)",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-004",
+    "description": "VIDRIO 6MM 230*110 · PARA MESA MONTSE (ESTA EN OFICINA · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-005",
+    "description": "VIDRIO 6MM 190*110 · PARA MESA MONTSE (1 EN OFICINA Y OTRA EN SUC · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 2,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-006",
+    "description": "VIDRIO 6MM 153*110 · PARA MESA MONTSE (1 EN OFICINA · 1 DISPONIBLE Y 1 APARTADO PARA MATRIZ)",
+    "category": "Muebles",
+    "stock_matriz": 2,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-007",
+    "description": "VIDRIO 6MM 160*100 · PARA MESA CARLA (OFICINA · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-008",
+    "description": "VIDRIO 6MM 100*100 · PARA MESA CARLA (OFICINA · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-009",
+    "description": "VIDRIO 6MM 198*38 · PARA TEPEACA (ESTA EN SUCURSAL · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 3,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-010",
+    "description": "VIDRIO 6MM 199,2*99,4 · PARA MESA ONIX de 200 (ESTA EN SUCURSAL · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-011",
+    "description": "VIDRIO 6MM 229.8*110.1 · MEDIDA ESPECIAL PARA MESA ONIX (OFICINA · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-012",
+    "description": "VIDRIO 6MM 128*34 · PARA CREDENZA DE ONIX (ESTA EN SUCURSAL · DISPONIBLES)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-013",
+    "description": "VIDRIO 6MM 229.7*109.4 · PARA COMEDOR RIVERA S/TOMAS (EXIBICION EN SUC · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-014",
+    "description": "VIDRIO 6MM 149.8*29.8 · PARA CONSOLA ZARAGOZA (SUCURSA 1 EXHIBIDO · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 2,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-015",
+    "description": "VIDRIO 6MM 59.8*41.8 · PARA BURO MAZATLAN (ESTAN EN SUC,2 ESTAN EXHIBIDOS · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 5,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-016",
+    "description": "VIDRIO 6MM 197.8*37.8 · PARA TEPEACA (OFICINA · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 2,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-017",
+    "description": "VIDRIO 6MM 115.6*37.7 · PARA TOCADOR HOLANDA (ESTA EXIBIDO EN SUC · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-018",
+    "description": "VIDRIO 6MM 197*98,5 · PARA MESA ARENERO ONIX DE 200 (ESTA EXIBIDO EN SUC · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-019",
+    "description": "VIDRIO 6MM 228.8*109.8 · PARA MESA ONIX DE 230 (ESTA EN SUCURSAL · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-020",
+    "description": "VIDRIO 6MM 170 DE DIMETRO DE 9 MM OSCURO · PARA MESA CESAR (ESTA EN SUCURSAL · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-021",
+    "description": "VIDRIO 6MM 160*38 · PARA BUFFET CELIS CUBIERTA ONIX (ESTA EN SUCURSAL EXHIBIDO · DISPONIBLE)",
+    "category": "Muebles",
+    "stock_matriz": 0,
+    "stock_sucursal": 1,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-022",
+    "description": "VIDRIO 6MM  ·  ( · )",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-023",
+    "description": "VIDRIO 6MM 336.0 · MESA ONIX ARENERO S/R (230*110 · 46352.0)",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-024",
+    "description": "VIDRIO 6MM 336.0 · BUFFET CELIS CUB ONIX (160.0 · 46352.0)",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-025",
+    "description": "VIDRIO 6MM  ·  ( · )",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  },
+  {
+    "sku": "VID-026",
+    "description": "VIDRIO 6MM  ·  ( · )",
+    "category": "Muebles",
+    "stock_matriz": 1,
+    "stock_sucursal": 0,
+    "unit_price": 0,
+    "min_stock": 1
+  }
+]

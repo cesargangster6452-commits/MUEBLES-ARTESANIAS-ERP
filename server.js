@@ -76,7 +76,7 @@ try {
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 
-// Auto-migración segura v2 -> v3 para columnas nuevas sin borrar datos existentes
+// Auto-migración segura v2 -> v3 -> v4 para columnas y secuencias nuevas
 function ensureColumn(table, colDef) {
   const colName = colDef.split(/\s+/)[0];
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
@@ -84,6 +84,20 @@ function ensureColumn(table, colDef) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${colDef};`);
   }
 }
+db.exec(`
+  CREATE TABLE IF NOT EXISTS studio_sequences (
+    prefix TEXT PRIMARY KEY,
+    last_number INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    subscription_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
+  );
+`);
 ensureColumn('catalog_items', "layaway_phone TEXT DEFAULT ''");
 ensureColumn('calendar_events', "assigned_driver TEXT DEFAULT 'conductor1'");
 ensureColumn('calendar_events', "delivery_status TEXT DEFAULT 'Pendiente'");
@@ -135,6 +149,7 @@ const DRIVER_VEHICLE = {
 const FULL_ADMIN_PERMS = {
   subirNotas: true,
   editarFotosNotas: true,
+  estudioFotografico: true,
   verCatalogo: true,
   editarCatalogoFotos: true,
   reportarDesdeCatalogo: true,
@@ -154,6 +169,7 @@ const FULL_ADMIN_PERMS = {
 const ADMINISTRADORA_PERMS = {
   subirNotas: true,
   editarFotosNotas: true,
+  estudioFotografico: true,
   verCatalogo: true,
   editarCatalogoFotos: false,
   reportarDesdeCatalogo: true,
@@ -173,12 +189,13 @@ const ADMINISTRADORA_PERMS = {
 const WORKER_PERMS_STD = {
   subirNotas: true,
   editarFotosNotas: true,
+  estudioFotografico: false, // Solo Desarrollador, Admin y Administradora
   verCatalogo: true,
   editarCatalogoFotos: false,
   reportarDesdeCatalogo: true,
   liberarApartado: false,
   verInventarioAmbasTiendas: true,
-  gestionarCaja: true,
+  gestionarCaja: false, // MÓDULO 3: Caja exclusiva de Admin, Desarrollador y Administradora
   verCalendarioOperativo: true,
   verRutaAsignadaGoogleMaps: true,
   confirmarEntrega: true,
@@ -192,12 +209,15 @@ const WORKER_PERMS_STD = {
 const WORKER_PERMS_NO_PHOTO_EDIT = {
   ...WORKER_PERMS_STD,
   editarFotosNotas: false,
-  editarCatalogoFotos: false
+  editarCatalogoFotos: false,
+  estudioFotografico: false,
+  gestionarCaja: false
 };
 
 const DRIVER_PERMS = {
   subirNotas: false,
   editarFotosNotas: false,
+  estudioFotografico: false,
   verCatalogo: false,
   editarCatalogoFotos: false,
   reportarDesdeCatalogo: false,
@@ -235,8 +255,12 @@ function ensureUsersSeeded() {
   for (const u of DEFAULT_USERS) {
     ins.run(u.username, hashPassword(u.password), u.display_name, u.role, u.unit, JSON.stringify(u.permissions), now);
   }
-  // Asegurar que desarrollador y admin tengan devTools: true incluso en DB migrada
+  // Sincronizar permisos actualizados (Estudio Fotográfico y Caja exclusiva para Admin/Dev/Administradora)
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('desarrollador', 'admin')`).run(JSON.stringify(FULL_ADMIN_PERMS));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'administradora'`).run(JSON.stringify(ADMINISTRADORA_PERMS));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('matriz1', 'sucursal1', 'sucursal2')`).run(JSON.stringify(WORKER_PERMS_STD));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz2'`).run(JSON.stringify(WORKER_PERMS_NO_PHOTO_EDIT));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('conductor1', 'conductor2')`).run(JSON.stringify(DRIVER_PERMS));
 }
 
 function makeCatalogSvgPlaceholder(title, subtitle, accentColor = '#00f2fe') {
@@ -292,139 +316,50 @@ function seedDemoData(forceReset = false) {
       INSERT INTO inventory (sku, description, category, stock_matriz, stock_sucursal, unit_price, min_stock)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
-    const initialInventory = [
-      ['MUE-001', 'Comedor Roble 6 sillas', 'Muebles', 4, 2, 15000, 2],
-      ['MUE-002', 'Credenza Nogal 1.80m', 'Muebles', 3, 1, 11500, 2],
-      ['MUE-003', 'Mesa de Centro Parota', 'Muebles', 5, 3, 8900, 2],
-      ['ART-001', 'Jarrón de Barro Policromado', 'Artesanías', 14, 18, 750, 5],
-      ['ART-002', 'Alebrije Tallado Copal', 'Artesanías', 8, 6, 1200, 4],
-      ['ART-003', 'Tapete Telar de Pedal', 'Artesanías', 6, 4, 2800, 3],
-      ['ART-004', 'Lámpara Palma Tejida', 'Artesanías', 9, 5, 1150, 3]
-    ];
-    for (const row of initialInventory) insInv.run(...row);
+    let realInv = [];
+    try {
+      const invFile = path.join(__dirname, 'data', 'real_inventory.json');
+      if (fs.existsSync(invFile)) realInv = JSON.parse(fs.readFileSync(invFile, 'utf8'));
+    } catch (_) {}
+    for (const row of realInv) {
+      insInv.run(row.sku, row.description, row.category || 'Muebles', row.stock_matriz || 0, row.stock_sucursal || 0, row.unit_price || 0, row.min_stock || 1);
+    }
 
     const insCat = db.prepare(`
       INSERT INTO catalog_items (
         id, sku, title, category, description, price, stock_matriz, stock_sucursal,
-        image_url, folder_status, created_by, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Disponible', 'admin', ?)
+        image_url, folder_status, layaway_note_no, layaway_client, layaway_decoracion, created_by, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', ?)
     `);
     const nowIso = new Date().toISOString();
-    const initialCatalog = [
-      ['CAT-001', 'MUE-001', 'Comedor Roble 6 Sillas (Cubierta Mármol)', 'Comedores', 'Comedor artesanal en roble con cubierta de mármol natural y 6 sillas tapizadas.', 15000, 4, 2, makeCatalogSvgPlaceholder('Comedor Roble 6 Sillas', 'Cubierta Mármol · $15,000 MXN', '#00f2fe')],
-      ['CAT-002', 'MUE-002', 'Credenza Nogal 1.80m', 'Muebles', 'Credenza fina en madera de nogal con 4 puertas talladas y acabado mate.', 11500, 3, 1, makeCatalogSvgPlaceholder('Credenza Nogal 1.80m', 'Madera Nogal · $11,500 MXN', '#38bdf8')],
-      ['CAT-003', 'MUE-003', 'Mesa de Centro Parota', 'Muebles', 'Mesa de centro en losa sólida de parota con base metálica negra.', 8900, 5, 3, makeCatalogSvgPlaceholder('Mesa de Centro Parota', 'Parota Sólida · $8,900 MXN', '#a855f7')],
-      ['CAT-004', 'ART-001', 'Jarrón de Barro Policromado', 'Jarrones y Floreros', 'Pieza hecha a mano con detalles dorados y esmalte cerámico.', 750, 14, 18, makeCatalogSvgPlaceholder('Jarrón Barro Policromado', 'Artesanía · $750 MXN', '#f59e0b')],
-      ['CAT-005', 'ART-003', 'Tapete Telar de Pedal', 'Decoración', 'Tapete tejido en lana natural en telar de pedal 2.00 x 1.50m.', 2800, 6, 4, makeCatalogSvgPlaceholder('Tapete Telar de Pedal', 'Decoración · $2,800 MXN', '#10b981')],
-      ['CAT-006', 'ART-004', 'Lámpara Palma Tejida', 'Iluminación y Accesorios', 'Lámpara colgante artesanal tejida en palma natural.', 1150, 9, 5, makeCatalogSvgPlaceholder('Lámpara Palma Tejida', 'Accesorios · $1,150 MXN', '#fb7185')]
-    ];
-    for (const c of initialCatalog) insCat.run(...c, nowIso);
-
-    const insTx = db.prepare(`
-      INSERT INTO transactions (
-        id, timestamp, receipt_image_url, location_unit, client, movement_type,
-        payment_method, subtotal_muebles, subtotal_artesanias, total_venta,
-        deposit_amount, note_number, layaway_date, layaway_due_date, decoracion_detalle,
-        requires_delivery, delivery_date, delivery_address, origin_location, special_dispatch, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    const insItem = db.prepare(`
-      INSERT INTO transaction_items (transaction_id, category, description, quantity, unit_price)
-      VALUES (?, ?, ?, ?, ?)
-    `);
-
-    const initialTxs = [
-      {
-        id: 'TX-20261122-01', timestamp: '2026-11-22T04:12:00', receipt_image_url: 'gdrive://matriz/notas/IMG_20261122_01.jpg',
-        location_unit: 'Matriz', client: 'Familia Mendoza', movement_type: 'Venta', payment_method: 'Efectivo',
-        subtotal_muebles: 15000, subtotal_artesanias: 1500, total_venta: 16500, deposit_amount: 12000, note_number: 'Nota #01',
-        layaway_date: null, layaway_due_date: null, decoracion_detalle: '2 Jarrones de Barro Policromado + Comedor Roble',
-        requires_delivery: 1, delivery_date: '2026-11-25', delivery_address: 'Blvd. 16 de Septiembre 210, Apizaco, Tlaxcala',
-        origin_location: 'Sucursal Matriz', special_dispatch: 0, created_by: 'matriz1',
-        items: [['Muebles', 'Comedor Roble 6 sillas', 1, 15000], ['Artesanías', 'Jarrón de Barro Policromado', 2, 750]]
-      },
-      {
-        id: 'TX-20261122-02', timestamp: '2026-11-22T10:30:00', receipt_image_url: 'gdrive://sucursal/notas/IMG_20261122_02.jpg',
-        location_unit: 'Sucursal', client: 'Arq. Sofía Delgado', movement_type: 'Venta', payment_method: 'Tarjeta',
-        subtotal_muebles: 0, subtotal_artesanias: 6400, total_venta: 6400, deposit_amount: 6400, note_number: 'Nota #02',
-        layaway_date: null, layaway_due_date: null, decoracion_detalle: '3 Alebrijes + 1 Tapete Telar de Pedal',
-        requires_delivery: 0, delivery_date: null, delivery_address: null,
-        origin_location: 'Sucursal Centro', special_dispatch: 0, created_by: 'sucursal1',
-        items: [['Artesanías', 'Alebrije Tallado Copal', 3, 1200], ['Artesanías', 'Tapete Telar de Pedal', 1, 2800]]
-      },
-      {
-        id: 'TX-20261122-03', timestamp: '2026-11-22T11:45:00', receipt_image_url: 'gdrive://matriz/notas/VALE_20261122_03.jpg',
-        location_unit: 'Matriz', client: 'Fletes y Embalajes MX', movement_type: 'Gasto', payment_method: 'Efectivo',
-        subtotal_muebles: 850, subtotal_artesanias: 0, total_venta: 850, deposit_amount: 0, note_number: 'Vale #03',
-        layaway_date: null, layaway_due_date: null, decoracion_detalle: 'Flete y emplaye entrega urgente',
-        requires_delivery: 0, delivery_date: null, delivery_address: null,
-        origin_location: 'Sucursal Matriz', special_dispatch: 0, created_by: 'matriz1',
-        items: [['Muebles', 'Flete y emplaye entrega urgente', 1, 850]]
-      },
-      {
-        id: 'TX-20261121-04', timestamp: '2026-11-21T16:20:00', receipt_image_url: 'gdrive://matriz/notas/IMG_20261121_04.jpg',
-        location_unit: 'Matriz', client: 'Hotel Casa Nogal', movement_type: 'Venta', payment_method: 'Transferencia',
-        subtotal_muebles: 23000, subtotal_artesanias: 4500, total_venta: 27500, deposit_amount: 27500, note_number: 'Nota #04',
-        layaway_date: null, layaway_due_date: null, decoracion_detalle: '2 Credenzas Nogal + 6 Jarrones Barro Policromado',
-        requires_delivery: 1, delivery_date: '2026-11-24', delivery_address: 'Av. Cuauhtémoc 450, Apizaco Centro, Tlaxcala',
-        origin_location: 'Bodega San Antonio Atotonilco', special_dispatch: 1, created_by: 'admin',
-        items: [['Muebles', 'Credenza Nogal 1.80m', 2, 11500], ['Artesanías', 'Jarrón de Barro Policromado', 6, 750]]
-      }
-    ];
-
-    for (const tx of initialTxs) {
-      insTx.run(
-        tx.id, tx.timestamp, tx.receipt_image_url, tx.location_unit, tx.client,
-        tx.movement_type, tx.payment_method, tx.subtotal_muebles, tx.subtotal_artesanias,
-        tx.total_venta, tx.deposit_amount, tx.note_number, tx.layaway_date, tx.layaway_due_date,
-        tx.decoracion_detalle, tx.requires_delivery, tx.delivery_date, tx.delivery_address,
-        tx.origin_location, tx.special_dispatch, tx.created_by
+    let realCat = [];
+    try {
+      const catFile = path.join(__dirname, 'data', 'real_catalog.json');
+      if (fs.existsSync(catFile)) realCat = JSON.parse(fs.readFileSync(catFile, 'utf8'));
+    } catch (_) {}
+    for (const c of realCat) {
+      insCat.run(
+        c.id, c.sku, c.title, c.category || 'Muebles', c.description || '',
+        c.price || 0, c.stock_matriz || 0, c.stock_sucursal || 0,
+        c.image_url, c.folder_status || 'Disponible',
+        c.layaway_note_no || null, c.layaway_client || null, c.layaway_decoracion || null,
+        nowIso
       );
-      for (const it of tx.items) insItem.run(tx.id, ...it);
     }
 
-    const insEv = db.prepare(`
-      INSERT INTO calendar_events (
-        id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
-        decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, special_dispatch,
-        cargo_volume_m3, cargo_length_m, cargo_height_m, assigned_driver, delivery_status,
-        client_phone, checklist_json, balance_to_collect, delivered
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
+    db.prepare(`INSERT INTO studio_sequences (prefix, last_number) VALUES ('B', 69) ON CONFLICT(prefix) DO UPDATE SET last_number = MAX(last_number, 69)`).run();
 
-    const initialEvents = [
-      ['EV-101', 'Matriz', 'Entrega', '2026-11-25', 'Entrega: Comedor Roble 6 sillas + 2 Jarrones', 'Familia Mendoza', 'Blvd. 16 de Septiembre 210, Apizaco, Tlaxcala', 16500, 12000, 'Nota #01', '2 Jarrones Barro Policromado', 'gdrive://matriz/notas/IMG_20261122_01.jpg', 'TX-20261122-01', 'Sucursal Matriz', 0, 4.8, 2.2, 1.05, 'conductor1', 'Pendiente', '2411001122', defaultChecklistForTitle('Comedor Roble 6 sillas', '2 Jarrones Barro Policromado'), 4500, 0],
-      ['EV-102', 'Matriz', 'Entrega', '2026-11-24', 'Entrega: 2 Credenzas Nogal + 6 Jarrones', 'Hotel Casa Nogal', 'Av. Cuauhtémoc 450, Apizaco Centro, Tlaxcala', 27500, 27500, 'Nota #04', '6 Jarrones Barro Policromado', 'gdrive://matriz/notas/IMG_20261121_04.jpg', 'TX-20261121-04', 'Bodega San Antonio Atotonilco', 1, 6.4, 1.8, 0.95, 'conductor1', 'Preparando en Bodega', '2412003344', defaultChecklistForTitle('2 Credenzas Nogal 1.80m', '6 Jarrones Barro Policromado'), 0, 0],
-      ['EV-103', 'Matriz', 'Entrada', '2026-11-22', 'Entrada Proveedor: 3 Mesas de Centro Parota', 'Maderería Sierra Sur', 'Calle Domingo Arenas, San Antonio Atotonilco, Tlaxcala', 14700, 0, 'ENT-01', '', 'gdrive://matriz/notas/IMG_20261122_ENT.jpg', 'MANUAL-ENT-1', 'Bodega San Antonio Atotonilco', 0, 3.5, 1.9, 1.0, 'conductor1', 'Pendiente', '', '[]', 0, 0],
-      ['EV-104', 'Sucursal', 'Salida', '2026-11-22', 'Salida Venta Directa: 3 Alebrijes + 1 Tapete', 'Arq. Sofía Delgado', 'Calle Xicohténcatl 701, Apizaco Centro, Tlaxcala', 6400, 6400, 'Nota #02', '3 Alebrijes + 1 Tapete', 'gdrive://sucursal/notas/IMG_20261122_02.jpg', 'TX-20261122-02', 'Sucursal Centro', 0, 1.2, 0.9, 0.6, 'conductor2', 'Entregado', '', '[]', 0, 1],
-      ['EV-106', 'Sucursal', 'Entrega', '2026-11-23', 'Entrega: Mesa Parota + 2 Lámparas Palma', 'Carlos Herrera', 'Calle Morelos 88, Apizaco, Tlaxcala', 11200, 11200, 'Nota #06', '2 Lámparas Palma Tejida', 'gdrive://sucursal/notas/IMG_20261118_06.jpg', 'TX-20261118-06', 'Sucursal Centro', 0, 3.8, 1.9, 0.95, 'conductor2', 'Pendiente', '2413005566', defaultChecklistForTitle('Mesa de Centro Parota', '2 Lámparas Palma Tejida'), 0, 0]
-    ];
-    for (const ev of initialEvents) insEv.run(...ev);
-
+    const todayStr = nowIso.slice(0, 10);
     const insCash = db.prepare(`
       INSERT OR REPLACE INTO cash_register_days (unit, date, fondo_inicial, efectivo_contado)
       VALUES (?, ?, ?, ?)
     `);
-    insCash.run('Matriz', '2026-11-22', 5000, null);
-    insCash.run('Sucursal', '2026-11-22', 3000, null);
-
-    db.prepare(`
-      INSERT INTO transfers (id, sku, item_description, quantity, from_location, to_location, assigned_driver, status, notes, created_by, created_at, updated_at)
-      VALUES ('TRF-001', 'MUE-001', 'Comedor Roble 6 sillas', 1, 'Bodega San Antonio Atotonilco', 'Sucursal Centro', 'conductor1', 'Solicitado', 'Para exhibición en Sucursal Xicohténcatl 701', 'sucursal1', ?, ?)
-    `).run(nowIso, nowIso);
-
-    db.prepare(`
-      INSERT INTO order_notes (event_id, username, user_display_name, note, created_at)
-      VALUES ('EV-101', 'matriz1', 'Trabajadora Matriz 1', 'Cliente solicita llamar 30 min antes de llegar. Llevar los 2 jarrones bien emplayados.', ?)
-    `).run(nowIso);
-
-    const insLog = db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`);
-    insLog.run('2026-11-22T04:12:05.000Z', 'Matriz', 'ical.sync.created', 'EV-101 (Entrega 2026-11-25) -> SQLite + Google Calendar');
-    insLog.run('2026-11-22T10:30:11.000Z', 'Sucursal', 'ical.sync.created', 'EV-104 (Salida 2026-11-22) -> SQLite + Google Calendar');
+    insCash.run('Matriz', todayStr, 0, null);
+    insCash.run('Sucursal', todayStr, 0, null);
 
     db.prepare(`
       INSERT INTO activity_logs (created_at, username, user_display_name, user_role, unit, action, entity_type, entity_id, detail, email_status)
-      VALUES (?, 'admin', 'Dueño / Administrador', 'ADMIN', 'Global', 'sistema.inicializado', 'system', 'INIT', 'Sistema A.D.G. Muebles & Artesanías v3 (Logística Pro + Apizaco/Atotonilco) inicializado.', 'local')
+      VALUES (?, 'admin', 'Dueño / Administrador', 'ADMIN', 'Global', 'sistema.inicializado', 'system', 'INIT', 'Sistema A.D.G. Muebles & Artesanías v4 cargado con inventario y catálogo reales.', 'local')
     `).run(nowIso);
   });
 }
@@ -567,7 +502,13 @@ async function runGeminiVisionOCR(filePath, mimeType) {
   try {
     const base64Data = fs.readFileSync(filePath).toString('base64');
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const prompt = `Analiza esta nota o recibo de venta/apartado de "A.D.G. Muebles & Artesanías" (Apizaco, Tlaxcala).
+    const prompt = `Analiza esta nota o recibo de venta/apartado de "A.D.G. Muebles & Artesanías" (Apizaco / San Antonio Atotonilco, Tlaxcala).
+REGLAS ESTRICTAS DE INTERPRETACIÓN A.D.G. 2026:
+1. PRECIO DE TIENDA: Usa y extrae únicamente el Precio de Tienda (precio público al cliente final en MXN), nunca costos de fábrica.
+2. REGLA "COMEDOR CON N SILLAS": Cuando una nota venda un comedor completo (ej. Mesa Onix 160*76*100 con 6 sillas Roma, o Comedor con 4/6/8 sillas), escribe el artículo combinado como "COMEDOR [MODELO/MEDIDAS] [VARIANTE CUBO NORMAL/HUECO si aplica] CON [N] SILLAS [MODELO DE SILLA]" (ej. "COMEDOR ONIX 160*76*100 CUBO NORMAL CON 6 SILLAS ROMA") para validarlo contra la tabla oficial PRECIOS DE COMEDORES 2026.
+3. DISTINCIÓN DE MODELO Y VARIANTES: Distingue exactamente variante (ej. CUBO NORMAL vs CUBO HUECO, MELAMINA vs CHOCOLATE vs BLANCO, 3-2-1 vs ESCUADRA vs RECLINABLE, P.Z por pieza vs juego completo, INCLUYE DECORACIÓN).
+4. Si la nota menciona "Bodega", "Atotonilco", "Tlaloc" o "Domingo Arenas", inclúyelo tal cual en raw_text y decoracion_detalle.
+
 Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
 {
   "raw_text": "texto completo legible de la nota",
@@ -584,9 +525,9 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
   "requires_delivery": true | false,
   "delivery_date": "YYYY-MM-DD o vacío",
   "delivery_address": "dirección si aparece o vacío",
-  "decoracion_detalle": "toda la decoración, accesorios, acabados o notas especiales",
+  "decoracion_detalle": "toda la decoración, accesorios, tapiz, color, medidas o notas especiales",
   "items": [
-    { "category": "Muebles" | "Artesanías", "description": "descripción", "quantity": 1, "unit_price": 0 }
+    { "category": "Muebles" | "Artesanías", "description": "descripción con regla COMEDOR CON N SILLAS y variante exacta", "quantity": 1, "unit_price": 0 }
   ]
 }`;
 
@@ -644,6 +585,137 @@ async function sendNotificationEmail({ to, cc, subject, html }) {
   }
 }
 
+// =========================================================
+// 4B. NOTIFICACIONES WEB PUSH (VAPID + RFC 8291 NATIVO NODE)
+// =========================================================
+const VAPID_KEYS_PATH = path.join(dbDir, 'vapid-keys.json');
+function loadOrCreateVapidKeys() {
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    return {
+      publicKey: process.env.VAPID_PUBLIC_KEY.trim(),
+      privateKey: process.env.VAPID_PRIVATE_KEY.trim(),
+      subject: (process.env.VAPID_SUBJECT || `mailto:${process.env.SMTP_USER || 'admin@adgmuebles.com'}`).trim()
+    };
+  }
+  try {
+    if (fs.existsSync(VAPID_KEYS_PATH)) {
+      const saved = JSON.parse(fs.readFileSync(VAPID_KEYS_PATH, 'utf8'));
+      if (saved.publicKey && saved.privateKey) return saved;
+    }
+  } catch (_) {}
+  const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const jwk = privateKey.export({ format: 'jwk' });
+  const pubRaw = Buffer.concat([
+    Buffer.from([0x04]),
+    Buffer.from(jwk.x, 'base64url'),
+    Buffer.from(jwk.y, 'base64url')
+  ]);
+  const generated = {
+    publicKey: pubRaw.toString('base64url'),
+    privateKey: jwk.d,
+    subject: `mailto:${process.env.SMTP_USER || 'admin@adgmuebles.com'}`
+  };
+  try { fs.writeFileSync(VAPID_KEYS_PATH, JSON.stringify(generated, null, 2)); } catch (_) {}
+  return generated;
+}
+const VAPID_CONFIG = loadOrCreateVapidKeys();
+
+function buildVapidAuthHeader(endpointUrl) {
+  const u = new URL(endpointUrl);
+  const audience = `${u.protocol}//${u.host}`;
+  const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
+  const headerB64 = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })).toString('base64url');
+  const payloadB64 = Buffer.from(JSON.stringify({ aud: audience, exp, sub: VAPID_CONFIG.subject })).toString('base64url');
+  const signingInput = `${headerB64}.${payloadB64}`;
+
+  const pubBuf = Buffer.from(VAPID_CONFIG.publicKey, 'base64url');
+  const x = pubBuf.subarray(1, 33).toString('base64url');
+  const y = pubBuf.subarray(33, 65).toString('base64url');
+  const keyObj = crypto.createPrivateKey({
+    key: { kty: 'EC', crv: 'P-256', x, y, d: VAPID_CONFIG.privateKey },
+    format: 'jwk'
+  });
+  const sig = crypto.sign('sha256', Buffer.from(signingInput), { key: keyObj, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  return `vapid t=${signingInput}.${sig}, k=${VAPID_CONFIG.publicKey}`;
+}
+
+async function sendWebPushToSubscription(sub, payloadObj) {
+  const uaPublic = Buffer.from(sub.keys.p256dh, 'base64url');
+  const authSecret = Buffer.from(sub.keys.auth, 'base64url');
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const asPublic = ecdh.getPublicKey();
+  const sharedSecret = ecdh.computeSecret(uaPublic);
+
+  const infoWebPush = Buffer.concat([Buffer.from('WebPush: info\0', 'utf8'), uaPublic, asPublic]);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', sharedSecret, authSecret, infoWebPush, 32));
+  const salt = crypto.randomBytes(16);
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0', 'utf8'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0', 'utf8'), 12));
+
+  const plaintext = Buffer.concat([Buffer.from(JSON.stringify(payloadObj), 'utf8'), Buffer.from([0x02])]);
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
+
+  const rsBuf = Buffer.alloc(4);
+  rsBuf.writeUInt32BE(4096, 0);
+  const body = Buffer.concat([salt, rsBuf, Buffer.from([asPublic.length]), asPublic, encrypted]);
+
+  const resp = await fetch(sub.endpoint, {
+    method: 'POST',
+    headers: {
+      'Authorization': buildVapidAuthHeader(sub.endpoint),
+      'Content-Encoding': 'aes128gcm',
+      'Content-Type': 'application/octet-stream',
+      'TTL': '86400',
+      'Urgency': 'high'
+    },
+    body
+  });
+  if (resp.status === 404 || resp.status === 410) {
+    db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(sub.endpoint);
+    return false;
+  }
+  return resp.ok;
+}
+
+async function dispatchWebPushForEvent({ unit, action, title, body, actorUsername }) {
+  try {
+    const rows = db.prepare(`
+      SELECT ps.endpoint, ps.subscription_json, u.username, u.role
+      FROM push_subscriptions ps
+      JOIN users u ON u.username = ps.username
+      WHERE u.active = 1
+    `).all();
+    if (!rows.length) return 0;
+
+    const isDriverRelevant = /^(entrega\.|traspaso\.|logistica\.)/i.test(action || '');
+    const isAdminOnly = /^(usuario\.|caja\.|sistema\.|dev\.|estudio\.)/i.test(action || '');
+    let sentCount = 0;
+
+    for (const row of rows) {
+      if (actorUsername && row.username === actorUsername) continue;
+      if (row.role === 'CHOFER_LOGISTICA' && !isDriverRelevant) continue;
+      if (['TRABAJADORA_MATRIZ', 'TRABAJADORA_SUCURSAL'].includes(row.role) && isAdminOnly) continue;
+      try {
+        const sub = JSON.parse(row.subscription_json);
+        if (sub && sub.endpoint && sub.keys?.p256dh && sub.keys?.auth) {
+          const ok = await sendWebPushToSubscription(sub, {
+            title: title || `A.D.G. ERP (${unit || 'Global'})`,
+            body: body || 'Nueva actualización operativa en el sistema.',
+            tag: `adg-${action || 'update'}`,
+            url: '/'
+          });
+          if (ok) sentCount++;
+        }
+      } catch (_) {}
+    }
+    return sentCount;
+  } catch (_) {
+    return 0;
+  }
+}
+
 function recordActivityAndNotify(user, { unit, action, entityType, entityId, detail, emailSubject, emailHtml, sendEmail = true }) {
   const now = new Date().toISOString();
   const uname = user ? user.username : 'sistema';
@@ -657,6 +729,16 @@ function recordActivityAndNotify(user, { unit, action, entityType, entityId, det
   `).run(now, uname, udisplay, urole, uunit, action, entityType, entityId || '', detail, sendEmail ? 'enviando' : 'solo_bitacora');
 
   const logId = inserted.lastInsertRowid;
+
+  if (!/^auth\.|^dev\.backup\./i.test(action || '')) {
+    dispatchWebPushForEvent({
+      unit: uunit,
+      action,
+      title: `A.D.G. ERP · ${uunit}`,
+      body: `${udisplay}: ${detail}`,
+      actorUsername: user ? user.username : null
+    }).catch(() => {});
+  }
 
   if (sendEmail && REPORT_COPY_EMAIL) {
     const subj = emailSubject || `[A.D.G. ERP · ${uunit}] ${action} — ${udisplay}`;
@@ -752,6 +834,7 @@ function getIntegrationStatus() {
     calendarConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_CALENDAR_ID_MATRIZ || process.env.GOOGLE_CALENDAR_ID_SUCURSAL)),
     visionConfigured: !!(process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')),
     smtpConfigured: !!(process.env.SMTP_USER && process.env.SMTP_PASS),
+    pushConfigured: !!(VAPID_CONFIG && VAPID_CONFIG.publicKey),
     reportCopyEmail: REPORT_COPY_EMAIL
   };
 }
@@ -891,9 +974,10 @@ function buildFrontendState(requestUser) {
     };
   });
 
-  const cashM = db.prepare(`SELECT * FROM cash_register_days WHERE unit = 'Matriz' ORDER BY date DESC LIMIT 1`).get();
-  const cashS = db.prepare(`SELECT * FROM cash_register_days WHERE unit = 'Sucursal' ORDER BY date DESC LIMIT 1`).get();
-  const cashRegister = {
+  const canSeeCash = requestUser?.permisos?.gestionarCaja === true;
+  const cashM = canSeeCash ? db.prepare(`SELECT * FROM cash_register_days WHERE unit = 'Matriz' ORDER BY date DESC LIMIT 1`).get() : null;
+  const cashS = canSeeCash ? db.prepare(`SELECT * FROM cash_register_days WHERE unit = 'Sucursal' ORDER BY date DESC LIMIT 1`).get() : null;
+  const cashRegister = canSeeCash ? {
     Matriz: {
       fondo_inicial: cashM ? cashM.fondo_inicial : 5000,
       efectivo_contado: cashM && cashM.efectivo_contado !== null ? String(cashM.efectivo_contado) : ''
@@ -902,7 +986,7 @@ function buildFrontendState(requestUser) {
       fondo_inicial: cashS ? cashS.fondo_inicial : 3000,
       efectivo_contado: cashS && cashS.efectivo_contado !== null ? String(cashS.efectivo_contado) : ''
     }
-  };
+  } : null;
 
   const logRows = db.prepare('SELECT * FROM webhook_logs ORDER BY id DESC LIMIT 40').all();
   const webhooks = logRows.map((w) => ({
@@ -1202,6 +1286,50 @@ app.get('/api/notifications/since', requireAuth, (req, res) => {
   res.json({ ok: true, notifications, latestId });
 });
 
+app.get('/api/push/public-key', requireAuth, (req, res) => {
+  res.json({
+    ok: true,
+    enabled: !!(VAPID_CONFIG && VAPID_CONFIG.publicKey),
+    publicKey: VAPID_CONFIG ? VAPID_CONFIG.publicKey : ''
+  });
+});
+
+app.post('/api/push/subscribe', requireAuth, (req, res) => {
+  const sub = req.body;
+  if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+    return res.status(400).json({ ok: false, error: 'Suscripción Web Push inválida.' });
+  }
+  const nowIso = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO push_subscriptions (endpoint, username, subscription_json, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET
+      username = excluded.username,
+      subscription_json = excluded.subscription_json,
+      updated_at = excluded.updated_at
+  `).run(String(sub.endpoint), req.user.username, JSON.stringify(sub), nowIso, nowIso);
+  res.json({ ok: true });
+});
+
+app.post('/api/push/test', requireAuth, async (req, res) => {
+  const rows = db.prepare('SELECT endpoint, subscription_json FROM push_subscriptions WHERE username = ?').all(req.user.username);
+  let sent = 0;
+  for (const r of rows) {
+    try {
+      const sub = JSON.parse(r.subscription_json);
+      if (await sendWebPushToSubscription(sub, {
+        title: '🔔 A.D.G. Muebles & Artesanías ERP',
+        body: `Prueba exitosa para ${req.user.display_name}. Notificaciones push activas.`,
+        tag: 'adg-push-test',
+        url: '/'
+      })) {
+        sent++;
+      }
+    } catch (_) {}
+  }
+  res.json({ ok: true, sent, total: rows.length });
+});
+
 app.post('/api/reset-demo', requireAuth, requirePermission('gestionarUsuarios'), (req, res) => {
   seedDemoData(true);
   recordActivityAndNotify(req.user, {
@@ -1279,6 +1407,443 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
       extracted,
       logistics: datosLogistica,
       raw_text: rawText
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// =========================================================
+// 10B. LISTA DE PRECIOS ADG 2026 + ESTUDIO FOTOGRÁFICO ADG + COTIZADOR IA
+// =========================================================
+let ADG_PRICE_LIST = [];
+function loadAdgPriceList() {
+  try {
+    const p = path.join(__dirname, 'data', 'price_list_adg.json');
+    if (fs.existsSync(p)) {
+      ADG_PRICE_LIST = JSON.parse(fs.readFileSync(p, 'utf8'));
+      console.log(`[Lista Precios ADG] Cargados ${ADG_PRICE_LIST.length} artículos oficiales de LISTA DE PRECIOS ADG 2026.`);
+    }
+  } catch (err) {
+    console.warn('[Lista Precios ADG] No se pudo cargar JSON:', err.message);
+  }
+}
+loadAdgPriceList();
+
+function normalizeText(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function findBestPriceListMatches(query, limit = 5) {
+  const qNorm = normalizeText(query);
+  if (!qNorm) return [];
+  const tokens = qNorm.split(' ').filter((w) => w.length >= 2 || /^\d+$/.test(w));
+  const wantsComedorSet = /\bcomedor\b/.test(qNorm) && /\bsillas?\b/.test(qNorm);
+  const chairsMatch = qNorm.match(/\b(\d+\s+sillas?(?:\s+[a-z]+)?)/);
+  const chairsPhrase = chairsMatch ? chairsMatch[1] : '';
+  const scored = [];
+  for (const item of ADG_PRICE_LIST) {
+    const claveNorm = normalizeText(item.clave);
+    const nameNorm = normalizeText(item.nombre);
+    const nameWords = nameNorm.split(' ');
+    let score = 0;
+    if (claveNorm && (qNorm === claveNorm || qNorm.includes(claveNorm))) score += 100;
+    if (nameNorm && qNorm === nameNorm) score += 90;
+    if (nameNorm && nameNorm.length >= 8 && (nameNorm.includes(qNorm) || qNorm.includes(nameNorm))) score += 45;
+    if (chairsPhrase && nameNorm.includes(chairsPhrase)) score += 60;
+    let matchedTokens = 0;
+    for (const tk of tokens) {
+      if (claveNorm.includes(tk)) { score += 26; matchedTokens++; }
+      else if (nameWords.includes(tk)) { score += 26; matchedTokens++; }
+      else if (tk.length >= 3 && nameNorm.includes(tk)) { score += 18; matchedTokens++; }
+    }
+    if (tokens.length > 1 && matchedTokens >= 2) score += matchedTokens * 8;
+    if (wantsComedorSet && item.source === 'PRECIOS DE COMEDORES 2026') score += 40;
+    if (score >= 25) scored.push({ item, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((s) => ({ ...s.item, matchScore: s.score }));
+}
+
+function verifyItemsAgainstPriceList(items) {
+  const results = [];
+  const questions = [];
+  let allExact = true;
+
+  for (const it of (items || [])) {
+    const desc = String(it.description || '').trim();
+    const unitPrice = Number(it.unit_price) || 0;
+    const matches = findBestPriceListMatches(desc, 3);
+    const top = matches[0];
+
+    if (!top) {
+      allExact = false;
+      results.push({ description: desc, note_price: unitPrice, status: 'not_found', official_item: null, candidates: [] });
+      questions.push(`❓ "${desc}" ($${unitPrice.toLocaleString('es-MX')}) no aparece exacto en la Lista de Precios ADG 2026. ¿Confirmas que el nombre y precio son correctos?`);
+    } else {
+      const diff = Math.abs(Number(top.precio) - unitPrice);
+      if (diff <= 0.5) {
+        results.push({ description: desc, note_price: unitPrice, status: 'exact', official_item: top, candidates: matches });
+      } else {
+        allExact = false;
+        results.push({ description: desc, note_price: unitPrice, status: 'mismatch', official_item: top, difference: unitPrice - top.precio, candidates: matches });
+        questions.push(`⚠️ "${desc}": la nota indica $${unitPrice.toLocaleString('es-MX')}, pero en LISTA DE PRECIOS ADG 2026 (${top.clave || top.nombre}) el costo oficial es $${Number(top.precio).toLocaleString('es-MX')}. ¿Confirmas el precio de la nota o prefieres corregir al oficial?`);
+      }
+    }
+  }
+
+  return { allExact, totalCatalogLoaded: ADG_PRICE_LIST.length, results, questions };
+}
+
+const KNOWN_DRIVE_FOLDERS = {
+  'ADG BODEGA': [
+    { id: '1xCyQEFfZQ1MZwumMXPb1HTGjFq6V0_La', name: 'ADG BODEGA TLALOC (Principal)' },
+    { id: '1Kr27rOzjFuMv5SZOmIZgoekkJB6ggiss', name: 'ADG BODEGA ATOTONILCO' },
+    { id: '1fcQsVpHXAlGoR1LQGNn_2GEyyUvcpU7W', name: 'ACC. DISPONIBLE BODEGA A.D.G' },
+    { id: '1sKf-Oq6TsTrnR0Jf4WlR5u0GdZtQynsS', name: 'ACC.2026BODEGA OCTUBRE' },
+    { id: '16j4BLURPHpCaBbJnIu6rTq4pdCZ6RZRs', name: 'JIRAFAS BODEGA 2026' },
+    { id: '1dFZDppRKu0OUpUv5SEOxlx7OaboiHU53', name: 'GATOS BODEGA 2026' },
+    { id: '1cJ_ddWmKSoIfjxhOTChR9OxmxHPRfthk', name: 'PERROS BODEGA 2026' },
+    { id: '1CcwQXoXZ-P2HKXMxcL1g9O8iiCqXlVPO', name: 'FRUTAS BODEGA 2026' },
+    { id: '1r3Ki4tEvpUd1kzwUTXqdmS3O7o51tAbr', name: 'CONEJOS BODEGA 2026' },
+    { id: '1dgLkay6y1bFecOTqMh5ZnKhoGWB2SuxX', name: 'ELEFANTES BODEGA 2026' },
+    { id: '1it0LrmCZ6_TilfF9zKCf-iJSh4VJ27Z6', name: 'OSOS BODEGA 2026' }
+  ],
+  'ADG MATRIZ': [
+    { id: '1MMU666zlzct46NwGY81uf9CAMg-vQqO_', name: 'ADG MATRIZ MAIN (Principal)' },
+    { id: '1RStJd64ylxyLgOyk8ChIvutQvEnev7Va', name: 'ACCESORIO MATRIZ' },
+    { id: '16xD4JiKdQaeNUZbNKtKVbVlqUYrHq5Gq', name: 'ACC.MATRIZ DISPONIBLE' },
+    { id: '13-UGsGHme7n4wFQVyYQSQjN79tC427LV', name: 'ACC DE TIENDA DE MAT' },
+    { id: '1sN-8G6_wUdQuormfv-avsP2OKjmJDfS7', name: 'JARRONES FLOREROS Y MACETAS MATRIZ' },
+    { id: '1E7iSG2o4c427csvow_vXKTm_6SjOxWrY', name: 'CUADROS MATRIZ' },
+    { id: '1QXmv8lI28NIGIRzrs7N2xC74MHrmV8qW', name: 'CUADROS Y ESPEJOS DISPONIBLES' },
+    { id: '1JEL8T0Xj7wUlJq0fMDNEreLBM7KTta64', name: 'LAMPARAS MATRIZ' },
+    { id: '1ZtcopXs19BI4suvKRn_c0U-VOz6Ed3Mp', name: 'ESPEJOS MATRIZ' },
+    { id: '1lc7FT9pmFzcPloIJAqgk1lmdEXI_C_JY', name: 'VELAS MATRIZ' },
+    { id: '1HkeRU2ncfpTbMvJN4NMDzpSKsJ5P9VnI', name: 'CANDELABROS MATRIZ' },
+    { id: '1FJxxLFxQ-gJmNcWS44d0cNZk--UpP8NJ', name: 'ELEFANTES MATRIZ' },
+    { id: '1boIIq84_s7GlZ2HAiyV0lIP4WeKGQGW0', name: 'ANIMALES MATRIZ' },
+    { id: '12S02Lrji_p6iZtbYi4rvak98o0LrywIl', name: 'MARIPOSAS MATRIZ' },
+    { id: '1EZQmyng0q3BmvkFpnJK9UKTXVsNeHRUN', name: 'FRUTAS MATRIZ' },
+    { id: '1GDdqCkq-sEhmFocODzky79cRQL6PfIH0', name: 'PORTA RETRATOS MATRIZ' },
+    { id: '1sn5DJ7NtGnqDGRuYHoH44yxwNkgH-LAk', name: 'COJIN MATRIZ' },
+    { id: '1EJjoErta5FjSmvpoFPkDa6-JVtegUdgl', name: 'BOTONES MATRIZ' },
+    { id: '1sJ7gisv70o7AE9-c5U-wKa9Q6D2T4P1l', name: 'CARACOLES MATRIZ' },
+    { id: '1yacuEitg4wb2OD4GwOooobeDHxp-dZ4O', name: 'AFRICANAS MATRIZ' },
+    { id: '1eh5lEyND-Pbq-ANN6fXyfd7aRVAJZ__b', name: 'VARIEDAD MATRIZ' },
+    { id: '1Ya9CLX1QDZiyzSDG8cXe-di0K06DuKBR', name: 'FOTOS RUSTICOS' },
+    { id: '16PdrOJ4A6O85aIeJSYk9RIHl1bm4dnGz', name: 'notas matriz' }
+  ],
+  'ADG SUCURSAL': [
+    { id: '1j1fNhtaON1QL75zGz2mswNpwCjrzvqht', name: 'ADG SUCURSAL MAIN (Principal)' },
+    { id: '1dBDVwKusb5VmViQ--yjcLvB6btXpCkab', name: 'ACCESORIO SUCURSAL' },
+    { id: '12IS15hmhU6ZobxElVWdxUFJuG9mgQFqF', name: 'SUCURSAL ACCESORIO' },
+    { id: '1oD1shEytPVnOIOZjEN4XmiWh1_YeDM2q', name: 'JARRONES FLOREROS Y MACETAS SUCURSAL' },
+    { id: '1WdBXcJgRIF0mXLUk8lV-PW-dHqVQUWZr', name: 'CUADROS SUCURSAL' },
+    { id: '1I0JfgQZU5U6NQAJTHGjyw3bvWQCmMMyD', name: 'VELAS SUCURSAL' },
+    { id: '1yLq4aKDwkJGDvsYy7BML4IQsnyEXUlqH', name: 'CANDELABROS SUCURSAL' },
+    { id: '1fOgTSI0iwosa0pbjcMEUy-cJZJLyTZIf', name: 'ELEFANTES SUCURSAL' },
+    { id: '1HuozL5MeI0jQDWxsfEJnpxkWsCCLAt0j', name: 'ANIMALES SUCURSAL' },
+    { id: '1E7hhBVFWHeEueE4yIQDWjhjFS2wHtmqt', name: 'MARIPOSAS SUCURSAL' },
+    { id: '1tCk4OVOS_B5diMmmxFgfSHU_I1ybEuse', name: 'FRUTAS SUCURSAL' },
+    { id: '1I_L1j-Z_S2yOINx49kFfOtuMSzSQSXmS', name: 'PORTARETRATO SUCURSAL' },
+    { id: '1QGOtKv8O8O11s9DZLxUxuUx_XxDb2kT7', name: 'CARACOLES SUCURSAL' },
+    { id: '17JW1odxcLO6KPW3xcuvu-wC9TVBzA6RR', name: 'notas sucursal' }
+  ],
+  'CATALOGO DE MUEBLES': [
+    { id: '1PLXE8mN3dUosIoK9Edc9eIxbsqNYvH-v', name: 'CATALOGO DE MUEBLES (Raíz)' },
+    { id: '1vpK_Odue1v1e7oJAmftU0ovXqQr5lA6M', name: 'SALAS' },
+    { id: '1r6mQhVBrXNl-b9XKppu7Gecmn5hkFzjF', name: 'COMEDORES' },
+    { id: '1zwCmcUA-GpY7fG59T8Wz2R5pcS5UH8pC', name: 'SILLAS' },
+    { id: '1zkkkjsFC2AEhlAJaaS8gUuRYrdLXJQOH', name: 'BUFFET' },
+    { id: '1sHcJGQn0jkkrsEH65C-BH2LmtflMHKeD', name: 'BUROS' },
+    { id: '1atwkeLjoqM2tkpEmDoBpkgmEQWLozaJN', name: 'RECAMARAS' },
+    { id: '17roIaERJz8nybuA_V2MDPdhTny2et73F', name: 'TOCADORES' },
+    { id: '1uB5MGApgSkluifM1vR27Wz1FdHhxhk5z', name: 'COMODAS' },
+    { id: '1xgC0OUIIHpInh0lDsRKeOYrD-gQHMrwW', name: 'CONSOLAS' },
+    { id: '15MFM8PBDkTbXYXZVkrxdoslfUkJ2-OZw', name: 'CANTINAS BARRAS' },
+    { id: '1vbqOGepKKf0yJMTvQslrtJDITct1SxCa', name: 'CLOSET ROPERO' },
+    { id: '13Nu5T_vDkxPnEYV-lQePF-LjpyDho3C2', name: 'LIBREROS' },
+    { id: '1qywgfbmUUrAp0KqZ0lT5n6UlpbqhQ936', name: 'MESA DE CEN Y LAY' },
+    { id: '1atyuXuUbgo7-V0oy4j9xBkiElI_avrfB', name: 'INTER CEN Y LAT' },
+    { id: '1CbF3ZX-hzvULB7fBpcbaZhgmVewCgABG', name: 'ESCRITORIO' },
+    { id: '1KzswtDcEo6vSpdh-Hq8lmSfJsXPJIShU', name: 'CHIMENEAS' },
+    { id: '1y2VuTAiB7CIkpH2MOQq6nNlA4DlS9ZWE', name: 'BACES' },
+    { id: '1ZgxxfMNzRnNg_yosE7qPaqaBzKJhZ5Kh', name: 'BANCOS Y BANCAS' },
+    { id: '12ueeqM_B0rpAPSP5g7ytZUgkW3n52qNo', name: 'OTROS' }
+  ],
+  'MACEYA APP': [
+    { id: '1ujUt2Q0i2jnLoLfCQZtCK4pYjZGRlPHz', name: '04_Fotos_y_Logos_Estudio (MACEYA APP)' },
+    { id: '1hZD8tEU6Z-lffiJW17bQRxlggZVtp0qg', name: 'MACEYA APP (Carpeta Principal)' },
+    { id: '19_DTE6HG_xtKM2P2nOj8II1GbNO8K_J6', name: '02_Listas_de_Precios_y_Catalogos' },
+    { id: '1vpHxow8g9Sn-De9R97FoPzR_4aigp1vr', name: '03_Inventarios_Reales' },
+    { id: '1djPOgA4HnfiwgHRLHrjsoOZTUVfTbFhJ', name: '01_App_Codigo_y_Respaldo' }
+  ],
+  'SOLO DRIVE': [
+    { id: '1hZD8tEU6Z-lffiJW17bQRxlggZVtp0qg', name: 'MACEYA APP (Carpeta Principal)' },
+    { id: '16PdrOJ4A6O85aIeJSYk9RIHl1bm4dnGz', name: 'notas matriz (Drive Principal)' },
+    { id: '17JW1odxcLO6KPW3xcuvu-wC9TVBzA6RR', name: 'notas sucursal (Drive Sucursal)' },
+    { id: '13dSZPZfK_EiS4-HcCoXfkPyDg9sfwC8r', name: 'ACCESORIO ADG SANTA ANA' },
+    { id: '1vMxESyXaidGaS2RUB8ajW6A5LkQNBPxA', name: 'FOTOS SELECIONADAS' },
+    { id: '1fcQsVpHXAlGoR1LQGNn_2GEyyUvcpU7W', name: 'ACC. DISPONIBLE BODEGA A.D.G' }
+  ]
+};
+
+app.get('/api/price-list/search', requireAuth, (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const matches = q ? findBestPriceListMatches(q, 15) : ADG_PRICE_LIST.slice(0, 20);
+  res.json({ ok: true, total: ADG_PRICE_LIST.length, matches });
+});
+
+app.post('/api/price-list/verify', requireAuth, (req, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  res.json({ ok: true, verification: verifyItemsAgainstPriceList(items) });
+});
+
+app.get('/api/drive/folders', requireAuth, requirePermission('estudioFotografico'), async (req, res) => {
+  const liveFolders = [];
+  if (googleAuthClient) {
+    try {
+      const drive = google.drive({ version: 'v3', auth: googleAuthClient });
+      const r = await drive.files.list({
+        q: "mimeType='application/vnd.google-apps.folder' and trashed=false",
+        fields: 'files(id, name)',
+        pageSize: 100
+      });
+      for (const f of (r.data.files || [])) liveFolders.push({ id: f.id, name: f.name });
+    } catch (_) {}
+  }
+  res.json({ ok: true, groups: KNOWN_DRIVE_FOLDERS, sharedWithServiceAccount: liveFolders });
+});
+
+app.get('/api/studio/next-sequence', requireAuth, requirePermission('estudioFotografico'), (req, res) => {
+  const prefix = String(req.query.prefix || 'ADG').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'ADG';
+  const row = db.prepare('SELECT last_number FROM studio_sequences WHERE prefix = ?').get(prefix);
+  const nextNum = (row ? row.last_number : 0) + 1;
+  const code = `${prefix}-${String(nextNum).padStart(4, '0')}`;
+  res.json({ ok: true, prefix, nextNumber: nextNum, code });
+});
+
+// Cotización aproximada inteligente con Gemini 3.8 Flash Vision + Lista de Precios ADG 2026
+app.post('/api/studio/estimate-price', requireAuth, requirePermission('estudioFotografico'), async (req, res) => {
+  try {
+    const { imageDataUrl, title, note, destination } = req.body || {};
+    const similar = findBestPriceListMatches(`${title || ''} ${note || ''}`, 6);
+    const refText = similar.length
+      ? similar.map((s) => `- ${s.clave} ${s.nombre} (${s.medidas || 'estándar'}): $${s.precio} MXN`).join('\n')
+      : ADG_PRICE_LIST.slice(0, 12).map((s) => `- ${s.clave} ${s.nombre}: $${s.precio} MXN`).join('\n');
+
+    const apiKey = process.env.VISION_API_KEY;
+    if (apiKey && imageDataUrl && imageDataUrl.includes('base64,')) {
+      try {
+        const mimeMatch = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/);
+        const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+        const base64Data = imageDataUrl.split('base64,')[1];
+        const prompt = `Eres valuador y catalogador experto de "A.D.G. Muebles & Artesanías" (Apizaco / San Antonio Atotonilco, Tlaxcala, México).
+Analiza la foto de este mueble o artesanía y la nota del usuario aplicando las reglas oficiales ADG 2026:
+1. PRECIO DE TIENDA: Sugiere únicamente el Precio de Tienda 2026 (precio público al cliente en MXN).
+2. REGLA "COMEDOR CON N SILLAS": Si la foto o nota muestra un comedor, identifica mesa + variante (ej. CUBO NORMAL vs CUBO HUECO, ONIX, MELAMINA, CHOCOLATE) + número y modelo de sillas (4, 6 u 8 SILLAS) bajo el formato "COMEDOR [MODELO] CON [N] SILLAS [SILLA]".
+3. DISTINCIÓN DE MODELO Y MEDIDAS: Extrae CLAVE oficial si coincide en la lista y desglosa medidas aproximadas en cm (Largo, Alto, Fondo).
+
+Nombre/referencia del usuario: ${title || 'Sin título'}
+Nota del artículo: ${note || 'Sin nota'}
+Destino: ${destination || 'ADG MATRIZ'}
+Referencias reales de LISTA DE PRECIOS ADG 2026 + PRECIOS COMEDORES 2026:
+${refText}
+
+Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown):
+{
+  "detected_name": "NOMBRE COMERCIAL EN MAYÚSCULAS (ej. BUFFET CARLA MELAMINA)",
+  "sku_clave": "CLAVE oficial ADG si coincide (ej. COM-10CAR) o vacío",
+  "detected_category": "Muebles" | "Comedores" | "Jarrones y Floreros" | "Cuadros" | "Artesanías" | "Iluminación y Accesorios" | "Decoración",
+  "dim_largo_cm": 0,
+  "dim_alto_cm": 0,
+  "dim_fondo_cm": 0,
+  "suggested_price": 0,
+  "price_min": 0,
+  "price_max": 0,
+  "reasoning": "explicación breve en español (modelo, variante, material, dimensiones y criterio de Precio de Tienda 2026)"
+}`;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64Data } }] }]
+          })
+        });
+        if (resp.ok) {
+          const json = await resp.json();
+          const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const cleaned = txt.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+          const parsed = JSON.parse(cleaned);
+          return res.json({
+            ok: true,
+            source: 'gemini_vision_ai',
+            estimate: parsed,
+            similarAdgItems: similar,
+            reviewNotice: '⚠️ IMPORTANTE: Este precio es una cotización aproximada sugerida por IA. Revísalo y ajústalo antes de subir la imagen.'
+          });
+        }
+      } catch (aiErr) {
+        console.warn('[Cotizador IA] Fallback a lista ADG:', aiErr.message);
+      }
+    }
+
+    // Fallback inteligente basado en Lista de Precios ADG 2026
+    const avgPrice = similar.length
+      ? Math.round(similar.reduce((s, x) => s + x.precio, 0) / similar.length)
+      : 1450;
+    res.json({
+      ok: true,
+      source: 'adg_price_list_reference',
+      estimate: {
+        detected_name: title || (similar[0] ? similar[0].nombre : 'Artículo Artesanal ADG'),
+        detected_category: similar[0]?.tipo === 'COM' ? 'Comedores' : 'Artesanías',
+        suggested_price: avgPrice,
+        price_min: Math.round(avgPrice * 0.85),
+        price_max: Math.round(avgPrice * 1.15),
+        reasoning: similar.length
+          ? `Estimado con base en ${similar.length} artículos similares de LISTA DE PRECIOS ADG 2026 (ej. ${similar[0].nombre}: $${similar[0].precio}).`
+          : 'Precio base sugerido para pieza artesanal ADG (ajusta según tamaño, material y acabado).'
+      },
+      similarAdgItems: similar,
+      reviewNotice: '⚠️ IMPORTANTE: Revisa y confirma el precio sugerido antes de subir la imagen a Drive.'
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Subir foto editada del Estudio ADG (Studio Blanco + Showroom Ambientación opcional) a la carpeta Drive seleccionada
+app.post('/api/studio/upload', requireAuth, requirePermission('estudioFotografico'), async (req, res) => {
+  try {
+    const {
+      imageDataUrl, showroomDataUrl, articleCode, skuClave, sequencePrefix, sequenceNumber, title, category,
+      price, dimensionsText, note, destinationGroup, driveFolderId, driveFolderName, addToCatalog
+    } = req.body || {};
+
+    if (!imageDataUrl || !imageDataUrl.includes('base64,')) {
+      return res.status(400).json({ ok: false, error: 'Imagen editada inválida.' });
+    }
+    const safeCode = String(articleCode || `ADG-${Date.now().toString().slice(-4)}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const fileName = `${safeCode}_${String(title || 'articulo').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 35)}.jpg`;
+    const localPath = path.join(catalogUploadsDir, fileName);
+    const buffer = Buffer.from(imageDataUrl.split('base64,')[1], 'base64');
+    fs.writeFileSync(localPath, buffer);
+    const localUrl = `/uploads/catalog/${fileName}`;
+
+    let showroomLocalPath = null;
+    let showroomFileName = null;
+    if (showroomDataUrl && showroomDataUrl.includes('base64,')) {
+      showroomFileName = `${safeCode}_Showroom.jpg`;
+      showroomLocalPath = path.join(catalogUploadsDir, showroomFileName);
+      fs.writeFileSync(showroomLocalPath, Buffer.from(showroomDataUrl.split('base64,')[1], 'base64'));
+    }
+
+    // Intentar subir directo a la carpeta elegida en Drive (con fallback a la carpeta compartida de Matriz/Sucursal si la subcarpeta no está compartida aún)
+    let driveUrl = localUrl;
+    let showroomDriveUrl = '';
+    let driveUploaded = false;
+    let driveFallbackNote = '';
+
+    if (googleAuthClient) {
+      const drive = google.drive({ version: 'v3', auth: googleAuthClient });
+      const targetIds = [
+        driveFolderId,
+        destinationGroup === 'ADG SUCURSAL' ? process.env.GOOGLE_DRIVE_FOLDER_SUCURSAL : process.env.GOOGLE_DRIVE_FOLDER_MATRIZ
+      ].filter(Boolean);
+
+      for (let i = 0; i < targetIds.length; i++) {
+        try {
+          const uploaded = await drive.files.create({
+            requestBody: {
+              name: fileName,
+              parents: [targetIds[i]],
+              description: `Código: ${articleCode} | Clave: ${skuClave || ''} | Medidas: ${dimensionsText || ''} | Destino: ${destinationGroup} (${driveFolderName || ''}) | Precio Tienda: $${price || 0} MXN | Nota: ${note || ''}`
+            },
+            media: { mimeType: 'image/jpeg', body: fs.createReadStream(localPath) },
+            fields: 'id, webViewLink'
+          });
+          driveUrl = uploaded.data.webViewLink || `https://drive.google.com/file/d/${uploaded.data.id}/view`;
+          driveUploaded = true;
+          if (showroomLocalPath) {
+            try {
+              const upShow = await drive.files.create({
+                requestBody: {
+                  name: showroomFileName,
+                  parents: [targetIds[i]],
+                  description: `Ambientación Showroom | ${articleCode} · ${title || ''} (${dimensionsText || ''}) · $${price || 0} MXN`
+                },
+                media: { mimeType: 'image/jpeg', body: fs.createReadStream(showroomLocalPath) },
+                fields: 'id, webViewLink'
+              });
+              showroomDriveUrl = upShow.data.webViewLink || `https://drive.google.com/file/d/${upShow.data.id}/view`;
+            } catch (_) {}
+          }
+          if (i > 0) {
+            driveFallbackNote = ` (Nota: comparte la carpeta "${driveFolderName}" con ${serviceAccountMeta.clientEmail} para subir directo ahí; se respaldó en tu carpeta principal de Drive)`;
+          }
+          break;
+        } catch (upErr) {
+          console.warn(`[Estudio Drive] Intento carpeta ${targetIds[i]}:`, upErr.message);
+        }
+      }
+    }
+
+    // Guardar secuencia usada
+    if (sequencePrefix && sequenceNumber) {
+      const pref = String(sequencePrefix).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      const num = Number(sequenceNumber) || 1;
+      db.prepare(`
+        INSERT INTO studio_sequences (prefix, last_number) VALUES (?, ?)
+        ON CONFLICT(prefix) DO UPDATE SET last_number = MAX(last_number, excluded.last_number)
+      `).run(pref, num);
+    }
+
+    // Opcionalmente publicar también directo en Módulo 6 (Catálogos Digitales)
+    let catalogId = null;
+    if (addToCatalog !== false) {
+      catalogId = `CAT-${safeCode}-${Date.now().toString().slice(-3)}`;
+      const stockM = destinationGroup === 'ADG MATRIZ' || destinationGroup === 'ADG BODEGA' ? 1 : 0;
+      const stockS = destinationGroup === 'ADG SUCURSAL' ? 1 : 0;
+      const descParts = [
+        dimensionsText ? `Medidas: ${dimensionsText}` : '',
+        note || '',
+        `Destino: ${destinationGroup} → ${driveFolderName || 'Drive'}`
+      ].filter(Boolean).join(' | ');
+      db.prepare(`
+        INSERT INTO catalog_items (
+          id, sku, title, category, description, price, stock_matriz, stock_sucursal,
+          image_url, folder_status, created_by, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Disponible', ?, ?)
+      `).run(
+        catalogId, (skuClave || safeCode), `${articleCode} · ${title || 'Artículo ADG'}`, category || 'Artesanías',
+        descParts,
+        Number(price) || 0, stockM, stockS, localUrl, req.user.username, new Date().toISOString()
+      );
+    }
+
+    recordActivityAndNotify(req.user, {
+      unit: destinationGroup || 'Global',
+      action: 'estudio.foto.subida',
+      entityType: 'studio_photo',
+      entityId: safeCode,
+      detail: `Foto editada (${articleCode}${skuClave ? ' · ' + skuClave : ''}) "${title || 'Artículo'}" | Medidas: ${dimensionsText || 'N/A'} | Precio Tienda: $${Number(price || 0).toLocaleString('es-MX')} MXN | Destino: ${destinationGroup} → ${driveFolderName || 'Drive'} | Drive Studio: ${driveUrl}${showroomDriveUrl ? ' | Drive Showroom: ' + showroomDriveUrl : ''}${driveFallbackNote}`,
+      emailSubject: `[A.D.G. Estudio] ${articleCode} — ${title || 'Foto Editada'} ($${Number(price || 0).toLocaleString('es-MX')})`,
+      sendEmail: true
+    });
+
+    res.json({
+      ok: true,
+      articleCode,
+      localUrl,
+      driveUrl,
+      showroomDriveUrl,
+      driveUploaded,
+      driveFallbackNote,
+      catalogId,
+      state: buildFrontendState(req.user)
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -1845,6 +2410,19 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
   const tx = req.body;
   if (!tx || !Array.isArray(tx.items) || !tx.items.length) {
     return res.status(400).json({ ok: false, error: 'Partidas inválidas' });
+  }
+
+  // Validación estricta de costos contra LISTA DE PRECIOS ADG 2026 antes de agendar en calendario
+  if (['Venta', 'Apartado'].includes(tx.movement_type) && tx.price_verified_confirmed !== true) {
+    const check = verifyItemsAgainstPriceList(tx.items);
+    if (!check.allExact) {
+      return res.status(400).json({
+        ok: false,
+        requiresConfirmation: true,
+        verification: check,
+        error: 'Verifica los costos con la LISTA DE PRECIOS ADG antes de agendar en el calendario. Confirma las dudas señaladas.'
+      });
+    }
   }
 
   const txId = tx.id || `TX-${Date.now().toString().slice(-6)}`;

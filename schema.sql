@@ -209,3 +209,12 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   detail TEXT NOT NULL,
   email_status TEXT DEFAULT 'pendiente'
 );
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  username TEXT NOT NULL,
+  subscription_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
+);
