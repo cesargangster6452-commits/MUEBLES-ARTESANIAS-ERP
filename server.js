@@ -495,13 +495,36 @@ async function syncEventToGoogleCalendar(ev) {
   }
 }
 
+async function callGeminiVisionWithFallback(apiKey, parts) {
+  const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.8-pro'];
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }] })
+      });
+      if (resp.ok) return resp.json();
+      if (resp.status === 503 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 650));
+        continue;
+      }
+      if (resp.status !== 503 && resp.status !== 404) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      break;
+    }
+  }
+  throw new Error('Gemini Vision temporalmente saturado (503)');
+}
+
 async function runGeminiVisionOCR(filePath, mimeType) {
   const apiKey = process.env.VISION_API_KEY;
   if (!apiKey || apiKey.startsWith('TU_API_KEY')) return null;
 
   try {
     const base64Data = fs.readFileSync(filePath).toString('base64');
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
     const prompt = `Analiza esta nota o recibo de venta/apartado de "A.D.G. Muebles & Artesanías" (Apizaco / San Antonio Atotonilco, Tlaxcala).
 REGLAS ESTRICTAS DE INTERPRETACIÓN A.D.G. 2026:
 1. PRECIO DE TIENDA: Usa y extrae únicamente el Precio de Tienda (precio público al cliente final en MXN), nunca costos de fábrica.
@@ -531,20 +554,10 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
   ]
 }`;
 
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Data } }
-          ]
-        }]
-      })
-    });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const json = await resp.json();
+    const json = await callGeminiVisionWithFallback(apiKey, [
+      { text: prompt },
+      { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Data } }
+    ]);
     const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
     return JSON.parse(cleaned);
@@ -1707,27 +1720,20 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown):
   "price_max": 0,
   "reasoning": "explicación breve en español (modelo, variante, material, dimensiones y criterio de Precio de Tienda 2026)"
 }`;
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const resp = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64Data } }] }]
-          })
+        const json = await callGeminiVisionWithFallback(apiKey, [
+          { text: prompt },
+          { inline_data: { mime_type: mimeType, data: base64Data } }
+        ]);
+        const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const cleaned = txt.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        const parsed = JSON.parse(cleaned);
+        return res.json({
+          ok: true,
+          source: 'gemini_vision_ai',
+          estimate: parsed,
+          similarAdgItems: similar,
+          reviewNotice: '⚠️ IMPORTANTE: Este precio es una cotización aproximada sugerida por IA. Revísalo y ajústalo antes de subir la imagen.'
         });
-        if (resp.ok) {
-          const json = await resp.json();
-          const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          const cleaned = txt.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-          const parsed = JSON.parse(cleaned);
-          return res.json({
-            ok: true,
-            source: 'gemini_vision_ai',
-            estimate: parsed,
-            similarAdgItems: similar,
-            reviewNotice: '⚠️ IMPORTANTE: Este precio es una cotización aproximada sugerida por IA. Revísalo y ajústalo antes de subir la imagen.'
-          });
-        }
       } catch (aiErr) {
         console.warn('[Cotizador IA] Fallback a lista ADG:', aiErr.message);
       }

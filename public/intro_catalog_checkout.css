@@ -1,253 +1,42 @@
 /* ==========================================================================
-   A.D.G. MUEBLES & ARTESANÍAS — INTRO SPLASH, LIGHTBOX & CHECKOUT STYLES
+   A.D.G. MUEBLES & ARTESANÍAS — CLIENT DIGITAL CATALOG, LIGHTBOX & CHECKOUT
    ========================================================================== */
 
-#adg-intro-splash {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
+#adg-client-catalog-view {
+  min-height: 100vh;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.25rem;
-  background:
-    radial-gradient(circle at 18% 20%, rgba(0, 242, 254, 0.16) 0%, transparent 45%),
-    radial-gradient(circle at 82% 80%, rgba(121, 40, 202, 0.22) 0%, transparent 50%),
-    radial-gradient(circle at 50% 0%, #1e1b4b 0%, #090d16 55%, #05070c 100%);
-  overflow: hidden;
-  transition: opacity 0.45s ease, transform 0.45s ease;
+  flex-direction: column;
 }
 
-#adg-intro-splash.splash-closing {
-  opacity: 0;
-  transform: scale(1.03);
-  pointer-events: none;
-}
-
-#adg-intro-splash.hidden {
+#adg-client-catalog-view.hidden {
   display: none !important;
 }
 
-.splash-orb {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(70px);
-  opacity: 0.45;
-  pointer-events: none;
-  animation: splashFloat 9s ease-in-out infinite alternate;
-}
-
-.splash-orb-1 {
-  width: 320px;
-  height: 320px;
-  top: -80px;
-  left: -80px;
-  background: rgba(0, 242, 254, 0.35);
-}
-
-.splash-orb-2 {
-  width: 360px;
-  height: 360px;
-  bottom: -100px;
-  right: -80px;
-  background: rgba(121, 40, 202, 0.4);
-  animation-delay: 1.5s;
-}
-
-.splash-card {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  max-width: 520px;
-  padding: 2.5rem 2rem 2.1rem;
-  border-radius: 1.75rem;
-  background: rgba(13, 19, 34, 0.78);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow:
-    0 25px 70px -15px rgba(0, 0, 0, 0.8),
-    0 0 40px rgba(0, 242, 254, 0.12);
-  text-align: center;
-  animation: splashCardIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.splash-logo-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffffff;
-  padding: 14px 28px;
-  border-radius: 1.25rem;
-  border: 2px solid rgba(0, 242, 254, 0.55);
-  box-shadow:
-    0 0 28px rgba(0, 242, 254, 0.35),
-    0 12px 28px rgba(0, 0, 0, 0.45);
-  margin-bottom: 1.5rem;
-  animation: splashLogoPop 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.splash-logo-pill img {
-  height: 82px;
-  width: auto;
-  max-width: 240px;
-  object-fit: contain;
-  display: block;
-}
-
-.splash-brand-title {
-  font-size: 1.45rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: #f8fafc;
-  margin: 0;
-  text-transform: uppercase;
-}
-
-.splash-brand-sub {
-  font-size: 0.85rem;
-  color: #94a3b8;
-  margin-top: 0.45rem;
-  letter-spacing: 0.03em;
-}
-
-.splash-divider {
-  width: 72px;
-  height: 2px;
-  margin: 1.2rem auto;
-  border-radius: 9999px;
-  background: linear-gradient(90deg, transparent, #f59e0b, #00f2fe, transparent);
-}
-
-.splash-creator {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.42rem 1.05rem;
-  border-radius: 9999px;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(251, 191, 36, 0.08));
-  border: 1px solid rgba(251, 191, 36, 0.42);
-  color: #fcd34d !important;
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  margin-bottom: 1.8rem;
-  box-shadow: 0 0 18px rgba(245, 158, 11, 0.16);
-}
-
-.splash-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.85rem;
-}
-
-@media (max-width: 480px) {
-  .splash-actions {
-    grid-template-columns: 1fr;
-  }
-  .splash-card {
-    padding: 2rem 1.35rem 1.65rem;
-  }
-}
-
-.splash-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.9rem 1.25rem;
-  border-radius: 0.9rem;
-  font-size: 0.9rem;
-  font-weight: 800;
-  color: #050b14 !important;
-  background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
-  border: none;
-  cursor: pointer;
-  box-shadow: 0 0 22px rgba(0, 242, 254, 0.42);
-  transition: transform 0.22s ease, box-shadow 0.22s ease;
-}
-
-.splash-btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 0 32px rgba(0, 242, 254, 0.72);
-}
-
-.splash-btn-catalog {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.9rem 1.25rem;
-  border-radius: 0.9rem;
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: #f8fafc !important;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(251, 191, 36, 0.5);
-  cursor: pointer;
-  box-shadow: 0 0 18px rgba(245, 158, 11, 0.14);
-  transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease;
-}
-
-.splash-btn-catalog:hover {
-  transform: translateY(-2px);
-  background: rgba(245, 158, 11, 0.16);
-  border-color: #fbbf24;
-}
-
-.splash-footer-note {
-  margin-top: 1.4rem;
-  font-size: 0.7rem;
-  color: #64748b;
-  letter-spacing: 0.04em;
-}
-
-@keyframes splashCardIn {
-  from { opacity: 0; transform: translateY(20px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes splashLogoPop {
-  0% { opacity: 0; transform: scale(0.84); }
-  100% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes splashFloat {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(24px, 18px) scale(1.08); }
-}
-
-/* ==========================================================================
-   BARRA DE MODO CLIENTE / CATÁLOGO PÚBLICO
-   ========================================================================== */
-#adg-public-catalog-bar {
+.adg-client-header {
   position: sticky;
   top: 0;
   z-index: 40;
   background: rgba(10, 14, 23, 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(0, 242, 254, 0.25);
-}
-
-#adg-public-catalog-bar.hidden {
-  display: none !important;
+  border-bottom: 1px solid rgba(0, 242, 254, 0.22);
 }
 
 /* ==========================================================================
    CATALOG THUMBNAIL HOVER ZOOM HINT
    ========================================================================== */
-#catalog-grid .adg-zoomable-wrap {
+#catalog-grid .adg-zoomable-wrap,
+#adg-client-catalog-grid .adg-zoomable-wrap {
   cursor: zoom-in;
 }
 
-#catalog-grid .adg-zoomable-wrap img {
+#catalog-grid .adg-zoomable-wrap img,
+#adg-client-catalog-grid .adg-zoomable-wrap img {
   transition: transform 0.35s ease;
 }
 
-#catalog-grid .adg-zoomable-wrap:hover img {
+#catalog-grid .adg-zoomable-wrap:hover img,
+#adg-client-catalog-grid .adg-zoomable-wrap:hover img {
   transform: scale(1.05);
 }
 

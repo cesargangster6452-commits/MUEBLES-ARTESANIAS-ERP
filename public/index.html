@@ -337,6 +337,13 @@
         </button>
       </form>
 
+      <div class="pt-1">
+        <button type="button" id="btn-login-view-catalogs" class="w-full py-2.5 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer">
+          <i data-lucide="book-open" class="w-4 h-4"></i>
+          📚 Ver Catálogos Digitales
+        </button>
+      </div>
+
       <div class="pt-3 border-t border-white/10 text-[11px] text-slate-400 space-y-1">
         <p class="font-semibold text-slate-300">Usuarios registrados (9 cuentas):</p>
         <p class="font-mono text-[10px] leading-relaxed text-cyan-300/90">desarrollador · admin · administradora · matriz1 · matriz2 · sucursal1 · sucursal2 · conductor1 · conductor2</p>
@@ -3485,9 +3492,16 @@
               document.getElementById('ocr-raw-text').value = res.raw_text || '';
               if (res.extracted) {
                 const ext = res.extracted;
+                if (ext.note_number && document.getElementById('f-note-number')) document.getElementById('f-note-number').value = ext.note_number;
+                if (ext.location_unit && ['Matriz', 'Sucursal'].includes(ext.location_unit)) document.getElementById('f-unit').value = ext.location_unit;
                 if (ext.client) document.getElementById('f-client').value = ext.client;
+                if (ext.client_phone && document.getElementById('f-client-phone')) document.getElementById('f-client-phone').value = ext.client_phone;
                 if (ext.movement_type) document.getElementById('f-type').value = ext.movement_type;
                 if (ext.payment_method) document.getElementById('f-payment').value = ext.payment_method;
+                if (ext.deposit_amount != null && document.getElementById('f-deposit')) document.getElementById('f-deposit').value = ext.deposit_amount;
+                if (ext.layaway_date && document.getElementById('f-layaway-date')) document.getElementById('f-layaway-date').value = ext.layaway_date;
+                if (ext.layaway_due_date && document.getElementById('f-layaway-due')) document.getElementById('f-layaway-due').value = ext.layaway_due_date;
+                if (ext.decoracion_detalle && document.getElementById('f-decoracion')) document.getElementById('f-decoracion').value = ext.decoracion_detalle;
                 document.getElementById('f-requires-delivery').checked = !!ext.requires_delivery;
                 if (ext.delivery_date) document.getElementById('f-delivery-date').value = ext.delivery_date;
                 if (ext.delivery_address) document.getElementById('f-delivery-address').value = ext.delivery_address;
@@ -3498,6 +3512,13 @@
               }
               toggleDeliveryVisibility();
               updateFinancialPreviewAndJSON();
+              const m1Status = document.getElementById('m1-upload-status');
+              if (m1Status) {
+                m1Status.textContent = res.extracted
+                  ? `✅ Nota "${file.name}" escaneada y datos llenados a la derecha.`
+                  : `⚠️ Imagen "${file.name}" cargada (sin datos OCR automáticos; llena o edita a la derecha).`;
+                m1Status.classList.remove('hidden');
+              }
               const destMsg = res.drive_uploaded ? 'subida a Google Drive' : 'guardada en servidor local';
               showToast(`Imagen "${file.name}" ${destMsg}${res.vision_used ? ' y extraída con Gemini Vision' : ''}.`);
               return;
@@ -6050,12 +6071,15 @@ Muebles & Artesanías`
         lucide.createIcons();
       }
 
-      function loadStudioImageFromSrc(src) {
+      function loadStudioImageFromSrc(src, autoAnalyze = false) {
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
           studioSourceImg = img;
           renderStudioCanvas();
+          if (autoAnalyze) {
+            runStudioAutoAnalyze(true);
+          }
         };
         img.src = src;
       }
@@ -6065,10 +6089,19 @@ Muebles & Artesanías`
         if (!file) return;
         const reader = new FileReader();
         reader.onload = (ev) => {
-          loadStudioImageFromSrc(ev.target.result);
+          // Limpiar campos previos para que el análisis de la nueva foto llene la derecha automáticamente
+          if (document.getElementById('st-title')) document.getElementById('st-title').value = '';
+          if (document.getElementById('st-sku-clave')) document.getElementById('st-sku-clave').value = '';
+          if (document.getElementById('st-dim-largo')) document.getElementById('st-dim-largo').value = '';
+          if (document.getElementById('st-dim-alto')) document.getElementById('st-dim-alto').value = '';
+          if (document.getElementById('st-dim-fondo')) document.getElementById('st-dim-fondo').value = '';
+          if (document.getElementById('st-note')) document.getElementById('st-note').value = '';
+          if (document.getElementById('st-price')) document.getElementById('st-price').value = 0;
+
+          loadStudioImageFromSrc(ev.target.result, true);
           document.getElementById('studio-confirm-image').checked = false;
           updateStudioLockState();
-          showToast('Imagen cargada en el Estudio ADG. Confirma que es la correcta antes de elegir la carpeta.');
+          showToast('Imagen cargada en el Estudio ADG. Analizando para llenar los datos de edición...');
         };
         reader.readAsDataURL(file);
       });
@@ -6459,7 +6492,7 @@ Muebles & Artesanías`
       });
 
       // Cotización aproximada con IA (Precio de Tienda 2026 + Clave + Medidas + COMEDOR CON N SILLAS)
-      document.getElementById('btn-studio-ai-price')?.addEventListener('click', async () => {
+      async function runStudioAutoAnalyze(overwriteExisting = false) {
         const box = document.getElementById('st-ai-quote-box');
         if (!box) return;
         box.classList.remove('hidden');
@@ -6472,18 +6505,19 @@ Muebles & Artesanías`
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               imageDataUrl: imgData,
-              title: document.getElementById('st-title').value.trim(),
-              note: document.getElementById('st-note').value.trim(),
+              title: overwriteExisting ? '' : document.getElementById('st-title').value.trim(),
+              note: overwriteExisting ? '' : document.getElementById('st-note').value.trim(),
               destination: document.getElementById('st-dest-group').value
             })
           });
           const est = res.estimate || {};
           if (est.suggested_price) document.getElementById('st-price').value = est.suggested_price;
-          if (est.detected_name && !document.getElementById('st-title').value.trim()) document.getElementById('st-title').value = est.detected_name;
-          if (est.sku_clave && document.getElementById('st-sku-clave') && !document.getElementById('st-sku-clave').value.trim()) document.getElementById('st-sku-clave').value = est.sku_clave;
-          if (est.dim_largo_cm && document.getElementById('st-dim-largo') && !document.getElementById('st-dim-largo').value) document.getElementById('st-dim-largo').value = est.dim_largo_cm;
-          if (est.dim_alto_cm && document.getElementById('st-dim-alto') && !document.getElementById('st-dim-alto').value) document.getElementById('st-dim-alto').value = est.dim_alto_cm;
-          if (est.dim_fondo_cm && document.getElementById('st-dim-fondo') && !document.getElementById('st-dim-fondo').value) document.getElementById('st-dim-fondo').value = est.dim_fondo_cm;
+          if (est.detected_name && (overwriteExisting || !document.getElementById('st-title').value.trim())) document.getElementById('st-title').value = est.detected_name;
+          if (est.sku_clave && document.getElementById('st-sku-clave') && (overwriteExisting || !document.getElementById('st-sku-clave').value.trim())) document.getElementById('st-sku-clave').value = est.sku_clave;
+          if (est.dim_largo_cm && document.getElementById('st-dim-largo') && (overwriteExisting || !document.getElementById('st-dim-largo').value)) document.getElementById('st-dim-largo').value = est.dim_largo_cm;
+          if (est.dim_alto_cm && document.getElementById('st-dim-alto') && (overwriteExisting || !document.getElementById('st-dim-alto').value)) document.getElementById('st-dim-alto').value = est.dim_alto_cm;
+          if (est.dim_fondo_cm && document.getElementById('st-dim-fondo') && (overwriteExisting || !document.getElementById('st-dim-fondo').value)) document.getElementById('st-dim-fondo').value = est.dim_fondo_cm;
+          if (est.reasoning && document.getElementById('st-note') && (overwriteExisting || !document.getElementById('st-note').value.trim())) document.getElementById('st-note').value = est.reasoning;
           if (est.detected_category) document.getElementById('st-category').value = est.detected_category;
           renderStudioCanvas();
           box.innerHTML = `
@@ -6491,11 +6525,18 @@ Muebles & Artesanías`
             <p><strong>Precio de Tienda sugerido:</strong> <span class="text-cyan-300 font-bold">${fmtMoney(est.suggested_price)}</span> (rango ${fmtMoney(est.price_min)} – ${fmtMoney(est.price_max)})${est.sku_clave ? ` · CLAVE: <code>${escapeHtml(est.sku_clave)}</code>` : ''}</p>
             <p class="text-slate-300">${escapeHtml(est.reasoning || '')}</p>
           `;
-          showToast('Cotización aproximada lista — revisa precio y medidas antes de subir.', 'info');
+          const stBadge = document.getElementById('studio-upload-status');
+          if (stBadge) {
+            stBadge.textContent = `✅ Datos llenados automáticamente en el panel derecho (${est.detected_name || 'Artículo ADG'}).`;
+            stBadge.classList.remove('hidden');
+          }
+          showToast('Datos y cotización listos en el panel derecho — revisa antes de subir.', 'info');
         } catch (err) {
           box.innerHTML = `<p class="text-rose-400">${escapeHtml(err.message)}</p>`;
         }
-      });
+      }
+
+      document.getElementById('btn-studio-ai-price')?.addEventListener('click', () => runStudioAutoAnalyze(false));
 
       // Subir foto editada del Estudio (+ Showroom opcional) a Google Drive
       document.getElementById('btn-studio-upload')?.addEventListener('click', async () => {
