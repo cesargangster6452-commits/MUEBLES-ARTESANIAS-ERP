@@ -568,14 +568,56 @@ const mailTransporter = nodemailer.createTransport({
   }
 });
 
-async function sendNotificationEmail({ to, cc, subject, html }) {
+async function sendNotificationEmail({ to, cc, subject, html, text }) {
+  const recipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
+  if (!recipients.length) return 'sin_destinatario';
+
+  // 1. SendGrid REST API (si SENDGRID_API_KEY está configurado)
+  if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
+    try {
+      const fromEmail = process.env.SENDGRID_FROM || process.env.SMTP_USER || REPORT_COPY_EMAIL || 'orders@adgmuebles.com';
+      const personalization = {
+        to: recipients.map((email) => ({ email }))
+      };
+      if (cc) {
+        const ccList = (Array.isArray(cc) ? cc : [cc]).filter((e) => e && !recipients.includes(e));
+        if (ccList.length) personalization.cc = ccList.map((email) => ({ email }));
+      }
+      const content = [];
+      if (text) content.push({ type: 'text/plain', value: text });
+      if (html) content.push({ type: 'text/html', value: html });
+      if (!content.length) content.push({ type: 'text/plain', value: subject || 'Notificación A.D.G. ERP' });
+
+      const resp = await fetch('https://api.sendgrid.com/v3/mail/send', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.SENDGRID_API_KEY.trim()}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          personalizations: [personalization],
+          from: { email: fromEmail, name: 'A.D.G. Muebles & Artesanías ERP' },
+          subject,
+          content
+        })
+      });
+      if (resp.ok || resp.status === 202) return 'enviado_sendgrid';
+      const errTxt = await resp.text().catch(() => '');
+      console.error('[SendGrid] Error HTTP:', resp.status, errTxt.slice(0, 200));
+    } catch (err) {
+      console.error('[SendGrid] Error enviando correo:', err.message);
+    }
+  }
+
+  // 2. Fallback a SMTP Nodemailer (Gmail / SMTP estándar)
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) return 'sin_smtp';
   try {
     await mailTransporter.sendMail({
       from: `"A.D.G. Muebles & Artesanías ERP" <${process.env.SMTP_USER}>`,
-      to,
+      to: recipients.join(', '),
       cc,
       subject,
+      text,
       html
     });
     return 'enviado';
@@ -834,6 +876,7 @@ function getIntegrationStatus() {
     calendarConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_CALENDAR_ID_MATRIZ || process.env.GOOGLE_CALENDAR_ID_SUCURSAL)),
     visionConfigured: !!(process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')),
     smtpConfigured: !!(process.env.SMTP_USER && process.env.SMTP_PASS),
+    sendgridConfigured: !!(process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')),
     pushConfigured: !!(VAPID_CONFIG && VAPID_CONFIG.publicKey),
     reportCopyEmail: REPORT_COPY_EMAIL
   };
@@ -2746,6 +2789,20 @@ cron.schedule('0 0 * * *', () => {
   db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, 'Consolidado', 'cierre.diario.0000', ?)`).run(
     new Date().toISOString(), `Cierre automático ejecutado para jornada ${today}`
   );
+});
+
+// Rutas de Catálogo Público, Checkout de Clientes, Alertas SendGrid y Google Calendar
+require('./server_checkout_routes')(app, {
+  db,
+  runTransaction,
+  BRANCH_LOCATIONS,
+  resolveOriginAddress,
+  defaultChecklistForTitle,
+  syncEventToGoogleCalendar,
+  sendNotificationEmail,
+  dispatchWebPushForEvent,
+  recordActivityAndNotify,
+  REPORT_COPY_EMAIL
 });
 
 app.listen(PORT, () => {

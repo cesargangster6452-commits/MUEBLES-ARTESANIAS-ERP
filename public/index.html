@@ -298,6 +298,7 @@
     ::-webkit-scrollbar-thumb { background: rgba(0, 242, 254, 0.28); border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(0, 242, 254, 0.55); }
   </style>
+  <link rel="stylesheet" href="intro_catalog_checkout.css" />
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -494,10 +495,17 @@
                   <i data-lucide="wand-2" class="w-4 h-4 text-cyan-400"></i>
                   1. Selecciona o Toma la Foto del Mueble / Artesanía
                 </h3>
-                <button type="button" data-live-cam="studio-file-input" class="btn-open-live-cam btn-neon px-3 py-1.5 text-xs">
-                  📷 Cámara en Vivo
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="btn-studio-upload-image" class="hidden px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                    📤 Subir Imagen
+                  </button>
+                  <button type="button" data-live-cam="studio-file-input" class="btn-open-live-cam btn-neon px-3 py-1.5 text-xs">
+                    📷 Cámara en Vivo
+                  </button>
+                </div>
               </div>
+              <p id="studio-upload-status" class="hidden text-[11px] font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 rounded-lg px-3 py-1.5"></p>
               <input id="studio-file-input" type="file" accept="image/*" class="w-full p-2 text-xs" />
 
               <!-- Mandatory Verification before selecting Drive folder -->
@@ -678,11 +686,19 @@
                 <i data-lucide="camera" class="w-4 h-4 text-amber-700"></i>
                 Entrada de Nota (Cámara o Galería)
               </h3>
-              <button type="button" data-live-cam="ocr-file-input" class="btn-open-live-cam btn-neon px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
-                <i data-lucide="video" class="w-3.5 h-3.5"></i>
-                📷 Abrir Cámara en Vivo
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-m1-upload-image" class="hidden px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                  📤 Subir Imagen
+                </button>
+                <input id="m1-gallery-file-input" type="file" accept="image/*" class="sr-only" />
+                <button type="button" data-live-cam="ocr-file-input" class="btn-open-live-cam btn-neon px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+                  <i data-lucide="video" class="w-3.5 h-3.5"></i>
+                  📷 Abrir Cámara en Vivo
+                </button>
+              </div>
             </div>
+            <p id="m1-upload-status" class="hidden text-[11px] font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 rounded-lg px-3 py-1.5"></p>
 
             <!-- Upload Dropzone -->
             <label for="ocr-file-input" class="relative block border-2 border-dashed border-stone-300 hover:border-amber-600 rounded-xl p-5 text-center cursor-pointer transition bg-stone-50/70 hover:bg-amber-50/30">
@@ -3002,6 +3018,10 @@
         if (branchBadge) branchBadge.textContent = (currentUser.unit || 'GLOBAL').toUpperCase();
 
         const isExecutive = ['DESARROLLADOR', 'ADMIN', 'ADMINISTRADORA'].includes(currentUser.rol);
+        const m1UploadBtn = document.getElementById('btn-m1-upload-image');
+        if (m1UploadBtn) m1UploadBtn.classList.toggle('hidden', !isExecutive);
+        const studioUploadBtn = document.getElementById('btn-studio-upload-image');
+        if (studioUploadBtn) studioUploadBtn.classList.toggle('hidden', !isExecutive);
         const unitSwitcher = document.getElementById('global-unit-switcher');
         if (unitSwitcher) {
           unitSwitcher.classList.toggle('hidden', !isExecutive);
@@ -5246,6 +5266,9 @@ Muebles & Artesanías`
       // =========================================================
       function renderCatalogsModule() {
         const items = state.catalogItems || [];
+        window.__adgCatalogItems = items;
+        window.__adgSyncState = syncStateFromServer;
+        window.showAdgToast = showToast;
         const cntDisp = items.filter((i) => i.folder_status === 'Disponible').length;
         const cntApt = items.filter((i) => i.folder_status === 'Apartado').length;
         const cntVend = items.filter((i) => i.folder_status === 'Vendido').length;
@@ -5303,13 +5326,14 @@ Muebles & Artesanías`
           ` : '';
 
           return `
-            <div class="card overflow-hidden flex flex-col">
-              <div class="relative h-48 bg-slate-900 overflow-hidden">
+            <div class="card overflow-hidden flex flex-col" data-catalog-card-id="${it.id}">
+              <div class="relative h-48 bg-slate-900 overflow-hidden adg-zoomable-wrap" data-open-lightbox="${it.id}">
                 <img src="${escapeHtml(it.image_url)}" alt="${escapeHtml(it.title)}" class="w-full h-full object-cover" />
                 <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                   ${statusBadge}
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/70 text-slate-200 border border-white/15">${escapeHtml(it.category)}</span>
                 </div>
+                <span class="adg-zoom-pill">🔍 Ampliar / Comprar</span>
               </div>
               <div class="p-4 flex-1 flex flex-col justify-between gap-3">
                 <div class="space-y-1.5">
@@ -6737,5 +6761,6 @@ Muebles & Artesanías`
       })();
     })();
   </script>
+  <script src="intro_catalog_checkout.js"></script>
 </body>
 </html>
