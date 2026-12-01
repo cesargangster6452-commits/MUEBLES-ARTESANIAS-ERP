@@ -496,24 +496,22 @@ async function syncEventToGoogleCalendar(ev) {
 }
 
 async function callGeminiVisionWithFallback(apiKey, parts) {
-  const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.8-pro'];
+  const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite'];
   for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    try {
       const resp = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts }] })
+        body: JSON.stringify({ contents: [{ parts }] }),
+        signal: AbortSignal.timeout(12000)
       });
       if (resp.ok) return resp.json();
-      if (resp.status === 503 && attempt === 0) {
-        await new Promise((r) => setTimeout(r, 650));
-        continue;
-      }
       if (resp.status !== 503 && resp.status !== 404) {
         throw new Error(`HTTP ${resp.status}`);
       }
-      break;
+    } catch (err) {
+      if (model === models[models.length - 1]) throw err;
     }
   }
   throw new Error('Gemini Vision temporalmente saturado (503)');
