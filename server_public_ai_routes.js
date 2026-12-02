@@ -102,14 +102,15 @@ module.exports = function registerPublicAiRoutes(app, deps) {
         if (fs.existsSync(localFurnPath)) {
           parts.push({ inline_data: { mime_type: 'image/jpeg', data: fs.readFileSync(localFurnPath).toString('base64') } });
         }
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp-image-generation:generateContent?key=${encodeURIComponent(process.env.VISION_API_KEY)}`;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${encodeURIComponent(process.env.VISION_API_KEY)}`;
         const resp = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts }],
             generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
-          })
+          }),
+          signal: AbortSignal.timeout(12000)
         });
         if (resp.ok) {
           const json = await resp.json();

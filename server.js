@@ -496,7 +496,7 @@ async function syncEventToGoogleCalendar(ev) {
 }
 
 async function callGeminiVisionWithFallback(apiKey, parts) {
-  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest'];
   for (const model of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     try {
@@ -504,10 +504,10 @@ async function callGeminiVisionWithFallback(apiKey, parts) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: [{ parts }] }),
-        signal: AbortSignal.timeout(12000)
+        signal: AbortSignal.timeout(10000)
       });
       if (resp.ok) return resp.json();
-      if (resp.status !== 503 && resp.status !== 404) {
+      if (resp.status !== 503 && resp.status !== 404 && resp.status !== 429) {
         throw new Error(`HTTP ${resp.status}`);
       }
     } catch (err) {
@@ -1275,17 +1275,8 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
 
   if (process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')) {
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(process.env.VISION_API_KEY)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
-      });
-      if (r.ok) {
-        checks.visionOcr = { ok: true, detail: 'Gemini 2.5 Flash Vision OCR conectado y verificado en vivo' };
-      } else {
-        const errTxt = await r.text();
-        checks.visionOcr = { ok: false, detail: `Error Gemini Vision HTTP ${r.status}: ${errTxt.slice(0, 120)}` };
-      }
+      await callGeminiVisionWithFallback(process.env.VISION_API_KEY, [{ text: 'OK' }]);
+      checks.visionOcr = { ok: true, detail: 'Gemini Flash Vision OCR conectado y verificado en vivo (3.5/3.8 fallback)' };
     } catch (e) {
       checks.visionOcr = { ok: false, detail: `Error conexión Vision: ${e.message}` };
     }

@@ -415,11 +415,11 @@ module.exports = function registerOwnerRoutes(app, deps) {
       return { ...row, status: 'ok', msg: match ? `Validado ${match.clave}` : 'Listo para SQLite' };
     }
 
-    // Si hay foto real y VISION_API_KEY, usar Gemini 2.5 Flash
+    // Si hay foto real y VISION_API_KEY, usar Gemini Flash Lite verificado
     if (req.file && process.env.VISION_API_KEY) {
       try {
         const base64Data = fs.readFileSync(req.file.path).toString('base64');
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(process.env.VISION_API_KEY)}`;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(process.env.VISION_API_KEY)}`;
         const prompt = `Eres el escáner contable de A.D.G. Muebles & Artesanías.
 Extrae TODOS los renglones de esta hoja de libreta semanal (${unit}) en un arreglo JSON puro (sin markdown):
 [
@@ -431,7 +431,8 @@ Para gastos usa amount negativo o type="Gasto".`;
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: req.file.mimetype || 'image/jpeg', data: base64Data } }] }]
-          })
+          }),
+          signal: AbortSignal.timeout(12000)
         });
         if (resp.ok) {
           const json = await resp.json();
@@ -439,7 +440,7 @@ Para gastos usa amount negativo o type="Gasto".`;
           const cleaned = txt.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
           const parsed = JSON.parse(cleaned);
           if (Array.isArray(parsed) && parsed.length) {
-            return res.json({ ok: true, source: 'gemini_2_5_flash', unit, rows: parsed.map(validateRow) });
+            return res.json({ ok: true, source: 'gemini_flash_live', unit, rows: parsed.map(validateRow) });
           }
         }
       } catch (err) {
