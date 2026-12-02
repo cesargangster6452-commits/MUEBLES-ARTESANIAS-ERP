@@ -382,6 +382,10 @@
 
         <!-- Primary Navigation Tabs -->
         <nav class="flex items-center gap-1 bg-stone-100 p-1 rounded-xl overflow-x-auto max-w-full" aria-label="Módulos principales">
+          <button type="button" data-tab="owner" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="zap" class="w-4 h-4"></i>
+            <span>⚡ Modo Dueño</span>
+          </button>
           <button type="button" data-tab="ocr" class="tab-btn active flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
             <i data-lucide="scan-text" class="w-4 h-4"></i>
             <span>1. Captura OCR</span>
@@ -469,6 +473,11 @@
         Ver Carpeta de Apartados →
       </button>
     </div>
+
+    <!-- ========================================================= -->
+    <!-- MODULE 0: MODO DUEÑO, 4 AGENTES 24/7 & JARVIS ADG (v5)    -->
+    <!-- ========================================================= -->
+    <section id="view-owner" class="hidden space-y-6"></section>
 
     <!-- ========================================================= -->
     <!-- MODULE 1: CAPTURA Y PROCESAMIENTO OCR                     -->
@@ -679,6 +688,13 @@
               <button type="button" id="btn-studio-upload" disabled class="btn-neon w-full py-2.5 text-xs disabled:opacity-40">
                 ☁️ Confirmar y Subir Imagen Editada a Google Drive
               </button>
+              <div class="pt-3 border-t border-white/10 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-amber-300">📣 Máquina de Marketing en 1 Clic (FB / IG / WhatsApp)</span>
+                  <button type="button" id="btn-studio-gen-copy" class="btn-secondary px-2.5 py-1 rounded-lg text-xs font-bold">✨ Generar &amp; Copiar</button>
+                </div>
+                <textarea id="st-marketing-copy" rows="4" readonly placeholder="Presiona ✨ Generar & Copiar para crear la descripción lista para Facebook Marketplace, Instagram y Estados de WhatsApp..." class="w-full text-xs p-2.5 rounded-xl bg-slate-950/80 border border-white/10 text-slate-200"></textarea>
+              </div>
             </div>
           </div>
         </div>
@@ -3006,6 +3022,7 @@
       // NAVIGATION
       // =========================================================
       const TAB_PERMISSIONS = {
+        owner: 'gestionarUsuarios',
         ocr: 'subirNotas',
         calendar: 'verCalendarioOperativo',
         inventory: 'verInventarioAmbasTiendas',
@@ -3086,7 +3103,7 @@
             if (fUnit) fUnit.value = 'Sucursal';
             activeCashUnit = 'Sucursal';
           }
-          const firstAllowed = ['ocr', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'].find((t) => verificarAccesoChofer(currentUser, TAB_PERMISSIONS[t]));
+          const firstAllowed = ['owner', 'ocr', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'].find((t) => verificarAccesoChofer(currentUser, TAB_PERMISSIONS[t]));
           switchTab(firstAllowed || 'ocr');
         }
       }
@@ -3098,7 +3115,7 @@
           return;
         }
         activeTab = tabId;
-        ['ocr', 'calendar', 'inventory', 'reports', 'deliveries', 'catalogs'].forEach((id) => {
+        ['owner', 'ocr', 'calendar', 'inventory', 'reports', 'deliveries', 'catalogs'].forEach((id) => {
           const sec = document.getElementById('view-' + id);
           if (sec) sec.classList.toggle('hidden', id !== tabId);
         });
@@ -3107,6 +3124,7 @@
           btn.classList.toggle('active', isAct);
           btn.classList.toggle('text-stone-600', !isAct);
         });
+        if (tabId === 'owner' && window.renderOwnerModule) window.renderOwnerModule();
         if (tabId === 'calendar') renderCalendarModule();
         if (tabId === 'inventory') renderInventoryAndCash();
         if (tabId === 'reports') renderReportsModule();
@@ -6783,6 +6801,15 @@ Muebles & Artesanías`
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
       }
+      window.ADG_BRIDGE = {
+        apiCall,
+        showToast,
+        applyServerState,
+        getUser: () => currentUser,
+        getState: () => state,
+        switchTab
+      };
+
       (async function initSession() {
         if (!authToken) {
           showLoginGate();
@@ -6803,5 +6830,7 @@ Muebles & Artesanías`
     })();
   </script>
   <script src="intro_catalog_checkout.js"></script>
+  <script src="owner_mode.js"></script>
+  <script src="catalog_ai_addon.js"></script>
 </body>
 </html>
