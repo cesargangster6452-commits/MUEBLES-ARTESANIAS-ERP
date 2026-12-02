@@ -279,13 +279,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         );
       });
 
-      // 3. Sincronizar automáticamente con Google Calendar (Matriz o Sucursal según corresponda)
-      const gcalResults = [];
-      for (const ev of eventsToSync) {
-        gcalResults.push({ id: ev.id, ...(await syncEventToGoogleCalendar(ev)) });
-      }
-
-      // 4. Construir resumen detallado para empleados (Push + Bitácora + Email SendGrid/SMTP)
+      // 3 & 4. Construir resumen detallado y ejecutar Google Calendar + Push + SendGrid EN PARALELO (sin bloquear ni hacer timeout)
       const statusTag = isApartado ? 'APARTADO' : 'VENDIDO';
       const detailSummary = [
         `🚨 ${statusTag} DESDE CATÁLOGO APP (${orderId} / ${noteNumber})`,
@@ -322,7 +316,6 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         </div>
       `;
 
-      // Registrar en bitácora + alerta push a TODOS los empleados
       const actorObj = actor || { username: 'cliente_app', display_name: `Cliente: ${clientName}`, role: 'CLIENTE', unit: storeUnit };
       recordActivityAndNotify(actorObj, {
         unit: storeUnit,
@@ -332,30 +325,35 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         detail: detailSummary,
         emailSubject: `[A.D.G. ${storeUnit}] 🚨 ${statusTag} — ${item.title} (${clientName})`,
         emailHtml,
-        sendEmail: false // enviamos abajo a correos de tienda + copia para evitar duplicado
+        sendEmail: false
       });
 
-      // Push directo garantizado a todos los empleados suscritos (incluye choferes si es entrega)
-      const pushSent = await dispatchWebPushForEvent({
-        unit: storeUnit,
-        action: isDelivery ? 'entrega.catalogo_vendido' : 'catalogo.venta.app',
-        title: `🚨 ${statusTag} · ${dispatchOrigin}`,
-        body: `${item.title} (${deliveryMode}) — Cliente: ${clientName} · Tel: ${clientPhone} · $${totalAmount.toLocaleString('es-MX')}`,
-        actorUsername: null
-      });
-
-      // Correo vía SendGrid (o SMTP fallback) a la tienda correspondiente + copia general
       const storeEmailMap = {
         Matriz: process.env.STORE_EMAIL_MATRIZ || REPORT_COPY_EMAIL,
         Sucursal: process.env.STORE_EMAIL_SUCURSAL || REPORT_COPY_EMAIL
       };
       const recipients = [...new Set([storeEmailMap[storeUnit], REPORT_COPY_EMAIL].filter(Boolean))];
-      const emailStatus = await sendNotificationEmail({
-        to: recipients,
-        subject: `[A.D.G. ${storeUnit}] 🚨 ${statusTag} — ${item.title} (${clientName})`,
-        text: detailSummary,
-        html: emailHtml
-      });
+
+      const [gcalSettled, pushSettled, emailSettled] = await Promise.allSettled([
+        Promise.all(eventsToSync.map(async (ev) => ({ id: ev.id, ...(await syncEventToGoogleCalendar(ev)) }))),
+        dispatchWebPushForEvent({
+          unit: storeUnit,
+          action: isDelivery ? 'entrega.catalogo_vendido' : 'catalogo.venta.app',
+          title: `🚨 ${statusTag} · ${dispatchOrigin}`,
+          body: `${item.title} (${deliveryMode}) — Cliente: ${clientName} · Tel: ${clientPhone} · $${totalAmount.toLocaleString('es-MX')}`,
+          actorUsername: null
+        }),
+        sendNotificationEmail({
+          to: recipients,
+          subject: `[A.D.G. ${storeUnit}] 🚨 ${statusTag} — ${item.title} (${clientName})`,
+          text: detailSummary,
+          html: emailHtml
+        })
+      ]);
+
+      const gcalResults = gcalSettled.status === 'fulfilled' ? gcalSettled.value : [];
+      const pushSent = pushSettled.status === 'fulfilled' ? pushSettled.value : 0;
+      const emailStatus = emailSettled.status === 'fulfilled' ? emailSettled.value : 'timeout_o_error';
 
       // 5. Enlace WhatsApp listo para enviar
       const originUrl = `${req.protocol}://${req.get('host')}`;

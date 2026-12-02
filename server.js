@@ -487,7 +487,7 @@ async function syncEventToGoogleCalendar(ev) {
         start: { date: ev.date },
         end: { date: endDate }
       }
-    });
+    }, { timeout: 8000 });
     return { synced: true, htmlLink: created.data.htmlLink, eventId: created.data.id };
   } catch (err) {
     console.error('[Google Calendar] Error al sincronizar evento:', err.message);
@@ -496,7 +496,7 @@ async function syncEventToGoogleCalendar(ev) {
 }
 
 async function callGeminiVisionWithFallback(apiKey, parts) {
-  const models = ['gemini-3.8-flash', 'gemini-3.8-flash-lite'];
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
   for (const model of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     try {
@@ -573,6 +573,9 @@ const mailTransporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || 'smtp.gmail.com',
   port: Number(process.env.SMTP_PORT || 465),
   secure: true,
+  connectionTimeout: 8000,
+  greetingTimeout: 8000,
+  socketTimeout: 8000,
   auth: {
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS
@@ -583,6 +586,7 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
   const recipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
   if (!recipients.length) return 'sin_destinatario';
 
+  let sendgridErr = '';
   // 1. SendGrid REST API (si SENDGRID_API_KEY está configurado)
   if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
     try {
@@ -610,18 +614,23 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
           from: { email: fromEmail, name: 'A.D.G. Muebles & Artesanías ERP' },
           subject,
           content
-        })
+        }),
+        signal: AbortSignal.timeout(8000)
       });
       if (resp.ok || resp.status === 202) return 'enviado_sendgrid';
       const errTxt = await resp.text().catch(() => '');
+      sendgridErr = `HTTP ${resp.status}: ${errTxt.slice(0, 140)}`;
       console.error('[SendGrid] Error HTTP:', resp.status, errTxt.slice(0, 200));
     } catch (err) {
+      sendgridErr = err.message;
       console.error('[SendGrid] Error enviando correo:', err.message);
     }
   }
 
   // 2. Fallback a SMTP Nodemailer (Gmail / SMTP estándar)
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) return 'sin_smtp';
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    return sendgridErr ? `error_sendgrid: ${sendgridErr}` : 'sin_smtp';
+  }
   try {
     await mailTransporter.sendMail({
       from: `"A.D.G. Muebles & Artesanías ERP" <${process.env.SMTP_USER}>`,
@@ -1266,13 +1275,13 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
 
   if (process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')) {
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(process.env.VISION_API_KEY)}`, {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(process.env.VISION_API_KEY)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
       });
       if (r.ok) {
-        checks.visionOcr = { ok: true, detail: 'Gemini 3.8 Flash Vision OCR conectado y verificado en vivo' };
+        checks.visionOcr = { ok: true, detail: 'Gemini 2.5 Flash Vision OCR conectado y verificado en vivo' };
       } else {
         const errTxt = await r.text();
         checks.visionOcr = { ok: false, detail: `Error Gemini Vision HTTP ${r.status}: ${errTxt.slice(0, 120)}` };
@@ -1284,7 +1293,22 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
     checks.visionOcr = { ok: false, detail: 'Sin VISION_API_KEY en .env (OCR en modo captura manual/asistida)' };
   }
 
-  if (process.env.SMTP_USER && process.env.SMTP_PASS) {
+  if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
+    try {
+      const sg = await fetch('https://api.sendgrid.com/v3/user/profile', {
+        headers: { Authorization: `Bearer ${process.env.SENDGRID_API_KEY.trim()}` },
+        signal: AbortSignal.timeout(6000)
+      });
+      if (sg.ok) {
+        checks.smtpEmail = { ok: true, detail: `SendGrid API conectado (from: ${process.env.SENDGRID_FROM || REPORT_COPY_EMAIL})` };
+      } else {
+        const txt = await sg.text().catch(() => '');
+        checks.smtpEmail = { ok: false, detail: `SendGrid HTTP ${sg.status}: ${txt.slice(0, 120)}` };
+      }
+    } catch (e) {
+      checks.smtpEmail = { ok: false, detail: `SendGrid timeout/error: ${e.message}` };
+    }
+  } else if (process.env.SMTP_USER && process.env.SMTP_PASS) {
     try {
       await mailTransporter.verify();
       checks.smtpEmail = { ok: true, detail: `SMTP conectado (${process.env.SMTP_USER} → copias a ${REPORT_COPY_EMAIL})` };
@@ -1292,7 +1316,7 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
       checks.smtpEmail = { ok: false, detail: `Gmail rechazó login SMTP: usa una Contraseña de Aplicación de 16 letras (${e.message})` };
     }
   } else {
-    checks.smtpEmail = { ok: false, detail: 'Falta SMTP_USER o SMTP_PASS en .env' };
+    checks.smtpEmail = { ok: false, detail: 'Falta SENDGRID_API_KEY o SMTP_USER/SMTP_PASS en .env' };
   }
 
   res.json({ ok: true, checks });
@@ -2809,6 +2833,36 @@ require('./server_checkout_routes')(app, {
   REPORT_COPY_EMAIL
 });
 
+// Rutas v5 Pro: Modo Dueño, Jarvis ADG, 4 Agentes 24/7 y Asesor IA Público
+require('./server_owner_routes')(app, {
+  db,
+  runTransaction,
+  requireAuth,
+  requirePermission,
+  upload,
+  recordActivityAndNotify,
+  buildFrontendState,
+  getPriceList: () => ADG_PRICE_LIST,
+  setPriceList: (next) => { ADG_PRICE_LIST = next; },
+  getExpiringLayaways
+});
+
+require('./server_agents_engine')(app, {
+  db,
+  requireAuth,
+  requirePermission,
+  recordActivityAndNotify,
+  buildFrontendState,
+  getPriceList: () => ADG_PRICE_LIST,
+  getExpiringLayaways
+});
+
+require('./server_public_ai_routes')(app, {
+  db,
+  upload,
+  getPriceList: () => ADG_PRICE_LIST
+});
+
 app.listen(PORT, () => {
-  console.log(`Servidor A.D.G. Muebles & Artesanías v3 (Logística Pro) activo en http://localhost:${PORT}`);
+  console.log(`Servidor A.D.G. Muebles & Artesanías v5 Pro (Modo Dueño + 4 Agentes 24/7 + Catálogo 3.0) activo en http://localhost:${PORT}`);
 });

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: muebles-artesanias-v5-pro
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22.13.0
+      - key: DB_PATH
+        value: ./data/muebles_artesanias.db

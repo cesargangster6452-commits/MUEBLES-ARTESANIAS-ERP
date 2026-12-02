@@ -218,3 +218,26 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   updated_at TEXT NOT NULL,
   FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS payables (
+  id TEXT PRIMARY KEY,
+  supplier TEXT NOT NULL,
+  concept TEXT NOT NULL,
+  amount REAL NOT NULL DEFAULT 0,
+  due_date TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Pendiente' CHECK (status IN ('Pendiente', 'Pagado')),
+  paid_at TEXT,
+  created_by TEXT DEFAULT 'admin',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id TEXT PRIMARY KEY,
+  unit TEXT NOT NULL DEFAULT 'Matriz',
+  category TEXT NOT NULL DEFAULT 'Operativo',
+  description TEXT NOT NULL,
+  amount REAL NOT NULL DEFAULT 0,
+  payment_method TEXT NOT NULL DEFAULT 'Efectivo',
+  created_by TEXT DEFAULT 'admin',
+  created_at TEXT NOT NULL
+);
