@@ -226,7 +226,7 @@
     "clave": "BAN-09BKZ",
     "nombre": "BIANCA KZ",
     "medidas": "180*48*38",
-    "precio": 595000.0,
+    "precio": 5950.0,
     "observaciones": ""
   },
   {
@@ -236,7 +236,7 @@
     "clave": "BAN-09BQZ",
     "nombre": "BIANCA QZ",
     "medidas": "144*48*38",
-    "precio": 575000.0,
+    "precio": 5750.0,
     "observaciones": ""
   },
   {
@@ -466,7 +466,7 @@
     "clave": "CAB-02MMA",
     "nombre": "MAZATLAN MAT",
     "medidas": "140*144*7",
-    "precio": 450000.0,
+    "precio": 4500.0,
     "observaciones": ""
   },
   {
@@ -2366,7 +2366,7 @@
     "clave": "CAB-12MMA",
     "nombre": "MAZATLAN MAT",
     "medidas": "140*144*7",
-    "precio": 490000.0,
+    "precio": 4900.0,
     "observaciones": ""
   },
   {
@@ -2516,7 +2516,7 @@
     "clave": "CLO-06LAC-210",
     "nombre": "LAURA 2/TUB",
     "medidas": "80*210*60",
-    "precio": 910.0,
+    "precio": 9100.0,
     "observaciones": ""
   },
   {
@@ -2816,7 +2816,7 @@
     "clave": "ESC-03ALV",
     "nombre": "ALVARADO",
     "medidas": "120*78*45",
-    "precio": 4.0,
+    "precio": 4650.0,
     "observaciones": ""
   },
   {
@@ -3886,7 +3886,7 @@
     "clave": "COM-N-024",
     "nombre": "COMEDOR  ONIX 230*76*110 ARENERO MARCO CHOCOLATE O PEPITA (CUBO NORMAL) CON 8 SILLAS JADE",
     "medidas": "230*76*110",
-    "precio": 34.54,
+    "precio": 34540.0,
     "observaciones": "MESA ONIX 230*76*110 ARENERO MARCO CHOCOLATE O PEPITA, CUBO NORMAL, INCLUYE DECORACION."
   },
   {
@@ -3896,7 +3896,7 @@
     "clave": "COM-N-025",
     "nombre": "COMEDOR ONIX 230*76*110 ARENERO MARCO CHOCOLATE O PEPITA (CUBO NORMAL) CON 8 SILLAS CESAR",
     "medidas": "230*76*110",
-    "precio": 35.67,
+    "precio": 35670.0,
     "observaciones": "MESA ONIX 230*76*110 ARENERO MARCO CHOCOLATE O PEPITA, CUBO NORMAL, INCLUYE DECORACION."
   },
   {
@@ -5236,7 +5236,7 @@
     "clave": "COM-N-159",
     "nombre": "COMEDOR CESAR 116*74*116 * CON 6 SILLAS CESAR",
     "medidas": "116*74*116",
-    "precio": 22830.0,
+    "precio": 26350.0,
     "observaciones": ""
   },
   {
@@ -5246,7 +5246,7 @@
     "clave": "COM-N-160",
     "nombre": "COMEDOR CESAR 116*74*116 * CON 6 SILLAS JADE",
     "medidas": "116*74*116",
-    "precio": 22830.0,
+    "precio": 25360.0,
     "observaciones": ""
   },
   {
