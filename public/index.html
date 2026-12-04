@@ -386,6 +386,18 @@
             <i data-lucide="zap" class="w-4 h-4"></i>
             <span>⚡ Modo Dueño</span>
           </button>
+          <button type="button" data-tab="admin_exec" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+            <span>📋 Administración Ejecutiva</span>
+          </button>
+          <button type="button" data-tab="matriz_copilot" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>🛍️ Copiloto Matriz</span>
+          </button>
+          <button type="button" data-tab="driver_copilot" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="truck" class="w-4 h-4"></i>
+            <span>🚚 Copiloto Chofer</span>
+          </button>
           <button type="button" data-tab="ocr" class="tab-btn active flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
             <i data-lucide="scan-text" class="w-4 h-4"></i>
             <span>1. Captura OCR</span>
@@ -475,9 +487,16 @@
     </div>
 
     <!-- ========================================================= -->
-    <!-- MODULE 0: MODO DUEÑO, 4 AGENTES 24/7 & JARVIS ADG (v5)    -->
+    <!-- MODULE 0: MODO DUEÑO, 7+ AGENTES 24/7 & JARVIS ADG v2     -->
     <!-- ========================================================= -->
     <section id="view-owner" class="hidden space-y-6"></section>
+
+    <!-- ========================================================= -->
+    <!-- PERFILES ESPECIALIZADOS (ADMINISTRADORA, MATRIZ, CHOFER)  -->
+    <!-- ========================================================= -->
+    <section id="view-admin-exec" class="hidden space-y-6"></section>
+    <section id="view-matriz-copilot" class="hidden space-y-6"></section>
+    <section id="view-driver-copilot" class="hidden space-y-6"></section>
 
     <!-- ========================================================= -->
     <!-- MODULE 1: CAPTURA Y PROCESAMIENTO OCR                     -->
@@ -2274,7 +2293,7 @@
   </div>
 
   <!-- Toast Notification Container -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm"></div>
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[9900] space-y-2 max-w-sm"></div>
 
   <script>
     (function () {
@@ -2644,8 +2663,14 @@
       async function apiCall(url, options = {}) {
         const headers = { ...(options.headers || {}) };
         if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+        const hasCt = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
+        if (options.body && !(options.body instanceof FormData) && typeof options.body === 'string' && !hasCt) {
+          headers['Content-Type'] = 'application/json';
+        }
         const res = await fetch(url, { ...options, headers });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = {};
+        try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) { data = { ok: false, error: rawText || `HTTP ${res.status}` }; }
         if (res.status === 401 && url !== '/api/auth/login') {
           showLoginGate();
           throw new Error(data.error || 'Sesión expirada');
@@ -2684,6 +2709,7 @@
         if (activeTab === 'reports') renderReportsModule();
         if (activeTab === 'deliveries') renderDeliveriesModule();
         if (activeTab === 'catalogs') renderCatalogsModule();
+        window.ADG_ROLE_PROFILES?.onStateUpdated?.(state);
       }
 
       function renderExpiringLayawaysBanner() {
@@ -2722,25 +2748,46 @@
       function showLoginGate() {
         stopNotifPolling();
         authToken = '';
+        currentUser = null;
         sessionStorage.removeItem('adg_erp_token');
+        notifItems = [];
+        notifUnread = 0;
+        notifLastId = null;
+        renderNotifPanel();
+        window.resetOwnerModule?.();
+        window.ADG_ROLE_PROFILES?.reset?.();
+        document.getElementById('notif-panel')?.classList.add('hidden');
         document.getElementById('login-screen').classList.remove('hidden');
         document.getElementById('app-header').classList.add('hidden');
         document.getElementById('app-main').classList.add('hidden');
+        window.dispatchEvent(new CustomEvent('adg:auth-changed', { detail: { authenticated: false, user: null } }));
       }
 
       function showAppWorkspace() {
         document.getElementById('login-screen').classList.add('hidden');
         document.getElementById('app-header').classList.remove('hidden');
         document.getElementById('app-main').classList.remove('hidden');
+        window.ADG_ROLE_PROFILES?.onUserLoaded?.(currentUser);
+        window.dispatchEvent(new CustomEvent('adg:auth-changed', { detail: { authenticated: true, user: currentUser } }));
+      }
+
+      // Dynamic Tlaxcala date helper
+      function getClientTlaxcalaDateStr() {
+        try {
+          return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+        } catch (_) {
+          return new Date().toISOString().slice(0, 10);
+        }
       }
 
       // UI Ephemeral State
       let activeTab = 'ocr';
       let selectedCalUnit = null; // Strict Level-1 lock until user chooses Matriz or Sucursal
-      let calYear = 2026;
-      let calMonth = 10; // 0-indexed: 10 = November
+      const _todayTlaxParts = getClientTlaxcalaDateStr().split('-').map(Number);
+      let calYear = _todayTlaxParts[0] || 2026;
+      let calMonth = (_todayTlaxParts[1] || 12) - 1;
       let calFilters = { Entrega: true, Entrada: true, Salida: true, Apartado: true };
-      let selectedCalDate = '2026-11-25';
+      let selectedCalDate = getClientTlaxcalaDateStr();
       let activeCashUnit = 'Matriz';
       let activeReportPeriod = 'diario';
       let activeReportUnit = 'Consolidado';
@@ -2769,15 +2816,24 @@
       }
 
       // =========================================================
-      // NOTIFICACIONES EN VIVO Y WEB PUSH
+      // NOTIFICACIONES EN VIVO Y WEB PUSH (PER-USER CURSOR)
       // =========================================================
       let notifItems = [];
       let notifUnread = 0;
-      const savedNotifLastId = localStorage.getItem('adg_notif_last_id');
-      let notifLastId = savedNotifLastId !== null && savedNotifLastId !== '' && Number.isFinite(Number(savedNotifLastId))
-        ? Number(savedNotifLastId)
-        : null;
+      let notifLastId = null;
       let notifTimer = null;
+
+      function getNotifStorageKey() {
+        const uname = currentUser && currentUser.username ? currentUser.username : 'anon';
+        return `adg_notif_seen_${uname}`;
+      }
+
+      function loadUserNotifCursor() {
+        const saved = localStorage.getItem(getNotifStorageKey());
+        notifLastId = saved !== null && saved !== '' && Number.isFinite(Number(saved))
+          ? Number(saved)
+          : null;
+      }
 
       function toPlainNotice(s) {
         return String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -2804,11 +2860,11 @@
           try {
             timeStr = it.created_at ? new Date(it.created_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : '';
           } catch (_) {}
-          const plain = toPlainNotice(it.detail);
+          const plain = toPlainNotice(it.detail || it.body || '');
           return `
             <div class="p-2.5 rounded-xl bg-slate-900/80 border border-white/10 space-y-1">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[10px] font-semibold text-cyan-300 truncate">${escapeHtml(it.user_display_name || 'Sistema')} · ${escapeHtml(it.unit || 'Global')}${timeStr ? ' · ' + escapeHtml(timeStr) : ''}</span>
+                <span class="text-[10px] font-semibold text-cyan-300 truncate">${escapeHtml(it.user_display_name || it.title || 'Sistema')} · ${escapeHtml(it.unit || 'Global')}${timeStr ? ' · ' + escapeHtml(timeStr) : ''}</span>
               </div>
               <p class="text-[11px] text-slate-200 leading-snug">${escapeHtml(plain)}</p>
             </div>
@@ -2819,28 +2875,31 @@
       async function pollNotifications() {
         if (!authToken || !backendOnline) return;
         try {
+          if (notifLastId === null) loadUserNotifCursor();
           const qs = notifLastId !== null ? `?afterId=${notifLastId}` : '';
           const res = await apiCall(`/api/notifications/since${qs}`);
           const latest = Number(res.latestId) || 0;
+          const incoming = Array.isArray(res.notifications)
+            ? res.notifications
+            : (Array.isArray(res.items) ? res.items : []);
           if (notifLastId === null) {
             notifLastId = latest;
-            localStorage.setItem('adg_notif_last_id', String(notifLastId));
+            localStorage.setItem(getNotifStorageKey(), String(notifLastId));
             renderNotifPanel();
             return;
           }
-          const incoming = Array.isArray(res.items) ? res.items : [];
           if (incoming.length) {
             for (const item of incoming) {
               notifItems.unshift(item);
               if (notifItems.length > 30) notifItems = notifItems.slice(0, 30);
               notifUnread += 1;
-              const plain = toPlainNotice(item.detail);
+              const plain = toPlainNotice(item.detail || item.body || '');
               const shortPlain = plain.length > 120 ? plain.slice(0, 119) + '…' : plain;
-              showToast(`🔔 ${item.user_display_name || 'Sistema'}: ${shortPlain}`, 'info');
+              showToast(`🔔 ${item.user_display_name || item.title || 'Sistema'}: ${shortPlain}`, 'info');
             }
           }
           notifLastId = Math.max(notifLastId, latest);
-          localStorage.setItem('adg_notif_last_id', String(notifLastId));
+          localStorage.setItem(getNotifStorageKey(), String(notifLastId));
           if (incoming.length) {
             await syncStateFromServer();
           }
@@ -2859,6 +2918,9 @@
 
       function startNotifPolling() {
         stopNotifPolling();
+        notifItems = [];
+        notifUnread = 0;
+        loadUserNotifCursor();
         pollNotifications();
         notifTimer = setInterval(pollNotifications, 20000);
       }
@@ -3022,7 +3084,10 @@
       // NAVIGATION
       // =========================================================
       const TAB_PERMISSIONS = {
-        owner: 'gestionarUsuarios',
+        owner: 'verModoDueno',
+        admin_exec: 'panelAdministracion',
+        matriz_copilot: 'copilotoMatriz',
+        driver_copilot: 'copilotoChofer',
         ocr: 'subirNotas',
         calendar: 'verCalendarioOperativo',
         inventory: 'verInventarioAmbasTiendas',
@@ -3094,16 +3159,37 @@
         const driverPanel = document.getElementById('driver-panel');
         if (driverPanel) driverPanel.classList.toggle('hidden', !isDriver);
 
+        // Support deep-link hashes from Web Push / sw.js
+        const hash = String(window.location.hash || '').toLowerCase();
+        if (hash === '#owner-agents' && verificarAccesoChofer(currentUser, 'verModoDueno')) {
+          switchTab('owner');
+          window.renderOwnerModule?.('agents');
+          return;
+        }
+        if (hash === '#admin-exec' && verificarAccesoChofer(currentUser, 'panelAdministracion')) {
+          switchTab('admin_exec');
+          return;
+        }
+        if (hash === '#matriz-copilot' && verificarAccesoChofer(currentUser, 'copilotoMatriz')) {
+          switchTab('matriz_copilot');
+          return;
+        }
+        if (hash === '#driver-copilot' && verificarAccesoChofer(currentUser, 'copilotoChofer')) {
+          switchTab('driver_copilot');
+          return;
+        }
+
         if (isDriver) {
           if (!selectedCalUnit) selectedCalUnit = 'Matriz';
-          switchTab('calendar');
+          switchTab(verificarAccesoChofer(currentUser, 'copilotoChofer') ? 'driver_copilot' : 'calendar');
         } else {
           if (currentUser.unit === 'Sucursal') {
             const fUnit = document.getElementById('f-unit');
             if (fUnit) fUnit.value = 'Sucursal';
             activeCashUnit = 'Sucursal';
           }
-          const firstAllowed = ['owner', 'ocr', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'].find((t) => verificarAccesoChofer(currentUser, TAB_PERMISSIONS[t]));
+          const priorityOrder = ['owner', 'admin_exec', 'matriz_copilot', 'driver_copilot', 'ocr', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'];
+          const firstAllowed = priorityOrder.find((t) => verificarAccesoChofer(currentUser, TAB_PERMISSIONS[t]));
           switchTab(firstAllowed || 'ocr');
         }
       }
@@ -3115,8 +3201,20 @@
           return;
         }
         activeTab = tabId;
-        ['owner', 'ocr', 'calendar', 'inventory', 'reports', 'deliveries', 'catalogs'].forEach((id) => {
-          const sec = document.getElementById('view-' + id);
+        const viewMap = {
+          owner: 'view-owner',
+          admin_exec: 'view-admin-exec',
+          matriz_copilot: 'view-matriz-copilot',
+          driver_copilot: 'view-driver-copilot',
+          ocr: 'view-ocr',
+          calendar: 'view-calendar',
+          inventory: 'view-inventory',
+          reports: 'view-reports',
+          deliveries: 'view-deliveries',
+          catalogs: 'view-catalogs'
+        };
+        Object.entries(viewMap).forEach(([id, domId]) => {
+          const sec = document.getElementById(domId);
           if (sec) sec.classList.toggle('hidden', id !== tabId);
         });
         document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -3125,6 +3223,9 @@
           btn.classList.toggle('text-stone-600', !isAct);
         });
         if (tabId === 'owner' && window.renderOwnerModule) window.renderOwnerModule();
+        if (tabId === 'admin_exec' || tabId === 'matriz_copilot' || tabId === 'driver_copilot') {
+          window.ADG_ROLE_PROFILES?.onTabChange?.(tabId);
+        }
         if (tabId === 'calendar') renderCalendarModule();
         if (tabId === 'inventory') renderInventoryAndCash();
         if (tabId === 'reports') renderReportsModule();
@@ -3594,6 +3695,26 @@
         }
         const needsVerify = ['Venta', 'Apartado'].includes(payload.movement_type);
         const chkBox = document.getElementById('ocr-price-confirm-checkbox');
+        if (needsVerify && currentUser && currentUser.rol === 'TRABAJADORA_MATRIZ' && !verificarAccesoChofer(currentUser, 'autorizarDescuentos') && backendOnline) {
+          try {
+            const pChk = await apiCall('/api/matriz/check-price', {
+              method: 'POST',
+              body: JSON.stringify({
+                items: (payload.items || []).map((i) => ({
+                  description: i.description,
+                  unit_price: Number(i.unit_price || i.unitPrice) || 0,
+                  quantity: Number(i.quantity) || 1
+                }))
+              })
+            });
+            if (pChk && pChk.blocked) {
+              const firstBlocked = (pChk.results || []).find((r) => r.status === 'blocked');
+              showToast(firstBlocked ? firstBlocked.message : '🔒 Precio fuera de lista oficial ADG. Ajusta el precio o pide autorización a César en Copiloto Matriz.', 'error');
+              document.getElementById('ocr-price-check-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              return;
+            }
+          } catch (_) {}
+        }
         if (needsVerify && lastPriceVerification && !lastPriceVerification.allExact && !(chkBox && chkBox.checked)) {
           showToast('⚠️ Hay diferencias o dudas contra la LISTA DE PRECIOS ADG. Revísalas y marca la casilla de confirmación antes de agendar.', 'error');
           document.getElementById('ocr-price-check-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -6752,6 +6873,7 @@ Muebles & Artesanías`
         if (activeTab === 'inventory') renderInventoryAndCash();
         if (activeTab === 'reports') renderReportsModule();
         if (activeTab === 'deliveries') renderDeliveriesModule();
+        window.ADG_ROLE_PROFILES?.onUnitChanged?.(val);
         showToast(`Vista cambiada a: ${val === 'Ambas' ? 'Ambas Tiendas (Matriz + Sucursal)' : val}`, 'info');
       });
 
@@ -6805,9 +6927,26 @@ Muebles & Artesanías`
         apiCall,
         showToast,
         applyServerState,
+        syncState: syncStateFromServer,
         getUser: () => currentUser,
         getState: () => state,
-        switchTab
+        getActiveTab: () => activeTab,
+        getGlobalUnit: () => document.getElementById('global-unit-switcher')?.value || 'Ambas',
+        isAuthenticated: () => Boolean(authToken && currentUser),
+        switchTab,
+        escapeHtml,
+        fmtMoney,
+        populateOCRForm,
+        runAdgPriceVerification,
+        getOcrPayload: () => (typeof computeCurrentPayload === 'function' ? computeCurrentPayload() : null),
+        getOcrItems: () => ocrItems,
+        setOcrItems: (next) => { ocrItems = Array.isArray(next) ? next : []; if (typeof renderOCRItems === 'function') renderOCRItems(); },
+        getSelectedDeliveryId: () => selectedDeliveryId,
+        selectDelivery: (id) => { selectedDeliveryId = id; renderDeliveriesModule(); },
+        persistDeliveryLogistics,
+        renderDeliveriesModule,
+        openFuelModal: () => document.getElementById('btn-open-fuel')?.click(),
+        openCatalogFolder: (folder) => { activeCatalogFolder = folder || 'Disponible'; switchTab('catalogs'); }
       };
 
       (async function initSession() {
@@ -6831,6 +6970,7 @@ Muebles & Artesanías`
   </script>
   <script src="intro_catalog_checkout.js"></script>
   <script src="owner_mode.js"></script>
+  <script src="role_profiles.js"></script>
   <script src="catalog_ai_addon.js"></script>
 </body>
 </html>

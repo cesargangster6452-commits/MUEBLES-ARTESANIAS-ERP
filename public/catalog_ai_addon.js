@@ -1,64 +1,158 @@
 (function () {
+  'use strict';
+
   const mxn = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-MX');
 
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  let activeFurn = { sku: '', title: 'Mueble A.D.G.', image_url: '', price: 0 };
+
+  function isInsideInternalErp() {
+    if (typeof window.ADG_BRIDGE?.isAuthenticated === 'function' && window.ADG_BRIDGE.isAuthenticated()) {
+      return true;
+    }
+    if (sessionStorage.getItem('adg_erp_token')) {
+      return true;
+    }
+    const appMain = document.getElementById('app-main');
+    if (appMain && !appMain.classList.contains('hidden')) {
+      return true;
+    }
+    return false;
+  }
+
+  function syncFabVisibility() {
+    const fab = document.getElementById('adg-ai-fab');
+    const modal = document.getElementById('adg-ai-public-modal');
+    if (!fab) return;
+    if (isInsideInternalErp()) {
+      fab.classList.add('hidden');
+      if (modal && !modal.dataset.openedFromLightbox) {
+        modal.classList.add('hidden');
+      }
+    } else {
+      fab.classList.remove('hidden');
+    }
+  }
+
+  function updateSelectedFurnitureBanner() {
+    const msg = document.getElementById('addon-room-msg');
+    const badge = document.getElementById('addon-selected-furn-badge');
+    if (badge) {
+      if (activeFurn.title) {
+        badge.innerHTML = `Mueble activo: <strong class="text-white">${esc(activeFurn.title)}</strong>${activeFurn.sku ? ` <span class="text-cyan-300">(${esc(activeFurn.sku)})</span>` : ''}${Number(activeFurn.price) > 0 ? ` · <span class="text-amber-300">${esc(mxn(activeFurn.price))}</span>` : ''}`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+    if (msg && activeFurn.title) {
+      msg.textContent = `Mueble seleccionado: ${activeFurn.title}. Sube una foto de tu sala o comedor para verlo en tu espacio.`;
+    }
+  }
+
+  function openTryInRoom(item = {}) {
+    mountPublicAiTools();
+    activeFurn = {
+      sku: String(item.sku || '').trim(),
+      title: String(item.title || 'Mueble A.D.G.').trim(),
+      image_url: String(item.image_url || '').trim(),
+      price: Number(item.price) || 0
+    };
+    const modal = document.getElementById('adg-ai-public-modal');
+    if (modal) {
+      modal.dataset.openedFromLightbox = '1';
+      modal.classList.remove('hidden');
+      updateSelectedFurnitureBanner();
+      const stage = document.getElementById('addon-room-section');
+      if (stage && typeof stage.scrollIntoView === 'function') {
+        stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }
+
   function mountPublicAiTools() {
-    if (document.getElementById('adg-ai-fab')) return;
+    if (document.getElementById('adg-ai-fab')) {
+      syncFabVisibility();
+      return;
+    }
 
     const fab = document.createElement('button');
     fab.id = 'adg-ai-fab';
     fab.type = 'button';
-    fab.className = 'fixed bottom-5 right-5 z-[9550] px-4 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 font-extrabold text-xs shadow-2xl hover:scale-105 transition cursor-pointer';
+    fab.className = 'fixed bottom-5 right-5 z-[9550] min-h-[44px] px-4 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 font-extrabold text-xs shadow-2xl hover:scale-105 transition cursor-pointer';
     fab.textContent = '💬 Vendedor IA + Pruébalo en tu Sala';
     document.body.appendChild(fab);
 
     const modal = document.createElement('div');
     modal.id = 'adg-ai-public-modal';
-    modal.className = 'hidden fixed inset-0 z-[9700] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto';
+    modal.className = 'hidden fixed inset-0 z-[9750] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto';
     modal.innerHTML = `
-      <div class="bg-slate-900 border border-white/15 rounded-2xl max-w-3xl w-full p-5 space-y-4 my-auto max-h-[92vh] overflow-y-auto text-white">
-        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+      <div class="bg-slate-900 border border-white/15 rounded-2xl max-w-3xl w-full p-4 sm:p-5 space-y-4 my-auto max-h-[92vh] overflow-y-auto text-white">
+        <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
           <div>
-            <h3 class="text-base font-bold">🛋️ Asesor IA 24/7 &amp; "Ver en mi Espacio"</h3>
-            <p class="text-xs text-slate-400">Busca en los 651 precios oficiales de A.D.G. Muebles o sube foto de tu sala.</p>
+            <h3 class="text-base font-bold">🛋️ Asesor IA 24/7 &amp; "Pruébalo en tu Sala"</h3>
+            <p class="text-xs text-slate-400">Consulta nuestros 651 Precios de Tienda oficiales, aparta con 30% o visualiza un mueble en tu habitación.</p>
           </div>
-          <button type="button" id="btn-close-ai-pub" class="px-3 py-1 rounded-lg bg-white/10 text-xs font-bold cursor-pointer">Cerrar ✕</button>
+          <button type="button" id="btn-close-ai-pub" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">Cerrar ✕</button>
         </div>
 
         <form id="addon-ai-form" class="flex flex-col sm:flex-row gap-2">
-          <input id="addon-ai-input" type="text" placeholder="Ej: Busco comedor de 6 sillas en chocolate que no pase de $20,000" class="flex-1 px-3.5 py-2 text-xs rounded-xl bg-slate-950 border border-white/15 text-white" />
-          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 cursor-pointer shrink-0">Buscar con IA</button>
+          <input id="addon-ai-input" type="text" placeholder="Ej: Busco comedor con 6 sillas en chocolate menor a $20,000" class="flex-1 min-h-[44px] px-3.5 py-2.5 text-base sm:text-xs rounded-xl bg-slate-950 border border-white/15 text-white" />
+          <button type="submit" id="addon-ai-submit" class="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer shrink-0">Buscar con IA</button>
         </form>
         <div id="addon-ai-out" class="space-y-2 text-xs"></div>
 
-        <div class="pt-3 border-t border-white/10 space-y-2.5">
+        <div id="addon-room-section" class="pt-3 border-t border-white/10 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs font-bold text-cyan-300">🏠 Pruébalo en tu Sala (IA)</span>
-            <label class="px-3 py-1.5 rounded-lg bg-cyan-400 text-slate-950 text-xs font-bold cursor-pointer">
+            <label class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-extrabold cursor-pointer">
               📷 Subir foto de tu habitación
               <input id="addon-room-file" type="file" accept="image/*" class="hidden" />
             </label>
           </div>
-          <p id="addon-room-msg" class="text-xs text-slate-400">Sube la foto de tu sala/comedor para visualizar cómo luce un mueble A.D.G. en tu espacio.</p>
+          <p id="addon-selected-furn-badge" class="hidden text-xs bg-slate-950/90 border border-cyan-400/30 rounded-xl px-3 py-2 text-slate-300"></p>
+          <p id="addon-room-msg" class="text-xs text-slate-400">Elige un mueble arriba (o desde el catálogo) y sube la foto de tu sala o comedor.</p>
           <div id="addon-room-stage" class="hidden relative rounded-xl overflow-hidden bg-slate-950 border border-white/10 min-h-[220px] flex items-center justify-center">
-            <img id="addon-room-img" alt="Vista previa habitación" class="max-h-72 w-full object-contain" />
-            <img id="addon-furn-img" alt="Mueble ADG" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 w-48 rounded-lg shadow-2xl border border-white/30" />
+            <img id="addon-room-img" alt="Vista previa habitación" class="max-h-80 w-full object-contain" />
+            <img id="addon-furn-img" alt="Mueble ADG" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 w-44 sm:w-48 rounded-lg shadow-2xl border border-white/30" />
           </div>
         </div>
       </div>
     `;
     document.body.appendChild(modal);
 
-    let activeFurn = { sku: 'COM-10CAR', title: 'B69 · Buffet Carla Melamina', image_url: '/catalog-photos/B69.jpg' };
-
-    fab.addEventListener('click', () => modal.classList.remove('hidden'));
-    document.getElementById('btn-close-ai-pub').addEventListener('click', () => modal.classList.add('hidden'));
+    fab.addEventListener('click', () => {
+      delete modal.dataset.openedFromLightbox;
+      modal.classList.remove('hidden');
+    });
+    document.getElementById('btn-close-ai-pub').addEventListener('click', () => {
+      delete modal.dataset.openedFromLightbox;
+      modal.classList.add('hidden');
+    });
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        delete modal.dataset.openedFromLightbox;
+        modal.classList.add('hidden');
+      }
+    });
 
     document.getElementById('addon-ai-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const q = document.getElementById('addon-ai-input').value.trim();
+      const inputEl = document.getElementById('addon-ai-input');
+      const submitBtn = document.getElementById('addon-ai-submit');
+      const q = inputEl.value.trim();
       if (!q) return;
       const out = document.getElementById('addon-ai-out');
-      out.innerHTML = `<p class="text-cyan-300">⏳ Consultando 651 precios y stock en vivo...</p>`;
+      out.innerHTML = `<p class="text-cyan-300">⏳ Consultando Precios de Tienda oficiales y stock en vivo...</p>`;
+      if (submitBtn) submitBtn.disabled = true;
       try {
         const r = await fetch('/api/public/ai-advisor', {
           method: 'POST',
@@ -66,30 +160,52 @@
           body: JSON.stringify({ query: q })
         });
         const data = await r.json();
-        const cards = (data.recommendations || []).map((rec, i) => `
-          <div class="p-2.5 rounded-xl bg-slate-950 border border-white/10 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="font-bold text-white truncate">${rec.title}</div>
-              <div class="text-slate-400">${rec.sku} · ${rec.medidas} cm · <span class="text-emerald-300">${rec.stockLabel}</span></div>
+        if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo consultar al asesor.');
+
+        const recs = Array.isArray(data.recommendations) ? data.recommendations : [];
+        const cards = recs.map((rec, i) => `
+          <div class="p-3 rounded-xl bg-slate-950 border border-white/10 flex flex-col justify-between gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white leading-snug">${esc(rec.nombre || rec.title)}</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">${esc(rec.clave || rec.sku)}${rec.medidas ? ` · ${esc(rec.medidas)} cm` : ''}</div>
+                <div class="text-[11px] text-emerald-300 mt-0.5">${esc(rec.stock_status || rec.stockLabel || '')}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-amber-300 text-sm">${esc(mxn(rec.precio || rec.price))}</div>
+                <div class="text-[10px] text-purple-300">Aparta 30%: ${esc(mxn(rec.layaway30 || rec.deposit30))}</div>
+              </div>
             </div>
-            <div class="text-right shrink-0">
-              <div class="font-bold text-amber-300">${mxn(rec.price)}</div>
-              <button type="button" data-pick-i="${i}" class="addon-pick-furn px-2 py-0.5 rounded bg-cyan-400 text-slate-950 font-bold cursor-pointer">Usar en Sala</button>
+            <div class="flex flex-wrap gap-1.5 pt-1 border-t border-white/5">
+              <button type="button" data-pick-i="${i}" class="addon-pick-furn flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold cursor-pointer">🏠 Ver en mi Sala</button>
+              <a href="${esc(rec.whatsapp_url || '#')}" target="_blank" rel="noopener noreferrer" class="min-h-[38px] inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-bold">📲 WhatsApp</a>
             </div>
           </div>
         `).join('');
-        out.innerHTML = `<p class="font-semibold text-white">${data.reply}</p><div class="grid grid-cols-1 md:grid-cols-2 gap-2">${cards}</div>`;
+
+        out.innerHTML = `
+          <div class="p-3 rounded-xl bg-slate-950/70 border border-cyan-400/25 text-slate-100 leading-relaxed">${esc(data.reply)}</div>
+          ${recs.length ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-2">${cards}</div>` : ''}
+        `;
+
         out.querySelectorAll('.addon-pick-furn').forEach((b) => {
           b.addEventListener('click', () => {
-            const rec = data.recommendations[Number(b.dataset.pickI)];
+            const rec = recs[Number(b.dataset.pickI)];
             if (rec) {
-              activeFurn = { sku: rec.sku, title: rec.title, image_url: rec.image_url };
-              document.getElementById('addon-room-msg').textContent = `Mueble seleccionado: ${rec.title}. Ahora sube la foto de tu sala.`;
+              activeFurn = {
+                sku: rec.clave || rec.sku || '',
+                title: rec.nombre || rec.title || 'Mueble A.D.G.',
+                image_url: rec.image_url || '',
+                price: Number(rec.precio || rec.price) || 0
+              };
+              updateSelectedFurnitureBanner();
             }
           });
         });
       } catch (err) {
-        out.innerHTML = `<p class="text-rose-400">Error: ${err.message}</p>`;
+        out.innerHTML = `<p class="text-rose-400">Error: ${esc(err.message)}</p>`;
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -101,30 +217,53 @@
       try {
         const fd = new FormData();
         fd.append('room_photo', f);
-        fd.append('sku', activeFurn.sku);
-        fd.append('title', activeFurn.title);
-        fd.append('image_url', activeFurn.image_url);
+        fd.append('sku', activeFurn.sku || '');
+        fd.append('title', activeFurn.title || 'Mueble A.D.G.');
+        fd.append('image_url', activeFurn.image_url || '');
         const r = await fetch('/api/public/try-in-room', { method: 'POST', body: fd });
         const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || 'Error generando vista previa.');
+
         const stage = document.getElementById('addon-room-stage');
         const rImg = document.getElementById('addon-room-img');
         const fImg = document.getElementById('addon-furn-img');
         stage.classList.remove('hidden');
-        if (data.mode === 'gemini_ai_render' && data.preview_url) {
-          rImg.src = data.preview_url;
+
+        const aiImgUrl = data.image_data_url || data.preview_url;
+        if ((data.mode === 'gemini_image' || data.mode === 'gemini_ai_render') && aiImgUrl) {
+          rImg.src = aiImgUrl;
           fImg.classList.add('hidden');
-          msg.textContent = `✨ Vista fotorrealista generada con Gemini IA para ${activeFurn.title}.`;
+          msg.textContent = data.message || `✨ Vista fotorrealista generada con Gemini IA para ${activeFurn.title}.`;
         } else {
-          rImg.src = data.room_url;
-          fImg.src = data.furniture_url;
-          fImg.classList.remove('hidden');
-          msg.textContent = data.note || 'Vista previa lista en tu espacio.';
+          rImg.src = data.room_url || '';
+          if (data.furniture_url) {
+            fImg.src = data.furniture_url;
+            fImg.classList.remove('hidden');
+          } else {
+            fImg.classList.add('hidden');
+          }
+          msg.textContent = data.message || 'Vista previa lista en tu espacio.';
         }
       } catch (err) {
         msg.textContent = `Error: ${err.message}`;
+      } finally {
+        e.target.value = '';
       }
     });
+
+    window.addEventListener('adg:auth-changed', syncFabVisibility);
+    const appMain = document.getElementById('app-main');
+    if (appMain && typeof MutationObserver === 'function') {
+      const obs = new MutationObserver(syncFabVisibility);
+      obs.observe(appMain, { attributes: true, attributeFilter: ['class'] });
+    }
+    syncFabVisibility();
   }
+
+  window.ADG_PUBLIC_AI = {
+    openTryInRoom,
+    syncFabVisibility
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountPublicAiTools);
   else mountPublicAiTools();

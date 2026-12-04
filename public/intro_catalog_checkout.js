@@ -340,11 +340,14 @@
             <p class="text-xs text-slate-300">${esc(it.description || 'Mueble / Artesanía oficial A.D.G.')}</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button type="button" id="lb-btn-try-in-room" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-200 text-sm font-bold cursor-pointer transition">
+              🏠 Pruébalo en tu Sala
+            </button>
             ${isAvailable ? `
-              <button type="button" id="lb-btn-comprar" class="btn-neon px-6 py-3 text-sm font-extrabold">
+              <button type="button" id="lb-btn-comprar" class="btn-neon min-h-[44px] px-6 py-3 text-sm font-extrabold">
                 🛒 Comprar
               </button>
-              <button type="button" id="lb-btn-apartar" class="px-5 py-3 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/50 text-purple-200 text-sm font-bold cursor-pointer transition">
+              <button type="button" id="lb-btn-apartar" class="min-h-[44px] px-5 py-3 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/50 text-purple-200 text-sm font-bold cursor-pointer transition">
                 📌 Apartar
               </button>
             ` : `
@@ -357,6 +360,16 @@
       </div>
     `;
 
+    document.getElementById('lb-btn-try-in-room')?.addEventListener('click', () => {
+      if (window.ADG_PUBLIC_AI && typeof window.ADG_PUBLIC_AI.openTryInRoom === 'function') {
+        window.ADG_PUBLIC_AI.openTryInRoom({
+          sku: it.sku || it.id || '',
+          title: it.title || 'Mueble A.D.G.',
+          image_url: it.image_url || '',
+          price: Number(it.price) || 0
+        });
+      }
+    });
     document.getElementById('lb-btn-comprar')?.addEventListener('click', () => {
       checkoutDraft.orderType = 'Venta';
       renderLightboxStep2();
