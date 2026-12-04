@@ -1,0 +1,9 @@
+node_modules/
+.env
+secrets/
+*.db
+*.db.*
+uploads/
+*.zip
+data/vapid-keys.json
+.agents/

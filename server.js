@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (process.env.SKIP_DOTENV !== '1') require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -9,6 +9,23 @@ const cron = require('node-cron');
 const nodemailer = require('nodemailer');
 const { DatabaseSync } = require('node:sqlite');
 const { google } = require('googleapis');
+const aiClient = require('./server_ai_client');
+const excelExport = require('./server_excel_export');
+
+let _idSeq = 0;
+function nextEntityId(prefix) {
+  _idSeq = (_idSeq + 1) % 1000;
+  return `${prefix}-${Date.now().toString().slice(-6)}${String(_idSeq).padStart(3, '0')}`;
+}
+
+function getTlaxcalaDateStr(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date instanceof Date ? date : new Date(date));
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -38,11 +55,25 @@ const BRANCH_LOCATIONS = {
   Bodega: {
     name: 'Bodega San Antonio Atotonilco',
     address: 'Calle Domingo Arenas, San Antonio Atotonilco, Tlaxcala'
+  },
+  Tlaloc: {
+    name: 'Bodega Tlaloc',
+    address: 'San Mateo Tlaloc, Municipio de Ixtacuixtla / Atotonilco, Tlaxcala'
+  },
+  TallerMSF: {
+    name: 'Taller MSF Muebles San Francisco, Tlaloc',
+    address: 'Taller MSF — Muebles San Francisco, Tlaloc, Tlaxcala (a minutos de San Antonio Atotonilco)'
   }
 };
 
 function resolveOriginAddress(originName) {
   const s = String(originName || '').toLowerCase();
+  if (s.includes('msf') || s.includes('san francisco') || s.includes('taller')) {
+    return BRANCH_LOCATIONS.TallerMSF.address;
+  }
+  if (s.includes('tlaloc')) {
+    return BRANCH_LOCATIONS.Tlaloc.address;
+  }
   if (s.includes('bodega') || s.includes('atotonilco') || s.includes('domingo arenas')) {
     return BRANCH_LOCATIONS.Bodega.address;
   }
@@ -52,12 +83,24 @@ function resolveOriginAddress(originName) {
   return BRANCH_LOCATIONS.Matriz.address;
 }
 
+function resolveStockColumn(locationName) {
+  const s = String(locationName || '').toLowerCase();
+  if (!s) return null;
+  if (s.includes('msf') || s.includes('san francisco') || s.includes('taller')) return null;
+  if (s.includes('tlaloc')) return 'stock_tlaloc';
+  if (s.includes('bodega') || s.includes('atotonilco') || s.includes('domingo arenas')) return 'stock_bodega';
+  if (s.includes('sucursal') && !s.includes('matriz')) return 'stock_sucursal';
+  if (s.includes('matriz')) return 'stock_matriz';
+  return null;
+}
+
 // =========================================================
 // 1. BASE DE DATOS SQLITE (v3 con auto-migración segura)
 // =========================================================
 const dbPath = process.env.DB_PATH || './data/muebles_artesanias.db';
-const dbDir = path.dirname(dbPath);
-if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
+const isMemoryDb = dbPath === ':memory:';
+const dbDir = isMemoryDb ? '' : path.dirname(dbPath);
+if (!isMemoryDb && dbDir && !fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
 
 let db = new DatabaseSync(dbPath);
 try {
@@ -97,8 +140,169 @@ db.exec(`
     updated_at TEXT NOT NULL,
     FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
   );
+  CREATE TABLE IF NOT EXISTS owner_decisions (
+    id TEXT PRIMARY KEY,
+    badge TEXT NOT NULL,
+    tone TEXT NOT NULL DEFAULT 'warning',
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    action_label TEXT NOT NULL,
+    effect_type TEXT NOT NULL,
+    payload_json TEXT DEFAULT '{}',
+    resolved INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    rejection_reason TEXT DEFAULT '',
+    agent_id TEXT DEFAULT '',
+    resolved_at TEXT,
+    resolved_by TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS agent_configs (
+    agent_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT '🤖',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    autonomy_mode TEXT NOT NULL DEFAULT 'Supervisado',
+    schedule_label TEXT NOT NULL DEFAULT 'Diario 08:30',
+    schedule_cron TEXT NOT NULL DEFAULT '30 8 * * *',
+    timezone TEXT NOT NULL DEFAULT 'America/Mexico_City',
+    system_prompt TEXT DEFAULT '',
+    thresholds_json TEXT DEFAULT '{}',
+    channels_json TEXT DEFAULT '{"push":true,"email":false,"decisions":true,"whatsapp":false}',
+    data_scope TEXT DEFAULT 'global',
+    is_custom INTEGER NOT NULL DEFAULT 0,
+    ai_enabled INTEGER NOT NULL DEFAULT 1,
+    last_run_at TEXT DEFAULT '',
+    last_summary TEXT DEFAULT 'Pendiente de primera ejecución.',
+    last_findings_count INTEGER NOT NULL DEFAULT 0,
+    runs_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT '',
+    updated_at TEXT DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS agent_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    trigger_type TEXT NOT NULL DEFAULT 'manual',
+    status TEXT NOT NULL DEFAULT 'ok',
+    findings_count INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL,
+    details_json TEXT DEFAULT '[]',
+    findings_json TEXT DEFAULT '[]',
+    ai_used INTEGER NOT NULL DEFAULT 0,
+    model TEXT DEFAULT '',
+    autonomy_mode TEXT DEFAULT 'Supervisado',
+    actions_taken_json TEXT DEFAULT '[]',
+    error_message TEXT DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS jarvis_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL DEFAULT 'default',
+    username TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system', 'tool')),
+    content TEXT NOT NULL,
+    reply_html TEXT DEFAULT '',
+    tool_calls_json TEXT DEFAULT '[]',
+    pending_action_json TEXT DEFAULT NULL,
+    action_status TEXT DEFAULT '',
+    model TEXT DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS workshop_replenishments (
+    id TEXT PRIMARY KEY,
+    transaction_id TEXT,
+    note_number TEXT DEFAULT '',
+    sale_unit TEXT NOT NULL DEFAULT 'Matriz',
+    sku TEXT DEFAULT '',
+    item_description TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    client TEXT DEFAULT '',
+    workshop_name TEXT NOT NULL DEFAULT 'Taller MSF — Muebles San Francisco (Tlaloc, Tlaxcala)',
+    source_location TEXT NOT NULL DEFAULT 'Taller MSF Muebles San Francisco, Tlaloc',
+    status TEXT NOT NULL DEFAULT 'Pendiente'
+      CHECK (status IN ('Pendiente', 'Pedido a MSF', 'En Producción', 'Recibido', 'Cancelado')),
+    priority TEXT NOT NULL DEFAULT 'Normal',
+    needs_replenishment_email INTEGER NOT NULL DEFAULT 1,
+    email_sent INTEGER NOT NULL DEFAULT 0,
+    email_sent_at TEXT DEFAULT '',
+    email_sent_by TEXT DEFAULT '',
+    email_recipient TEXT DEFAULT '',
+    email_status TEXT DEFAULT 'pendiente',
+    whatsapp_sent INTEGER NOT NULL DEFAULT 0,
+    notes TEXT DEFAULT '',
+    created_by TEXT DEFAULT '',
+    created_by_role TEXT DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS discount_authorizations (
+    id TEXT PRIMARY KEY,
+    decision_id TEXT DEFAULT '',
+    sku TEXT DEFAULT '',
+    item_description TEXT NOT NULL,
+    official_price REAL NOT NULL DEFAULT 0,
+    authorized_price REAL NOT NULL DEFAULT 0,
+    discount_pct REAL DEFAULT 0,
+    requested_by TEXT DEFAULT '',
+    approved_by TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Pendiente' CHECK (status IN ('Pendiente', 'Aprobado', 'Usado', 'Rechazado')),
+    reason TEXT DEFAULT '',
+    used_transaction_id TEXT DEFAULT '',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS vidrios_inventory (
+    id TEXT PRIMARY KEY,
+    section TEXT NOT NULL DEFAULT 'existencia' CHECK (section IN ('existencia', 'pedido_navisa', 'apartado')),
+    modelo TEXT NOT NULL,
+    para_mesa TEXT DEFAULT '',
+    medidas TEXT DEFAULT '',
+    largo_cm REAL,
+    ancho_cm REAL,
+    diametro_cm REAL,
+    shape TEXT NOT NULL DEFAULT 'rectangular',
+    espesor TEXT DEFAULT '6mm',
+    thickness_mm REAL DEFAULT 6,
+    tipo_vidrio TEXT DEFAULT 'Templado 6mm canto pulido',
+    model_keywords TEXT DEFAULT '[]',
+    qty_total INTEGER NOT NULL DEFAULT 0,
+    qty_available INTEGER NOT NULL DEFAULT 0,
+    qty_reserved INTEGER NOT NULL DEFAULT 0,
+    stock_atotonilco INTEGER NOT NULL DEFAULT 0,
+    stock_tlaloc INTEGER NOT NULL DEFAULT 0,
+    stock_matriz INTEGER NOT NULL DEFAULT 0,
+    stock_sucursal INTEGER NOT NULL DEFAULT 0,
+    location_group TEXT DEFAULT 'Oficina / Bodega Atotonilco',
+    location_label TEXT DEFAULT 'Bodega San Antonio Atotonilco',
+    location_raw TEXT DEFAULT '',
+    status TEXT DEFAULT 'Disponible',
+    status_raw TEXT DEFAULT '',
+    supplier TEXT DEFAULT 'Bodega ADG',
+    note_number TEXT DEFAULT '',
+    order_date TEXT DEFAULT '',
+    delivery_date TEXT DEFAULT '',
+    weight_kg_est REAL DEFAULT 0,
+    notes TEXT DEFAULT '',
+    updated_at TEXT NOT NULL
+  );
 `);
+
+ensureColumn('inventory', 'cost_price REAL NOT NULL DEFAULT 0');
+ensureColumn('inventory', 'stock_bodega INTEGER NOT NULL DEFAULT 0');
+ensureColumn('inventory', 'stock_tlaloc INTEGER NOT NULL DEFAULT 0');
+ensureColumn('inventory', "location_note TEXT DEFAULT ''");
+ensureColumn('inventory', 'weight_kg REAL DEFAULT 0');
+ensureColumn('inventory', 'volume_m3 REAL DEFAULT 0');
+
+ensureColumn('transactions', 'cost_total REAL NOT NULL DEFAULT 0');
+
 ensureColumn('catalog_items', "layaway_phone TEXT DEFAULT ''");
+ensureColumn('catalog_items', 'stock_bodega INTEGER NOT NULL DEFAULT 0');
+ensureColumn('catalog_items', 'stock_tlaloc INTEGER NOT NULL DEFAULT 0');
+ensureColumn('catalog_items', "pickup_location TEXT DEFAULT ''");
+
 ensureColumn('calendar_events', "assigned_driver TEXT DEFAULT 'conductor1'");
 ensureColumn('calendar_events', "delivery_status TEXT DEFAULT 'Pendiente'");
 ensureColumn('calendar_events', "client_phone TEXT DEFAULT ''");
@@ -110,6 +314,39 @@ ensureColumn('calendar_events', "balance_payment_method TEXT DEFAULT ''");
 ensureColumn('calendar_events', "delivery_photo_url TEXT DEFAULT ''");
 ensureColumn('calendar_events', "incident_photo_url TEXT DEFAULT ''");
 ensureColumn('calendar_events', "incident_reason TEXT DEFAULT ''");
+ensureColumn('calendar_events', "driver_availability_status TEXT DEFAULT 'Pendiente'");
+ensureColumn('calendar_events', "driver_proposed_date TEXT DEFAULT ''");
+ensureColumn('calendar_events', "driver_proposed_time TEXT DEFAULT ''");
+ensureColumn('calendar_events', "driver_proposed_note TEXT DEFAULT ''");
+ensureColumn('calendar_events', "driver_confirmed_at TEXT DEFAULT ''");
+ensureColumn('calendar_events', "driver_confirmed_by TEXT DEFAULT ''");
+ensureColumn('calendar_events', 'cargo_weight_kg REAL DEFAULT 0');
+ensureColumn('calendar_events', "pickup_location TEXT DEFAULT ''");
+ensureColumn('calendar_events', "route_zone TEXT DEFAULT ''");
+ensureColumn('calendar_events', "load_position TEXT DEFAULT ''");
+ensureColumn('calendar_events', 'load_priority INTEGER DEFAULT 0');
+
+ensureColumn('owner_decisions', "status TEXT NOT NULL DEFAULT 'pending'");
+ensureColumn('owner_decisions', "rejection_reason TEXT DEFAULT ''");
+ensureColumn('owner_decisions', "agent_id TEXT DEFAULT ''");
+
+ensureColumn('agent_configs', "schedule_cron TEXT NOT NULL DEFAULT '30 8 * * *'");
+ensureColumn('agent_configs', "timezone TEXT NOT NULL DEFAULT 'America/Mexico_City'");
+ensureColumn('agent_configs', "system_prompt TEXT DEFAULT ''");
+ensureColumn('agent_configs', "thresholds_json TEXT DEFAULT '{}'");
+ensureColumn('agent_configs', "channels_json TEXT DEFAULT '{\"push\":true,\"email\":false,\"decisions\":true,\"whatsapp\":false}'");
+ensureColumn('agent_configs', "data_scope TEXT DEFAULT 'global'");
+ensureColumn('agent_configs', 'is_custom INTEGER NOT NULL DEFAULT 0');
+ensureColumn('agent_configs', 'ai_enabled INTEGER NOT NULL DEFAULT 1');
+ensureColumn('agent_configs', "created_at TEXT DEFAULT ''");
+ensureColumn('agent_configs', "updated_at TEXT DEFAULT ''");
+
+ensureColumn('agent_runs', "findings_json TEXT DEFAULT '[]'");
+ensureColumn('agent_runs', 'ai_used INTEGER NOT NULL DEFAULT 0');
+ensureColumn('agent_runs', "model TEXT DEFAULT ''");
+ensureColumn('agent_runs', "autonomy_mode TEXT DEFAULT 'Supervisado'");
+ensureColumn('agent_runs', "actions_taken_json TEXT DEFAULT '[]'");
+ensureColumn('agent_runs', "error_message TEXT DEFAULT ''");
 
 // Actualizar referencias antiguas de Bodega San Antonio Totoltepec -> San Antonio Atotonilco
 try {
@@ -141,9 +378,10 @@ function hashPassword(plain) {
 // =========================================================
 const DRIVER_VEHICLE = {
   tipo: 'Nissan Pickup Caja Seca',
-  dimensionesMaximas: { altoMetros: 2.10, largoMetros: 3.20 },
+  dimensionesMaximas: { altoMetros: 2.10, largoMetros: 3.20, anchoMetros: 2.15 },
   copete: { anchoMetros: 0.50, altoMetros: 0.40 },
-  capacidadVolumenMetrosCubicos: 14.5
+  capacidadVolumenMetrosCubicos: 14.5,
+  capacidadPesoKg: 1200
 };
 
 const FULL_ADMIN_PERMS = {
@@ -163,7 +401,12 @@ const FULL_ADMIN_PERMS = {
   verReportesFinancieros: true,
   verBitacora: true,
   gestionarUsuarios: true,
-  devTools: true
+  devTools: true,
+  verModoDueno: true,
+  autorizarDescuentos: true,
+  panelAdministracion: true,
+  copilotoMatriz: true,
+  copilotoChofer: true
 };
 
 const ADMINISTRADORA_PERMS = {
@@ -183,10 +426,15 @@ const ADMINISTRADORA_PERMS = {
   verReportesFinancieros: true,
   verBitacora: true,
   gestionarUsuarios: false,
-  devTools: false
+  devTools: false,
+  verModoDueno: false,
+  autorizarDescuentos: false,
+  panelAdministracion: true,
+  copilotoMatriz: false,
+  copilotoChofer: false
 };
 
-const WORKER_PERMS_STD = {
+const MATRIZ_PERMS_STD = {
   subirNotas: true,
   editarFotosNotas: true,
   estudioFotografico: false, // Solo Desarrollador, Admin y Administradora
@@ -203,15 +451,25 @@ const WORKER_PERMS_STD = {
   verReportesFinancieros: false,
   verBitacora: false,
   gestionarUsuarios: false,
-  devTools: false
+  devTools: false,
+  verModoDueno: false,
+  autorizarDescuentos: false,
+  panelAdministracion: false,
+  copilotoMatriz: true,
+  copilotoChofer: false
 };
 
-const WORKER_PERMS_NO_PHOTO_EDIT = {
-  ...WORKER_PERMS_STD,
+const MATRIZ_PERMS_NO_PHOTO_EDIT = {
+  ...MATRIZ_PERMS_STD,
   editarFotosNotas: false,
   editarCatalogoFotos: false,
   estudioFotografico: false,
   gestionarCaja: false
+};
+
+const SUCURSAL_PERMS_STD = {
+  ...MATRIZ_PERMS_STD,
+  copilotoMatriz: false
 };
 
 const DRIVER_PERMS = {
@@ -231,17 +489,22 @@ const DRIVER_PERMS = {
   verReportesFinancieros: false,
   verBitacora: false,
   gestionarUsuarios: false,
-  devTools: false
+  devTools: false,
+  verModoDueno: false,
+  autorizarDescuentos: false,
+  panelAdministracion: false,
+  copilotoMatriz: false,
+  copilotoChofer: true
 };
 
 const DEFAULT_USERS = [
   { username: 'desarrollador', password: 'adg2026', display_name: 'Desarrollador', role: 'DESARROLLADOR', unit: 'Global', permissions: FULL_ADMIN_PERMS },
   { username: 'admin', password: 'adg2026', display_name: 'Dueño / Administrador', role: 'ADMIN', unit: 'Global', permissions: FULL_ADMIN_PERMS },
   { username: 'administradora', password: 'adg2026', display_name: 'Administradora', role: 'ADMINISTRADORA', unit: 'Global', permissions: ADMINISTRADORA_PERMS },
-  { username: 'matriz1', password: 'matriz123', display_name: 'Trabajadora Matriz 1', role: 'TRABAJADORA_MATRIZ', unit: 'Matriz', permissions: WORKER_PERMS_STD },
-  { username: 'matriz2', password: 'matriz123', display_name: 'Trabajadora Matriz 2 (Sin Edición Fotos)', role: 'TRABAJADORA_MATRIZ', unit: 'Matriz', permissions: WORKER_PERMS_NO_PHOTO_EDIT },
-  { username: 'sucursal1', password: 'sucursal123', display_name: 'Trabajadora Sucursal 1', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: WORKER_PERMS_STD },
-  { username: 'sucursal2', password: 'sucursal123', display_name: 'Trabajadora Sucursal 2', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: WORKER_PERMS_STD },
+  { username: 'matriz1', password: 'matriz123', display_name: 'Trabajadora Matriz 1', role: 'TRABAJADORA_MATRIZ', unit: 'Matriz', permissions: MATRIZ_PERMS_STD },
+  { username: 'matriz2', password: 'matriz123', display_name: 'Trabajadora Matriz 2 (Sin Edición Fotos)', role: 'TRABAJADORA_MATRIZ', unit: 'Matriz', permissions: MATRIZ_PERMS_NO_PHOTO_EDIT },
+  { username: 'sucursal1', password: 'sucursal123', display_name: 'Trabajadora Sucursal 1', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: SUCURSAL_PERMS_STD },
+  { username: 'sucursal2', password: 'sucursal123', display_name: 'Trabajadora Sucursal 2', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: SUCURSAL_PERMS_STD },
   { username: 'conductor1', password: process.env.DRIVER_PIN || '1111', display_name: 'David Altamirano (Conductor 1)', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS },
   { username: 'conductor2', password: '2222', display_name: 'Conductor 2', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS }
 ];
@@ -255,11 +518,12 @@ function ensureUsersSeeded() {
   for (const u of DEFAULT_USERS) {
     ins.run(u.username, hashPassword(u.password), u.display_name, u.role, u.unit, JSON.stringify(u.permissions), now);
   }
-  // Sincronizar permisos actualizados (Estudio Fotográfico y Caja exclusiva para Admin/Dev/Administradora)
+  // Sincronizar permisos estrictos por rol (incluyendo los 5 flags explícitos v5-pro)
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('desarrollador', 'admin')`).run(JSON.stringify(FULL_ADMIN_PERMS));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'administradora'`).run(JSON.stringify(ADMINISTRADORA_PERMS));
-  db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('matriz1', 'sucursal1', 'sucursal2')`).run(JSON.stringify(WORKER_PERMS_STD));
-  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz2'`).run(JSON.stringify(WORKER_PERMS_NO_PHOTO_EDIT));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz1'`).run(JSON.stringify(MATRIZ_PERMS_STD));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz2'`).run(JSON.stringify(MATRIZ_PERMS_NO_PHOTO_EDIT));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('sucursal1', 'sucursal2')`).run(JSON.stringify(SUCURSAL_PERMS_STD));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('conductor1', 'conductor2')`).run(JSON.stringify(DRIVER_PERMS));
 }
 
@@ -349,7 +613,7 @@ function seedDemoData(forceReset = false) {
 
     db.prepare(`INSERT INTO studio_sequences (prefix, last_number) VALUES ('B', 69) ON CONFLICT(prefix) DO UPDATE SET last_number = MAX(last_number, 69)`).run();
 
-    const todayStr = nowIso.slice(0, 10);
+    const todayStr = getTlaxcalaDateStr();
     const insCash = db.prepare(`
       INSERT OR REPLACE INTO cash_register_days (unit, date, fondo_inicial, efectivo_contado)
       VALUES (?, ?, ?, ?)
@@ -359,12 +623,75 @@ function seedDemoData(forceReset = false) {
 
     db.prepare(`
       INSERT INTO activity_logs (created_at, username, user_display_name, user_role, unit, action, entity_type, entity_id, detail, email_status)
-      VALUES (?, 'admin', 'Dueño / Administrador', 'ADMIN', 'Global', 'sistema.inicializado', 'system', 'INIT', 'Sistema A.D.G. Muebles & Artesanías v4 cargado con inventario y catálogo reales.', 'local')
+      VALUES (?, 'admin', 'Dueño / Administrador', 'ADMIN', 'Global', 'sistema.inicializado', 'system', 'INIT', 'Sistema A.D.G. Muebles & Artesanías v5 Pro cargado con inventario y catálogo reales.', 'local')
     `).run(nowIso);
   });
 }
 
+function ensureVidriosSeeded() {
+  try {
+    const cnt = db.prepare('SELECT COUNT(*) AS c FROM vidrios_inventory').get().c;
+    if (cnt > 0) return;
+    const vidriosFile = path.join(__dirname, 'data', 'real_vidrios.json');
+    if (!fs.existsSync(vidriosFile)) return;
+    const parsed = JSON.parse(fs.readFileSync(vidriosFile, 'utf8'));
+    const items = Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed) ? parsed : []);
+    if (!items.length) return;
+    const nowIso = new Date().toISOString();
+    const ins = db.prepare(`
+      INSERT OR IGNORE INTO vidrios_inventory (
+        id, section, modelo, para_mesa, medidas, largo_cm, ancho_cm, diametro_cm, shape,
+        espesor, thickness_mm, tipo_vidrio, model_keywords, qty_total, qty_available, qty_reserved,
+        stock_atotonilco, stock_tlaloc, stock_matriz, stock_sucursal, location_group, location_label,
+        location_raw, status, status_raw, supplier, note_number, order_date, delivery_date,
+        weight_kg_est, notes, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    runTransaction(() => {
+      for (const v of items) {
+        ins.run(
+          v.id,
+          v.section || 'existencia',
+          v.modelo || v.para_mesa || 'Vidrio ADG',
+          v.para_mesa || '',
+          v.medidas || v.medida_raw || '',
+          v.largo_cm ?? null,
+          v.ancho_cm ?? null,
+          v.diametro_cm ?? null,
+          v.shape || 'rectangular',
+          v.espesor || `${v.thickness_mm || 6}mm`,
+          Number(v.thickness_mm) || 6,
+          v.tipo_vidrio || v.finish || 'Templado 6mm canto pulido',
+          JSON.stringify(Array.isArray(v.model_keywords) ? v.model_keywords : []),
+          Number(v.qty_total) || 0,
+          Number(v.qty_available) || 0,
+          Number(v.qty_reserved) || 0,
+          Number(v.stock_atotonilco) || 0,
+          Number(v.stock_tlaloc) || 0,
+          Number(v.stock_matriz) || 0,
+          Number(v.stock_sucursal) || 0,
+          v.location_group || 'Oficina / Bodega Atotonilco',
+          v.location_label || 'Bodega San Antonio Atotonilco',
+          v.location_raw || '',
+          v.status || 'Disponible',
+          v.status_raw || '',
+          v.supplier || 'Bodega ADG',
+          v.note_number || '',
+          v.order_date || '',
+          v.delivery_date || '',
+          Number(v.weight_kg_est) || 0,
+          v.notes || '',
+          nowIso
+        );
+      }
+    });
+  } catch (err) {
+    console.warn('[Vidrios Seed] No se pudo cargar data/real_vidrios.json:', err.message);
+  }
+}
+
 seedDemoData(false);
+ensureVidriosSeeded();
 
 // =========================================================
 // 3. GOOGLE CLOUD (DRIVE + CALENDAR + SUBCARPETA APARTADOS)
@@ -495,27 +822,7 @@ async function syncEventToGoogleCalendar(ev) {
   }
 }
 
-async function callGeminiVisionWithFallback(apiKey, parts) {
-  const models = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest'];
-  for (const model of models) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    try {
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts }] }),
-        signal: AbortSignal.timeout(10000)
-      });
-      if (resp.ok) return resp.json();
-      if (resp.status !== 503 && resp.status !== 404 && resp.status !== 429) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-    } catch (err) {
-      if (model === models[models.length - 1]) throw err;
-    }
-  }
-  throw new Error('Gemini Vision temporalmente saturado (503)');
-}
+const callGeminiVisionWithFallback = aiClient.callGeminiVisionWithFallback;
 
 async function runGeminiVisionOCR(filePath, mimeType) {
   const apiKey = process.env.VISION_API_KEY;
@@ -528,7 +835,7 @@ REGLAS ESTRICTAS DE INTERPRETACIÓN A.D.G. 2026:
 1. PRECIO DE TIENDA: Usa y extrae únicamente el Precio de Tienda (precio público al cliente final en MXN), nunca costos de fábrica.
 2. REGLA "COMEDOR CON N SILLAS": Cuando una nota venda un comedor completo (ej. Mesa Onix 160*76*100 con 6 sillas Roma, o Comedor con 4/6/8 sillas), escribe el artículo combinado como "COMEDOR [MODELO/MEDIDAS] [VARIANTE CUBO NORMAL/HUECO si aplica] CON [N] SILLAS [MODELO DE SILLA]" (ej. "COMEDOR ONIX 160*76*100 CUBO NORMAL CON 6 SILLAS ROMA") para validarlo contra la tabla oficial PRECIOS DE COMEDORES 2026.
 3. DISTINCIÓN DE MODELO Y VARIANTES: Distingue exactamente variante (ej. CUBO NORMAL vs CUBO HUECO, MELAMINA vs CHOCOLATE vs BLANCO, 3-2-1 vs ESCUADRA vs RECLINABLE, P.Z por pieza vs juego completo, INCLUYE DECORACIÓN).
-4. Si la nota menciona "Bodega", "Atotonilco", "Tlaloc" o "Domingo Arenas", inclúyelo tal cual en raw_text y decoracion_detalle.
+4. Si la nota menciona "Bodega", "Atotonilco", "Tlaloc", "Taller MSF" o "Domingo Arenas", inclúyelo tal cual en raw_text y decoracion_detalle.
 
 Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
 {
@@ -552,11 +859,12 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
   ]
 }`;
 
-    const json = await callGeminiVisionWithFallback(apiKey, [
+    const aiRes = await callGeminiVisionWithFallback(apiKey, [
       { text: prompt },
       { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Data } }
     ]);
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    if (!aiRes.ok) throw new Error(aiRes.error || 'Gemini Vision OCR error');
+    const text = aiRes.text || aiRes.raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
     return JSON.parse(cleaned);
   } catch (err) {
@@ -650,7 +958,7 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
 // =========================================================
 // 4B. NOTIFICACIONES WEB PUSH (VAPID + RFC 8291 NATIVO NODE)
 // =========================================================
-const VAPID_KEYS_PATH = path.join(dbDir, 'vapid-keys.json');
+const VAPID_KEYS_PATH = isMemoryDb ? null : path.join(dbDir, 'vapid-keys.json');
 function loadOrCreateVapidKeys() {
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     return {
@@ -659,12 +967,14 @@ function loadOrCreateVapidKeys() {
       subject: (process.env.VAPID_SUBJECT || `mailto:${process.env.SMTP_USER || 'admin@adgmuebles.com'}`).trim()
     };
   }
-  try {
-    if (fs.existsSync(VAPID_KEYS_PATH)) {
-      const saved = JSON.parse(fs.readFileSync(VAPID_KEYS_PATH, 'utf8'));
-      if (saved.publicKey && saved.privateKey) return saved;
-    }
-  } catch (_) {}
+  if (!isMemoryDb && VAPID_KEYS_PATH) {
+    try {
+      if (fs.existsSync(VAPID_KEYS_PATH)) {
+        const saved = JSON.parse(fs.readFileSync(VAPID_KEYS_PATH, 'utf8'));
+        if (saved.publicKey && saved.privateKey) return saved;
+      }
+    } catch (_) {}
+  }
   const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const jwk = privateKey.export({ format: 'jwk' });
   const pubRaw = Buffer.concat([
@@ -677,7 +987,9 @@ function loadOrCreateVapidKeys() {
     privateKey: jwk.d,
     subject: `mailto:${process.env.SMTP_USER || 'admin@adgmuebles.com'}`
   };
-  try { fs.writeFileSync(VAPID_KEYS_PATH, JSON.stringify(generated, null, 2)); } catch (_) {}
+  if (!isMemoryDb && VAPID_KEYS_PATH) {
+    try { fs.writeFileSync(VAPID_KEYS_PATH, JSON.stringify(generated, null, 2)); } catch (_) {}
+  }
   return generated;
 }
 const VAPID_CONFIG = loadOrCreateVapidKeys();
@@ -741,24 +1053,76 @@ async function sendWebPushToSubscription(sub, payloadObj) {
   return resp.ok;
 }
 
+const OWNER_ONLY_ACTION_RE = /^(owner\.|jarvis\.|agente\.(?!admin|matriz|chofer)|venta\.rapida|dev\.|usuario\.|sistema\.)/i;
+const ADMIN_EXEC_ALLOWED_RE = /^(agente\.admin|reposicion\.|payables\.|caja\.|estudio\.|apartados?\.|admin\.|movimiento\.|catalogo\.|inventario\.|entrega\.|traspaso\.|logistica\.|ocr\.|pedido\.|agenda\.)/i;
+const DRIVER_ALLOWED_RE = /^(entrega\.|traspaso\.|logistica\.|chofer\.|agente\.chofer|vidrio\.alerta)/i;
+const MATRIZ_ALLOWED_RE = /^(matriz\.|agente\.matriz|reposicion\.recordatorio|reposicion\.correo|entrega\.disponibilidad|movimiento\.|catalogo\.|inventario\.|entrega\.|traspaso\.|apartados?\.|ocr\.|pedido\.|agenda\.)/i;
+const MATRIZ_DENIED_RE = /^(caja\.|payables\.|estudio\.|agente\.admin|usuario\.|dev\.|chofer\.|agente\.chofer)/i;
+const SUCURSAL_ALLOWED_RE = /^(movimiento\.|catalogo\.|inventario\.|entrega\.|traspaso\.|apartados?\.|ocr\.|pedido\.|agenda\.)/i;
+const SUCURSAL_DENIED_RE = /^(caja\.|payables\.|estudio\.|agente\.|usuario\.|dev\.|matriz\.|chofer\.|admin\.|reposicion\.)/i;
+
+function canUserSeeAction(user, action) {
+  if (!user) return false;
+  const act = String(action || '').trim();
+  const role = String(user.role || '').toUpperCase();
+  const perms = user.permisos || {};
+
+  if (role === 'ADMIN' || role === 'DESARROLLADOR' || perms.verModoDueno === true) {
+    return true;
+  }
+
+  if (OWNER_ONLY_ACTION_RE.test(act)) {
+    return false;
+  }
+
+  if (role === 'ADMINISTRADORA') {
+    if (/^(agente\.(matriz|chofer)|matriz\.|chofer\.)/i.test(act)) return false;
+    return ADMIN_EXEC_ALLOWED_RE.test(act);
+  }
+
+  if (role === 'CHOFER_LOGISTICA') {
+    return DRIVER_ALLOWED_RE.test(act);
+  }
+
+  if (role === 'TRABAJADORA_MATRIZ') {
+    if (MATRIZ_DENIED_RE.test(act)) return false;
+    return MATRIZ_ALLOWED_RE.test(act);
+  }
+
+  if (role === 'TRABAJADORA_SUCURSAL') {
+    if (SUCURSAL_DENIED_RE.test(act)) return false;
+    return SUCURSAL_ALLOWED_RE.test(act);
+  }
+
+  return false;
+}
+
+function resolveNotificationUrl(action) {
+  const act = String(action || '').trim();
+  if (/^(owner\.|jarvis\.|agente\.(?!admin|matriz|chofer)|venta\.rapida)/i.test(act)) return '/#owner-agents';
+  if (/^(agente\.admin|reposicion\.|payables\.|admin\.)/i.test(act)) return '/#admin-exec';
+  if (/^(matriz\.|agente\.matriz)/i.test(act)) return '/#ocr';
+  if (/^(entrega\.|traspaso\.|logistica\.|chofer\.|agente\.chofer|vidrio\.)/i.test(act)) return '/#deliveries';
+  return '/';
+}
+
 async function dispatchWebPushForEvent({ unit, action, title, body, actorUsername }) {
   try {
     const rows = db.prepare(`
-      SELECT ps.endpoint, ps.subscription_json, u.username, u.role
+      SELECT ps.endpoint, ps.subscription_json, u.username, u.display_name, u.role, u.unit, u.permissions_json, u.active
       FROM push_subscriptions ps
       JOIN users u ON u.username = ps.username
       WHERE u.active = 1
     `).all();
     if (!rows.length) return 0;
 
-    const isDriverRelevant = /^(entrega\.|traspaso\.|logistica\.)/i.test(action || '');
-    const isAdminOnly = /^(usuario\.|caja\.|sistema\.|dev\.|estudio\.)/i.test(action || '');
+    const targetUrl = resolveNotificationUrl(action);
     let sentCount = 0;
 
     for (const row of rows) {
       if (actorUsername && row.username === actorUsername) continue;
-      if (row.role === 'CHOFER_LOGISTICA' && !isDriverRelevant) continue;
-      if (['TRABAJADORA_MATRIZ', 'TRABAJADORA_SUCURSAL'].includes(row.role) && isAdminOnly) continue;
+      const subUser = serializeUser(row);
+      if (!canUserSeeAction(subUser, action)) continue;
       try {
         const sub = JSON.parse(row.subscription_json);
         if (sub && sub.endpoint && sub.keys?.p256dh && sub.keys?.auth) {
@@ -766,7 +1130,7 @@ async function dispatchWebPushForEvent({ unit, action, title, body, actorUsernam
             title: title || `A.D.G. ERP (${unit || 'Global'})`,
             body: body || 'Nueva actualización operativa en el sistema.',
             tag: `adg-${action || 'update'}`,
-            url: '/'
+            url: targetUrl
           });
           if (ok) sentCount++;
         }
@@ -869,18 +1233,35 @@ function requirePermission(permKey) {
   };
 }
 
+function requireAnyPermission(...permKeys) {
+  return (req, res, next) => {
+    const perms = req.user?.permisos || {};
+    if (permKeys.some((k) => perms[k] === true)) return next();
+    return res.status(403).json({ ok: false, error: `Acceso denegado: tu usuario (${req.user?.display_name || 'desconocido'}) no tiene permiso para esta acción.` });
+  };
+}
+
 function extraerDatosLogisticosOCR(textoCompletoImagen) {
+  const txt = String(textoCompletoImagen || '');
   const datosLogistica = {
     ubicacionOrigen: 'Sucursal Matriz',
     direccionOrigen: BRANCH_LOCATIONS.Matriz.address,
     requiereDespachoEspecial: false
   };
-  if (/bodega|atotonilco|domingo arenas/i.test(textoCompletoImagen || '')) {
-    datosLogistica.ubicacionOrigen = 'Bodega San Antonio Atotonilco';
+  if (/msf|san\s+francisco|taller/i.test(txt)) {
+    datosLogistica.ubicacionOrigen = BRANCH_LOCATIONS.TallerMSF.name;
+    datosLogistica.direccionOrigen = BRANCH_LOCATIONS.TallerMSF.address;
+    datosLogistica.requiereDespachoEspecial = true;
+  } else if (/tlaloc/i.test(txt)) {
+    datosLogistica.ubicacionOrigen = BRANCH_LOCATIONS.Tlaloc.name;
+    datosLogistica.direccionOrigen = BRANCH_LOCATIONS.Tlaloc.address;
+    datosLogistica.requiereDespachoEspecial = true;
+  } else if (/bodega|atotonilco|domingo arenas/i.test(txt)) {
+    datosLogistica.ubicacionOrigen = BRANCH_LOCATIONS.Bodega.name;
     datosLogistica.direccionOrigen = BRANCH_LOCATIONS.Bodega.address;
     datosLogistica.requiereDespachoEspecial = true;
-  } else if (/sucursal|xicohtencatl|xicotencatl/i.test(textoCompletoImagen || '')) {
-    datosLogistica.ubicacionOrigen = 'Sucursal Centro';
+  } else if (/sucursal|xicohtencatl|xicotencatl/i.test(txt)) {
+    datosLogistica.ubicacionOrigen = BRANCH_LOCATIONS.Sucursal.name;
     datosLogistica.direccionOrigen = BRANCH_LOCATIONS.Sucursal.address;
   }
   return datosLogistica;
@@ -904,14 +1285,14 @@ function getIntegrationStatus() {
 
 function getExpiringLayaways() {
   const today = new Date();
-  const limit = new Date(today.getTime() + 3 * 86400000).toISOString().slice(0, 10);
+  const limit = getTlaxcalaDateStr(new Date(today.getTime() + 3 * 86400000));
   const rows = db.prepare(`
     SELECT id, title, layaway_note_no, layaway_client, layaway_phone, layaway_due_date, price, layaway_deposit
     FROM catalog_items
     WHERE folder_status = 'Apartado' AND layaway_due_date IS NOT NULL AND layaway_due_date <= ?
     ORDER BY layaway_due_date ASC
   `).all(limit);
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = getTlaxcalaDateStr(today);
   return rows.map((r) => ({
     ...r,
     balance: Math.max(0, (r.price || 0) - (r.layaway_deposit || 0)),
@@ -964,7 +1345,21 @@ function buildFrontendState(requestUser) {
     }
   }));
 
-  const inventory = db.prepare('SELECT * FROM inventory ORDER BY category, sku').all();
+  const isOwner = requestUser?.permisos?.verModoDueno === true;
+  const inventory = db.prepare('SELECT * FROM inventory ORDER BY category, sku').all().map((row) => {
+    const out = {
+      ...row,
+      stock_bodega: Number(row.stock_bodega) || 0,
+      stock_tlaloc: Number(row.stock_tlaloc) || 0,
+      location_note: row.location_note || '',
+      weight_kg: Number(row.weight_kg) || 0,
+      volume_m3: Number(row.volume_m3) || 0
+    };
+    if (!isOwner) {
+      delete out.cost_price;
+    }
+    return out;
+  });
 
   const paymentRows = db.prepare('SELECT * FROM layaway_payments ORDER BY id DESC').all();
   const paymentsByItem = new Map();
@@ -974,6 +1369,9 @@ function buildFrontendState(requestUser) {
   }
   const catalogItems = db.prepare('SELECT * FROM catalog_items ORDER BY updated_at DESC, id ASC').all().map((c) => ({
     ...c,
+    stock_bodega: Number(c.stock_bodega) || 0,
+    stock_tlaloc: Number(c.stock_tlaloc) || 0,
+    pickup_location: c.pickup_location || '',
     payments: paymentsByItem.get(c.id) || []
   }));
 
@@ -1007,12 +1405,13 @@ function buildFrontendState(requestUser) {
       catalog_image_url: ev.catalog_image_url || '',
       transaction_id: ev.transaction_id,
       dispatch_origin: ev.dispatch_origin || 'Sucursal Matriz',
-      dispatch_origin_address: resolveOriginAddress(ev.dispatch_origin),
+      dispatch_origin_address: resolveOriginAddress(ev.pickup_location || ev.dispatch_origin),
       requiereDespachoEspecial: !!ev.special_dispatch,
       cargo: {
         volumenM3: ev.cargo_volume_m3 || 3.5,
         largoM: ev.cargo_length_m || 1.9,
-        altoM: ev.cargo_height_m || 1.0
+        altoM: ev.cargo_height_m || 1.0,
+        pesoKg: Number(ev.cargo_weight_kg) || 0
       },
       assignedDriver: ev.assigned_driver || 'conductor1',
       deliveryStatus: ev.delivered ? 'Entregado' : (ev.delivery_status || 'Pendiente'),
@@ -1033,7 +1432,18 @@ function buildFrontendState(requestUser) {
       satisfactionRating: ev.satisfaction_rating || 0,
       satisfactionComment: ev.satisfaction_comment || '',
       marbleClauseAccepted: !!ev.marble_clause_accepted,
-      signatureDataUrl: ev.signature_data_url || ''
+      signatureDataUrl: ev.signature_data_url || '',
+      driver_availability_status: ev.driver_availability_status || 'Pendiente',
+      driver_proposed_date: ev.driver_proposed_date || '',
+      driver_proposed_time: ev.driver_proposed_time || '',
+      driver_proposed_note: ev.driver_proposed_note || '',
+      driver_confirmed_at: ev.driver_confirmed_at || '',
+      driver_confirmed_by: ev.driver_confirmed_by || '',
+      cargo_weight_kg: Number(ev.cargo_weight_kg) || 0,
+      pickup_location: ev.pickup_location || ev.dispatch_origin || 'Sucursal Matriz',
+      route_zone: ev.route_zone || '',
+      load_position: ev.load_position || '',
+      load_priority: Number(ev.load_priority) || 0
     };
   });
 
@@ -1065,7 +1475,9 @@ function buildFrontendState(requestUser) {
 
   const canSeeActivity = requestUser?.permisos?.verBitacora === true;
   const activityLogs = canSeeActivity
-    ? db.prepare('SELECT * FROM activity_logs ORDER BY id DESC LIMIT 150').all()
+    ? db.prepare('SELECT * FROM activity_logs ORDER BY id DESC LIMIT 200').all()
+        .filter((row) => canUserSeeAction(requestUser, row.action))
+        .slice(0, 150)
     : [];
 
   return {
@@ -1154,11 +1566,14 @@ app.post('/api/users', requireAuth, requirePermission('gestionarUsuarios'), (req
   const exists = db.prepare('SELECT username FROM users WHERE LOWER(username) = ?').get(uname);
   if (exists) return res.status(409).json({ ok: false, error: `El usuario @${uname} ya existe.` });
 
-  let perms = WORKER_PERMS_STD;
-  if (role === 'DESARROLLADOR' || role === 'ADMIN') perms = FULL_ADMIN_PERMS;
-  else if (role === 'ADMINISTRADORA') perms = ADMINISTRADORA_PERMS;
-  else if (role === 'CHOFER_LOGISTICA') perms = DRIVER_PERMS;
-  else if (role === 'TRABAJADORA_SIN_FOTOS') perms = WORKER_PERMS_NO_PHOTO_EDIT;
+  const effectiveRole = role || (unit === 'Sucursal' ? 'TRABAJADORA_SUCURSAL' : 'TRABAJADORA_MATRIZ');
+  let perms = effectiveRole === 'TRABAJADORA_SUCURSAL' ? SUCURSAL_PERMS_STD : MATRIZ_PERMS_STD;
+  if (effectiveRole === 'DESARROLLADOR' || effectiveRole === 'ADMIN') perms = FULL_ADMIN_PERMS;
+  else if (effectiveRole === 'ADMINISTRADORA') perms = ADMINISTRADORA_PERMS;
+  else if (effectiveRole === 'CHOFER_LOGISTICA') perms = DRIVER_PERMS;
+  else if (effectiveRole === 'TRABAJADORA_SIN_FOTOS') perms = MATRIZ_PERMS_NO_PHOTO_EDIT;
+  else if (effectiveRole === 'TRABAJADORA_SUCURSAL') perms = SUCURSAL_PERMS_STD;
+  else if (effectiveRole === 'TRABAJADORA_MATRIZ') perms = MATRIZ_PERMS_STD;
 
   db.prepare(`
     INSERT INTO users (username, password_hash, display_name, role, unit, permissions_json, active, created_at)
@@ -1275,8 +1690,9 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
 
   if (process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')) {
     try {
-      await callGeminiVisionWithFallback(process.env.VISION_API_KEY, [{ text: 'OK' }]);
-      checks.visionOcr = { ok: true, detail: 'Gemini Flash Vision OCR conectado y verificado en vivo (3.5/3.8 fallback)' };
+      const diagRes = await callGeminiVisionWithFallback(process.env.VISION_API_KEY, [{ text: 'OK' }]);
+      if (!diagRes.ok) throw new Error(diagRes.error || 'Gemini Vision error');
+      checks.visionOcr = { ok: true, detail: `Gemini Flash Vision OCR conectado y verificado en vivo (${diagRes.model || '3.5/3.8 fallback'})` };
     } catch (e) {
       checks.visionOcr = { ok: false, detail: `Error conexión Vision: ${e.message}` };
     }
@@ -1342,17 +1758,22 @@ app.get('/api/notifications/since', requireAuth, (req, res) => {
     FROM activity_logs
     WHERE id > ?
     ORDER BY id DESC
-    LIMIT 30
+    LIMIT 100
   `).all(afterId);
-  const notifications = rows.map((r) => ({
+  const filtered = rows.filter((r) => canUserSeeAction(req.user, r.action)).slice(0, 30);
+  const notifications = filtered.map((r) => ({
     id: r.id,
     created_at: r.created_at,
+    action: r.action,
+    unit: r.unit,
+    user_display_name: r.user_display_name,
+    detail: r.detail,
     title: `${r.action} (${r.unit})`,
     body: `${r.user_display_name}: ${r.detail}`,
-    unit: r.unit
+    url: resolveNotificationUrl(r.action)
   }));
   const latestId = rows.length ? rows[0].id : afterId;
-  res.json({ ok: true, notifications, latestId });
+  res.json({ ok: true, notifications, items: notifications, latestId });
 });
 
 app.get('/api/push/public-key', requireAuth, (req, res) => {
@@ -1541,27 +1962,286 @@ function verifyItemsAgainstPriceList(items) {
 
   for (const it of (items || [])) {
     const desc = String(it.description || '').trim();
+    const rawSku = String(it.sku || it.clave || '').trim();
     const unitPrice = Number(it.unit_price) || 0;
-    const matches = findBestPriceListMatches(desc, 3);
-    const top = matches[0];
 
+    let matches = [];
+    if (rawSku) {
+      const skuNorm = normalizeText(rawSku);
+      const skuHits = ADG_PRICE_LIST.filter((p) => normalizeText(p.clave) === skuNorm);
+      if (skuHits.length === 1) {
+        matches = [{ ...skuHits[0], matchScore: 200 }];
+      } else if (skuHits.length > 1) {
+        // Respect duplicate-SKU variants: rank by description similarity + exact price tie-break
+        const descNorm = normalizeText(desc);
+        const descTokens = descNorm.split(' ').filter((w) => w.length >= 2);
+        matches = skuHits.map((p) => {
+          const hay = normalizeText(`${p.nombre} ${p.linea} ${p.medidas} ${p.observaciones || ''}`);
+          let s = 150;
+          for (const tk of descTokens) {
+            if (hay.includes(tk)) s += 20;
+          }
+          if (Math.abs(Number(p.precio) - unitPrice) <= 1) s += 35;
+          return { ...p, matchScore: s };
+        }).sort((a, b) => b.matchScore - a.matchScore).slice(0, 3);
+      }
+    }
+    if (!matches.length && desc) {
+      matches = findBestPriceListMatches(desc, 3);
+    }
+
+    const top = matches[0];
     if (!top) {
       allExact = false;
-      results.push({ description: desc, note_price: unitPrice, status: 'not_found', official_item: null, candidates: [] });
+      results.push({
+        sku: rawSku,
+        description: desc,
+        note_price: unitPrice,
+        status: 'not_found',
+        official_item: null,
+        candidates: []
+      });
       questions.push(`❓ "${desc}" ($${unitPrice.toLocaleString('es-MX')}) no aparece exacto en la Lista de Precios ADG 2026. ¿Confirmas que el nombre y precio son correctos?`);
     } else {
       const diff = Math.abs(Number(top.precio) - unitPrice);
-      if (diff <= 0.5) {
-        results.push({ description: desc, note_price: unitPrice, status: 'exact', official_item: top, candidates: matches });
+      if (diff <= 1) {
+        results.push({
+          sku: top.clave || rawSku,
+          description: desc,
+          note_price: unitPrice,
+          status: 'exact',
+          official_item: top,
+          candidates: matches
+        });
       } else {
         allExact = false;
-        results.push({ description: desc, note_price: unitPrice, status: 'mismatch', official_item: top, difference: unitPrice - top.precio, candidates: matches });
+        results.push({
+          sku: top.clave || rawSku,
+          description: desc,
+          note_price: unitPrice,
+          status: 'mismatch',
+          official_item: top,
+          difference: Number((unitPrice - Number(top.precio)).toFixed(2)),
+          candidates: matches
+        });
         questions.push(`⚠️ "${desc}": la nota indica $${unitPrice.toLocaleString('es-MX')}, pero en LISTA DE PRECIOS ADG 2026 (${top.clave || top.nombre}) el costo oficial es $${Number(top.precio).toLocaleString('es-MX')}. ¿Confirmas el precio de la nota o prefieres corregir al oficial?`);
       }
     }
   }
 
   return { allExact, totalCatalogLoaded: ADG_PRICE_LIST.length, results, questions };
+}
+
+const PRICE_CATEGORY_MIN_BOUNDS = {
+  CLO: 5000,
+  BAR: 4000,
+  COM: 3000,
+  VIT: 3000,
+  BAS: 2000,
+  CAB: 2000,
+  BUR: 1200,
+  CEN: 1200,
+  CON: 1200,
+  ESC: 1200,
+  LIB: 1200,
+  SIL: 1200,
+  TOC: 1200,
+  BAN: 1000,
+  LAT: 1000,
+  ACC: 500
+};
+
+function detectPriceAnomalies(priceList = ADG_PRICE_LIST) {
+  const list = Array.isArray(priceList) ? priceList : [];
+  const anomalies = [];
+  const reviewFlags = [];
+
+  for (const item of list) {
+    const precio = Number(item?.precio);
+    const linea = String(item?.linea || '').toUpperCase();
+    const tipo = String(item?.tipo || '').toUpperCase();
+    const isComedor = linea === 'COMEDORES' || item?.source === 'PRECIOS DE COMEDORES 2026';
+
+    let reason = '';
+    if (!Number.isFinite(precio) || precio <= 0) {
+      reason = 'Precio inválido o menor/igual a $0';
+    } else if (!Number.isInteger(precio)) {
+      reason = `Precio con decimales atípicos ($${precio})`;
+    } else if (precio < 500) {
+      reason = `Precio por debajo del mínimo global ($${precio} < $500)`;
+    } else if (precio > 50000) {
+      reason = `Precio por encima del máximo global ($${precio.toLocaleString('es-MX')} > $50,000)`;
+    } else if (isComedor && (precio < 12000 || precio > 45000)) {
+      reason = `Precio de Comedor fuera de rango ($${precio.toLocaleString('es-MX')}, esperado $12,000–$45,000)`;
+    } else if (!isComedor && PRICE_CATEGORY_MIN_BOUNDS[tipo] && precio < PRICE_CATEGORY_MIN_BOUNDS[tipo]) {
+      reason = `Precio bajo para categoría ${tipo} ($${precio.toLocaleString('es-MX')} < $${PRICE_CATEGORY_MIN_BOUNDS[tipo].toLocaleString('es-MX')})`;
+    }
+
+    if (reason) {
+      let suggestedPrice = null;
+      if (Number.isFinite(precio) && precio > 50000 && precio % 100 === 0) {
+        suggestedPrice = Math.round(precio / 100);
+      } else if (Number.isFinite(precio) && precio > 10 && precio < 100 && !Number.isInteger(precio)) {
+        suggestedPrice = Math.round(precio * 1000);
+      } else if (Number.isFinite(precio) && tipo === 'CLO' && precio >= 500 && precio < 1500) {
+        suggestedPrice = precio * 10;
+      }
+      anomalies.push({
+        clave: item.clave || '',
+        nombre: item.nombre || '',
+        linea: item.linea || '',
+        tipo: item.tipo || '',
+        precio,
+        reason,
+        suggestedPrice
+      });
+    }
+
+    // Known source-sheet review flags (preserved verbatim for César's review)
+    if (item.clave === 'COM-N-115' && precio === 19180) {
+      reviewFlags.push({
+        clave: 'COM-N-115',
+        nombre: item.nombre,
+        precio,
+        expectedPrice: 20500,
+        reason: 'Hoja oficial registra $19,180 (-$660 debajo de 4 Sillas Jade $19,840; esperado ~$20,500). Revisar con César.'
+      });
+    }
+    if (item.clave === 'COM-N-171' && precio === 21851) {
+      reviewFlags.push({
+        clave: 'COM-N-171',
+        nombre: item.nombre,
+        precio,
+        expectedPrice: 21850,
+        reason: 'Hoja oficial registra $21,851 (posible error de $1 frente a hermano COM-N-180 en $21,850). Revisar con César.'
+      });
+    }
+  }
+
+  if (list.length > 0 && !list.some((p) => p.clave === 'CLO-05LAB-200')) {
+    reviewFlags.push({
+      clave: 'CLO-05LAB-200',
+      nombre: 'LAURA 1/TUB (80*200*60)',
+      precio: null,
+      expectedPrice: 9000,
+      reason: 'SKU presente en hoja oficial de Drive sin precio capturado (hermano CLO-05LAC-200 cuesta $9,000). Revisar con César.'
+    });
+  }
+
+  return { anomalies, reviewFlags };
+}
+
+function evaluateMatrizPriceLock(user, items) {
+  const isLockedRole = user?.role === 'TRABAJADORA_MATRIZ' && user?.permisos?.autorizarDescuentos !== true;
+  if (!isLockedRole) {
+    return { locked: false, approvedAuthIds: [], verification: null, blockedItems: [] };
+  }
+
+  const verification = verifyItemsAgainstPriceList(items);
+  const mismatches = verification.results.filter((r) => r.status === 'mismatch' && r.official_item);
+  if (!mismatches.length) {
+    return { locked: false, approvedAuthIds: [], verification, blockedItems: [] };
+  }
+
+  const approvedRows = db.prepare(`SELECT * FROM discount_authorizations WHERE status = 'Aprobado' ORDER BY created_at DESC`).all();
+  const usedRowIds = new Set();
+  const approvedAuthIds = [];
+  const blockedItems = [];
+
+  for (const m of mismatches) {
+    const skuNorm = normalizeText(m.official_item?.clave || m.sku || '');
+    const descNorm = normalizeText(m.description || '');
+    const offNameNorm = normalizeText(m.official_item?.nombre || '');
+
+    const matchAuth = approvedRows.find((row) => {
+      if (usedRowIds.has(row.id)) return false;
+      if (Math.abs(Number(row.authorized_price) - Number(m.note_price)) > 1) return false;
+      const rowSku = normalizeText(row.sku || '');
+      const rowDesc = normalizeText(row.item_description || '');
+      if (rowSku && skuNorm && rowSku === skuNorm) return true;
+      if (rowDesc && (rowDesc === descNorm || rowDesc === offNameNorm)) return true;
+      return false;
+    });
+
+    if (matchAuth) {
+      usedRowIds.add(matchAuth.id);
+      approvedAuthIds.push(matchAuth.id);
+    } else {
+      blockedItems.push(m);
+    }
+  }
+
+  return {
+    locked: blockedItems.length > 0,
+    approvedAuthIds,
+    verification,
+    blockedItems
+  };
+}
+
+function consumeApprovedDiscountAuthorizations(authIds, transactionId) {
+  if (!Array.isArray(authIds) || !authIds.length) return;
+  const nowIso = new Date().toISOString();
+  const stmt = db.prepare(`
+    UPDATE discount_authorizations
+    SET status = 'Usado', used_transaction_id = ?, resolved_at = ?
+    WHERE id = ? AND status = 'Aprobado'
+  `);
+  for (const id of authIds) {
+    stmt.run(transactionId || '', nowIso, id);
+  }
+}
+
+function autoQueueWorkshopReplenishments({ transactionId, noteNumber, saleUnit, items, client, createdBy, createdByRole }) {
+  const unit = saleUnit === 'Sucursal' ? 'Sucursal' : (saleUnit === 'Matriz' ? 'Matriz' : null);
+  if (!unit || !Array.isArray(items) || !items.length) return [];
+
+  const nowIso = new Date().toISOString();
+  const insertedIds = [];
+  const ins = db.prepare(`
+    INSERT INTO workshop_replenishments (
+      id, transaction_id, note_number, sale_unit, sku, item_description, quantity, client,
+      workshop_name, source_location, status, priority, needs_replenishment_email,
+      email_sent, email_status, created_by, created_by_role, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pendiente', 'Normal', 1, 0, 'pendiente', ?, ?, ?, ?)
+  `);
+
+  for (const it of items) {
+    const cat = String(it?.category || '').trim().toLowerCase();
+    const desc = String(it?.description || '').trim();
+    if (!desc) continue;
+    if (cat === 'gasto' || cat.includes('artesan')) continue;
+    if (!cat && /artesan|jarr|vel|maripos|elefant|cuadro|accesor|decor/i.test(desc) &&
+        !/comedor|sala|mesa|buffet|buro|closet|ropero|cabecera|base|librero|tocador|consola|escritorio|banca|silla|vitrina|cantina|comoda/i.test(desc)) {
+      continue;
+    }
+
+    let sku = String(it.sku || it.clave || '').trim();
+    if (!sku) {
+      const m = findBestPriceListMatches(desc, 1)[0];
+      if (m && m.matchScore >= 70) sku = m.clave || '';
+    }
+
+    const repId = nextEntityId('REP');
+    ins.run(
+      repId,
+      transactionId || '',
+      String(noteNumber || '').trim(),
+      unit,
+      sku,
+      desc,
+      Math.max(1, Number(it.quantity) || 1),
+      String(client || '').trim(),
+      'Taller MSF — Muebles San Francisco (Tlaloc, Tlaxcala)',
+      'Taller MSF Muebles San Francisco, Tlaloc',
+      String(createdBy || '').trim(),
+      String(createdByRole || '').trim(),
+      nowIso,
+      nowIso
+    );
+    insertedIds.push(repId);
+  }
+  return insertedIds;
 }
 
 const KNOWN_DRIVE_FOLDERS = {
@@ -1733,11 +2413,12 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown):
   "price_max": 0,
   "reasoning": "explicación breve en español (modelo, variante, material, dimensiones y criterio de Precio de Tienda 2026)"
 }`;
-        const json = await callGeminiVisionWithFallback(apiKey, [
+        const aiRes = await callGeminiVisionWithFallback(apiKey, [
           { text: prompt },
           { inline_data: { mime_type: mimeType, data: base64Data } }
         ]);
-        const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (!aiRes.ok) throw new Error(aiRes.error || 'Gemini Studio error');
+        const txt = aiRes.text || aiRes.raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         const cleaned = txt.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
         const parsed = JSON.parse(cleaned);
         return res.json({
@@ -2005,7 +2686,7 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
     const totalVenta = Number(body.total_venta || item.price) || 0;
     const depositAmount = Number(body.deposit_amount || (movementType === 'Venta' ? totalVenta : 0)) || 0;
     const balanceDue = Math.max(0, totalVenta - depositAmount);
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getTlaxcalaDateStr();
     const layawayDate = body.layaway_date || todayIso;
     const layawayDueDate = body.layaway_due_date || todayIso;
     const deliveryDate = body.delivery_date || '';
@@ -2013,6 +2694,23 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
     const decoracionDetalle = (body.decoracion_detalle || item.description || '').trim();
     const isApartado = movementType === 'Apartado';
     const dispatchOrigin = unit === 'Matriz' ? 'Sucursal Matriz' : 'Sucursal Centro';
+
+    // Candado estricto de Precio de Tienda oficial para Vendedora Matriz
+    const priceLock = evaluateMatrizPriceLock(req.user, [{
+      sku: item.sku || '',
+      description: item.title,
+      unit_price: totalVenta,
+      quantity: 1
+    }]);
+    if (priceLock.locked) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Precio bloqueado: difiere del Precio de Tienda oficial. Solicita autorización al Dueño.',
+        priceLocked: true,
+        requiresOwnerAuthorization: true,
+        verification: priceLock.verification
+      });
+    }
 
     let receiptUrl = body.receipt_image_url || `gdrive://${unit.toLowerCase()}/notas/${noteNumber.replace(/\s+/g, '_')}.jpg`;
     let driveUploaded = false;
@@ -2036,7 +2734,7 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
       }
     }
 
-    const txId = `${isApartado ? 'APT' : 'TX'}-${Date.now().toString().slice(-6)}`;
+    const txId = nextEntityId(isApartado ? 'APT' : 'TX');
     const isMueble = !/artesan|jarr|vel|maripos|elefant|cuadro|accesor|decor/i.test(item.category || '');
     const subM = isMueble ? totalVenta : 0;
     const subA = isMueble ? 0 : totalVenta;
@@ -2063,6 +2761,8 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
       db.prepare(`INSERT INTO transaction_items (transaction_id, category, description, quantity, unit_price) VALUES (?, ?, ?, 1, ?)`)
         .run(txId, isMueble ? 'Muebles' : 'Artesanías', `${item.title}${decoracionDetalle ? ' · ' + decoracionDetalle : ''}`, totalVenta);
 
+      consumeApprovedDiscountAuthorizations(priceLock.approvedAuthIds, txId);
+
       if (isApartado) {
         db.prepare(`
           UPDATE catalog_items SET
@@ -2088,7 +2788,7 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
       }
 
       if (isApartado) {
-        const evExpId = `EV-APT-${Date.now().toString().slice(-5)}`;
+        const evExpId = nextEntityId('EV-APT');
         const expTitle = `⏰ Se venció el tiempo de ${noteNumber} · ${item.title}${decoracionDetalle ? ' (' + decoracionDetalle + ')' : ''}`;
         const expEv = {
           id: evExpId, unit, type: 'Apartado', date: layawayDueDate, title: expTitle,
@@ -2107,13 +2807,13 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
           expEv.id, expEv.unit, expEv.type, expEv.date, expEv.title, expEv.client, expEv.address,
           expEv.amount, expEv.deposit_amount, expEv.note_number, expEv.decoracion_detalle,
           expEv.receipt_image_url, expEv.catalog_image_url, expEv.transaction_id, expEv.dispatch_origin,
-          clientPhone, balanceDue
+          clientPhone, 0
         );
         eventsToSync.push(expEv);
       }
 
       if (deliveryDate || !isApartado) {
-        const evId = `EV-${Date.now().toString().slice(-6)}`;
+        const evId = nextEntityId('EV');
         const evType = deliveryDate ? 'Entrega' : 'Salida';
         const evDate = deliveryDate || todayIso;
         const evTitle = `${evType} (${noteNumber}): ${item.title}${decoracionDetalle ? ' · Decoración: ' + decoracionDetalle : ''}`;
@@ -2138,6 +2838,21 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
         );
         eventsToSync.push(delEv);
       }
+
+      autoQueueWorkshopReplenishments({
+        transactionId: txId,
+        noteNumber,
+        saleUnit: unit,
+        items: [{
+          sku: item.sku || '',
+          category: isMueble ? 'Muebles' : 'Artesanías',
+          description: item.title,
+          quantity: 1
+        }],
+        client,
+        createdBy: req.user.username,
+        createdByRole: req.user.role
+      });
 
       db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
         new Date().toISOString(), unit, isApartado ? 'apartado.agendado' : 'catalogo.venta.agendada',
@@ -2247,7 +2962,7 @@ app.post('/api/transfers', requireAuth, (req, res) => {
   if (!item_description || !from_location || !to_location || from_location === to_location) {
     return res.status(400).json({ ok: false, error: 'Selecciona artículo y ubicaciones de origen y destino distintas.' });
   }
-  const id = `TRF-${Date.now().toString().slice(-5)}`;
+  const id = nextEntityId('TRF');
   const nowIso = new Date().toISOString();
   db.prepare(`
     INSERT INTO transfers (id, sku, item_description, quantity, from_location, to_location, assigned_driver, status, notes, created_by, created_at, updated_at)
@@ -2281,10 +2996,14 @@ app.put('/api/transfers/:id/status', requireAuth, (req, res) => {
     if (status === 'Recibido' && trf.status !== 'Recibido') {
       const inv = db.prepare('SELECT * FROM inventory WHERE LOWER(description) = LOWER(?) OR sku = ?').get(trf.item_description, trf.sku || '');
       if (inv) {
-        if (trf.from_location.includes('Matriz')) db.prepare('UPDATE inventory SET stock_matriz = MAX(0, stock_matriz - ?) WHERE sku = ?').run(trf.quantity, inv.sku);
-        if (trf.from_location.includes('Sucursal Centro')) db.prepare('UPDATE inventory SET stock_sucursal = MAX(0, stock_sucursal - ?) WHERE sku = ?').run(trf.quantity, inv.sku);
-        if (trf.to_location.includes('Matriz')) db.prepare('UPDATE inventory SET stock_matriz = stock_matriz + ? WHERE sku = ?').run(trf.quantity, inv.sku);
-        if (trf.to_location.includes('Sucursal Centro')) db.prepare('UPDATE inventory SET stock_sucursal = stock_sucursal + ? WHERE sku = ?').run(trf.quantity, inv.sku);
+        const fromCol = resolveStockColumn(trf.from_location);
+        const toCol = resolveStockColumn(trf.to_location);
+        if (fromCol) {
+          db.prepare(`UPDATE inventory SET ${fromCol} = MAX(0, ${fromCol} - ?) WHERE sku = ?`).run(trf.quantity, inv.sku);
+        }
+        if (toCol) {
+          db.prepare(`UPDATE inventory SET ${toCol} = ${toCol} + ? WHERE sku = ?`).run(trf.quantity, inv.sku);
+        }
       }
     }
   });
@@ -2474,20 +3193,40 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
     return res.status(400).json({ ok: false, error: 'Partidas inválidas' });
   }
 
-  // Validación estricta de costos contra LISTA DE PRECIOS ADG 2026 antes de agendar en calendario
-  if (['Venta', 'Apartado'].includes(tx.movement_type) && tx.price_verified_confirmed !== true) {
-    const check = verifyItemsAgainstPriceList(tx.items);
-    if (!check.allExact) {
+  // Candado estricto de Precio de Tienda oficial para Vendedora Matriz (NO se puede saltar con price_verified_confirmed)
+  let approvedAuthIds = [];
+  if (['Venta', 'Apartado'].includes(tx.movement_type)) {
+    const priceLock = evaluateMatrizPriceLock(req.user, tx.items);
+    if (priceLock.locked) {
       return res.status(400).json({
         ok: false,
-        requiresConfirmation: true,
-        verification: check,
-        error: 'Verifica los costos con la LISTA DE PRECIOS ADG antes de agendar en el calendario. Confirma las dudas señaladas.'
+        error: 'Precio bloqueado: difiere del Precio de Tienda oficial. Solicita autorización al Dueño.',
+        priceLocked: true,
+        requiresOwnerAuthorization: true,
+        verification: priceLock.verification
       });
+    }
+    approvedAuthIds = priceLock.approvedAuthIds;
+
+    if (tx.price_verified_confirmed !== true) {
+      const check = priceLock.verification || verifyItemsAgainstPriceList(tx.items);
+      const hasUnapprovedIssues = check.results.some((r) => {
+        if (r.status === 'exact') return false;
+        if (r.status === 'mismatch' && approvedAuthIds.length > 0) return false;
+        return true;
+      });
+      if (!check.allExact && hasUnapprovedIssues) {
+        return res.status(400).json({
+          ok: false,
+          requiresConfirmation: true,
+          verification: check,
+          error: 'Verifica los costos con la LISTA DE PRECIOS ADG antes de agendar en el calendario. Confirma las dudas señaladas.'
+        });
+      }
     }
   }
 
-  const txId = tx.id || `TX-${Date.now().toString().slice(-6)}`;
+  const txId = tx.id || nextEntityId('TX');
   const subMuebles = Number(tx.items.filter((i) => i.category === 'Muebles').reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0).toFixed(2));
   const subArtesanias = Number(tx.items.filter((i) => i.category === 'Artesanías').reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0).toFixed(2));
   const totalVenta = Number((subMuebles + subArtesanias).toFixed(2));
@@ -2508,7 +3247,7 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
         requires_delivery, delivery_date, delivery_address, origin_location, special_dispatch, created_by
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      txId, tx.timestamp, tx.receipt_image_url || `gdrive://${tx.location_unit.toLowerCase()}/notas/${txId}.jpg`,
+      txId, tx.timestamp || new Date().toISOString().slice(0, 19), tx.receipt_image_url || `gdrive://${(tx.location_unit || 'matriz').toLowerCase()}/notas/${txId}.jpg`,
       tx.location_unit, tx.client || 'Cliente Mostrador',
       tx.movement_type, tx.payment_method || 'Efectivo', subMuebles, subArtesanias, totalVenta,
       depositAmount, noteNumber || null, tx.layaway_date || null, tx.layaway_due_date || null, decoracionDetalle || null,
@@ -2532,7 +3271,7 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
         const existing = db.prepare(`SELECT sku FROM inventory WHERE LOWER(description) = LOWER(?)`).get(it.description);
         if (!existing) {
           const totalInv = db.prepare('SELECT COUNT(*) AS c FROM inventory').get().c;
-          const newSku = (it.category === 'Muebles' ? 'MUE-' : 'ART-') + String(totalInv + 1).padStart(3, '0');
+          const newSku = (it.category === 'Muebles' ? 'MUE-' : 'ART-') + String(totalInv + 1).padStart(3, '0') + '-' + Date.now().toString().slice(-3);
           const initM = tx.location_unit === 'Matriz' && tx.movement_type === 'Entrada' ? qty : 0;
           const initS = tx.location_unit === 'Sucursal' && tx.movement_type === 'Entrada' ? qty : 0;
           db.prepare(`
@@ -2546,6 +3285,20 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
       }
     }
 
+    consumeApprovedDiscountAuthorizations(approvedAuthIds, txId);
+
+    if (['Venta', 'Apartado'].includes(tx.movement_type)) {
+      autoQueueWorkshopReplenishments({
+        transactionId: txId,
+        noteNumber,
+        saleUnit: tx.location_unit,
+        items: tx.items,
+        client: tx.client || 'Cliente Mostrador',
+        createdBy: req.user.username,
+        createdByRole: req.user.role
+      });
+    }
+
     const summary = tx.items.map((i) => `${i.quantity}x ${i.description}`).join(', ');
     const estVol = Number(tx.items.reduce((s, it) => s + (it.category === 'Muebles' ? 3.2 : 0.45) * Number(it.quantity), 0).toFixed(1));
     const hasFurniture = tx.items.some((it) => it.category === 'Muebles');
@@ -2554,7 +3307,7 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
     const hgt = hasFurniture ? 1.15 : 0.65;
 
     let evType = null;
-    let evDate = (tx.timestamp || new Date().toISOString()).slice(0, 10);
+    let evDate = (tx.timestamp || getTlaxcalaDateStr()).slice(0, 10);
     let evAddr = resolveOriginAddress(tx.location_unit);
     if (tx.movement_type === 'Entrada') evType = 'Entrada';
     else if (tx.movement_type === 'Salida') evType = 'Salida';
@@ -2569,7 +3322,7 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
     }
 
     if (evType) {
-      const evId = `EV-${Date.now().toString().slice(-6)}`;
+      const evId = nextEntityId('EV');
       const evObj = {
         id: evId, unit: tx.location_unit, type: evType, date: evDate,
         title: `${evType}${noteNumber ? ' (' + noteNumber + ')' : ''}: ${summary}`,
@@ -2633,37 +3386,44 @@ app.post('/api/webhooks/sync', requireAuth, (req, res) => {
 
 app.post('/api/inventario/ajustar', requireAuth, requirePermission('verInventarioAmbasTiendas'), (req, res) => {
   const { sku, delta, unit, date } = req.body || {};
-  const targetUnit = unit === 'Sucursal' ? 'Sucursal' : 'Matriz';
-  const stockCol = targetUnit === 'Matriz' ? 'stock_matriz' : 'stock_sucursal';
+  const rawUnit = String(unit || 'Matriz').trim();
+  const unitMap = {
+    Matriz: { targetUnit: 'Matriz', eventUnit: 'Matriz', stockCol: 'stock_matriz', origin: BRANCH_LOCATIONS.Matriz.name },
+    Sucursal: { targetUnit: 'Sucursal', eventUnit: 'Sucursal', stockCol: 'stock_sucursal', origin: BRANCH_LOCATIONS.Sucursal.name },
+    Bodega: { targetUnit: 'Bodega', eventUnit: 'Matriz', stockCol: 'stock_bodega', origin: BRANCH_LOCATIONS.Bodega.name },
+    Tlaloc: { targetUnit: 'Tlaloc', eventUnit: 'Matriz', stockCol: 'stock_tlaloc', origin: BRANCH_LOCATIONS.Tlaloc.name }
+  };
+  const cfg = unitMap[rawUnit] || unitMap.Matriz;
   const item = db.prepare('SELECT * FROM inventory WHERE sku = ?').get(sku);
   if (!item) return res.status(404).json({ ok: false, error: 'SKU no encontrado' });
 
   const d = Number(delta) || 0;
-  if (d < 0 && item[stockCol] <= 0) {
-    return res.status(400).json({ ok: false, error: `Sin stock disponible en ${targetUnit} para ${item.description}.` });
+  if (d < 0 && Number(item[cfg.stockCol] || 0) <= 0) {
+    return res.status(400).json({ ok: false, error: `Sin stock disponible en ${cfg.targetUnit} para ${item.description}.` });
   }
 
+  const effectiveDate = date || getTlaxcalaDateStr();
   runTransaction(() => {
-    db.prepare(`UPDATE inventory SET ${stockCol} = MAX(0, ${stockCol} + ?) WHERE sku = ?`).run(d, sku);
-    const evId = `EV-${Date.now().toString().slice(-6)}`;
+    db.prepare(`UPDATE inventory SET ${cfg.stockCol} = MAX(0, ${cfg.stockCol} + ?) WHERE sku = ?`).run(d, sku);
+    const evId = nextEntityId('EV');
     db.prepare(`
       INSERT INTO calendar_events (
         id, unit, type, date, title, client, address, amount, receipt_image_url, transaction_id, dispatch_origin
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      evId, targetUnit, d > 0 ? 'Entrada' : 'Salida', date || '2026-11-22',
-      `${d > 0 ? 'Entrada' : 'Salida'} rápida: ${Math.abs(d)}x ${item.description}`,
-      'Ajuste de Inventario', resolveOriginAddress(targetUnit), item.unit_price,
-      `gdrive://${targetUnit.toLowerCase()}/ajustes/${sku}.jpg`, 'AJUSTE', targetUnit === 'Sucursal' ? 'Sucursal Centro' : 'Sucursal Matriz'
+      evId, cfg.eventUnit, d > 0 ? 'Entrada' : 'Salida', effectiveDate,
+      `${d > 0 ? 'Entrada' : 'Salida'} rápida (${cfg.targetUnit}): ${Math.abs(d)}x ${item.description}`,
+      'Ajuste de Inventario', resolveOriginAddress(cfg.origin), item.unit_price,
+      `gdrive://${cfg.targetUnit.toLowerCase()}/ajustes/${sku}.jpg`, 'AJUSTE', cfg.origin
     );
   });
 
   recordActivityAndNotify(req.user, {
-    unit: targetUnit,
+    unit: cfg.targetUnit,
     action: 'inventario.ajuste',
     entityType: 'inventory',
     entityId: sku,
-    detail: `Ajuste ${d > 0 ? '+' + d : d} en ${targetUnit}: ${item.description} (${sku})`,
+    detail: `Ajuste ${d > 0 ? '+' + d : d} en ${cfg.targetUnit}: ${item.description} (${sku})`,
     sendEmail: true
   });
 
@@ -2673,7 +3433,7 @@ app.post('/api/inventario/ajustar', requireAuth, requirePermission('verInventari
 app.put('/api/caja/arqueo', requireAuth, requirePermission('gestionarCaja'), (req, res) => {
   const { unit, date, fondo_inicial, efectivo_contado } = req.body || {};
   const targetUnit = unit === 'Sucursal' ? 'Sucursal' : 'Matriz';
-  const targetDate = date || '2026-11-22';
+  const targetDate = date || getTlaxcalaDateStr();
   const fondo = Math.max(0, Number(fondo_inicial) || 0);
   const contado = (efectivo_contado === '' || efectivo_contado === null || efectivo_contado === undefined) ? null : Number(efectivo_contado);
 
@@ -2771,7 +3531,7 @@ app.post('/api/entregas/:id/finalizar', requireAuth, requirePermission('confirma
 
 app.post('/api/cierre', requireAuth, requirePermission('verReportesFinancieros'), (req, res) => {
   const unit = (req.body && req.body.unit) || 'Consolidado';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTlaxcalaDateStr();
   db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, 'cierre.diario.0000', ?)`).run(
     new Date().toISOString(), unit, `Cierre manual ejecutado para ${unit} (${today})`
   );
@@ -2786,74 +3546,130 @@ app.post('/api/cierre', requireAuth, requirePermission('verReportesFinancieros')
   res.json({ ok: true, state: buildFrontendState(req.user) });
 });
 
-// Cron 9:00 AM diario: Alerta automática de apartados próximos a vencer (3 días o vencidos)
-cron.schedule('0 9 * * *', () => {
-  const expiring = getExpiringLayaways();
-  if (!expiring.length) return;
-  const listHtml = expiring.map((e) => `<li><strong>${e.layaway_note_no || e.id}</strong> — ${e.title} (${e.layaway_client}) · Vence: ${e.layaway_due_date} · Saldo: $${e.balance.toLocaleString('es-MX')}</li>`).join('');
-  recordActivityAndNotify(null, {
-    unit: 'Global',
-    action: 'apartados.alerta_vencimiento',
-    entityType: 'system',
-    entityId: new Date().toISOString().slice(0, 10),
-    detail: `Alerta 9:00 AM: ${expiring.length} apartado(s) vencidos o por vencer en los próximos 3 días.`,
-    emailSubject: `[A.D.G. ALERTA] ${expiring.length} Apartado(s) por vencer o vencidos`,
-    emailHtml: `<h2>Alerta de Apartados por Vencer — A.D.G. Muebles &amp; Artesanías</h2><ul>${listHtml}</ul>`,
-    sendEmail: true
-  });
-});
+// Registro de crons en zona horaria Tlaxcala (America/Mexico_City) con apagado limpio para pruebas
+const scheduledCrons = [];
+const agentsBridge = {};
 
-cron.schedule('0 0 * * *', () => {
-  const today = new Date().toISOString().slice(0, 10);
-  db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, 'Consolidado', 'cierre.diario.0000', ?)`).run(
-    new Date().toISOString(), `Cierre automático ejecutado para jornada ${today}`
-  );
-});
+function stopAllCrons() {
+  for (const task of scheduledCrons) {
+    try { if (task && typeof task.stop === 'function') task.stop(); } catch (_) {}
+  }
+  scheduledCrons.length = 0;
+  if (typeof agentsBridge.stopAllCrons === 'function') {
+    try { agentsBridge.stopAllCrons(); } catch (_) {}
+  }
+  if (typeof cron.getTasks === 'function') {
+    try {
+      const tasks = cron.getTasks();
+      if (tasks && typeof tasks.forEach === 'function') {
+        tasks.forEach((task) => {
+          try { if (task && typeof task.stop === 'function') task.stop(); } catch (_) {}
+        });
+      }
+    } catch (_) {}
+  }
+}
 
-// Rutas de Catálogo Público, Checkout de Clientes, Alertas SendGrid y Google Calendar
-require('./server_checkout_routes')(app, {
-  db,
-  runTransaction,
-  BRANCH_LOCATIONS,
-  resolveOriginAddress,
-  defaultChecklistForTitle,
-  syncEventToGoogleCalendar,
-  sendNotificationEmail,
-  dispatchWebPushForEvent,
-  recordActivityAndNotify,
-  REPORT_COPY_EMAIL
-});
+if (process.env.DISABLE_CRON !== '1') {
+  // Cron 9:00 AM diario (hora Tlaxcala): Alerta automática de apartados próximos a vencer (3 días o vencidos)
+  scheduledCrons.push(cron.schedule('0 9 * * *', () => {
+    const expiring = getExpiringLayaways();
+    if (!expiring.length) return;
+    const listHtml = expiring.map((e) => `<li><strong>${e.layaway_note_no || e.id}</strong> — ${e.title} (${e.layaway_client}) · Vence: ${e.layaway_due_date} · Saldo: $${e.balance.toLocaleString('es-MX')}</li>`).join('');
+    recordActivityAndNotify(null, {
+      unit: 'Global',
+      action: 'apartados.alerta_vencimiento',
+      entityType: 'system',
+      entityId: getTlaxcalaDateStr(),
+      detail: `Alerta 9:00 AM: ${expiring.length} apartado(s) vencidos o por vencer en los próximos 3 días.`,
+      emailSubject: `[A.D.G. ALERTA] ${expiring.length} Apartado(s) por vencer o vencidos`,
+      emailHtml: `<h2>Alerta de Apartados por Vencer — A.D.G. Muebles &amp; Artesanías</h2><ul>${listHtml}</ul>`,
+      sendEmail: true
+    });
+  }, { timezone: 'America/Mexico_City' }));
 
-// Rutas v5 Pro: Modo Dueño, Jarvis ADG, 4 Agentes 24/7 y Asesor IA Público
-require('./server_owner_routes')(app, {
+  scheduledCrons.push(cron.schedule('0 0 * * *', () => {
+    const today = getTlaxcalaDateStr();
+    db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, 'Consolidado', 'cierre.diario.0000', ?)`).run(
+      new Date().toISOString(), `Cierre automático ejecutado para jornada ${today}`
+    );
+  }, { timezone: 'America/Mexico_City' }));
+}
+
+const sharedDeps = {
   db,
   runTransaction,
   requireAuth,
   requirePermission,
+  requireAnyPermission,
   upload,
   recordActivityAndNotify,
   buildFrontendState,
   getPriceList: () => ADG_PRICE_LIST,
   setPriceList: (next) => { ADG_PRICE_LIST = next; },
-  getExpiringLayaways
-});
+  findBestPriceListMatches,
+  verifyItemsAgainstPriceList,
+  detectPriceAnomalies,
+  getExpiringLayaways,
+  aiClient,
+  excelExport,
+  agentsBridge,
+  autoQueueWorkshopReplenishments,
+  canUserSeeAction,
+  getTlaxcalaDateStr,
+  BRANCH_LOCATIONS,
+  DRIVER_VEHICLE,
+  sendNotificationEmail,
+  dispatchWebPushForEvent,
+  syncEventToGoogleCalendar,
+  uploadToGoogleDrive,
+  REPORT_COPY_EMAIL,
+  resolveOriginAddress,
+  extraerDatosLogisticosOCR,
+  defaultChecklistForTitle
+};
 
-require('./server_agents_engine')(app, {
+// Rutas de Catálogo Público, Checkout de Clientes, Alertas SendGrid y Google Calendar
+require('./server_checkout_routes')(app, sharedDeps);
+
+// Rutas v5 Pro: Modo Dueño, Jarvis ADG v2, Agentes 24/7, Asesor IA Público y Perfiles Especializados
+require('./server_owner_routes')(app, sharedDeps);
+require('./server_agents_engine')(app, sharedDeps);
+require('./server_public_ai_routes')(app, sharedDeps);
+
+const roleProfilesRoutesPath = path.join(__dirname, 'server_role_profiles_routes.js');
+if (fs.existsSync(roleProfilesRoutesPath)) {
+  require('./server_role_profiles_routes')(app, sharedDeps);
+}
+
+if (process.env.DISABLE_CRON === '1') {
+  stopAllCrons();
+}
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Servidor A.D.G. Muebles & Artesanías v5 Pro (Modo Dueño + Agentes 24/7 + Perfiles Especializados + Catálogo 3.0) activo en http://localhost:${PORT}`);
+  });
+}
+
+module.exports = {
+  app,
   db,
+  stopAllCrons,
+  aiClient,
+  excelExport,
+  agentsBridge,
+  canUserSeeAction,
+  autoQueueWorkshopReplenishments,
+  findBestPriceListMatches,
+  verifyItemsAgainstPriceList,
+  detectPriceAnomalies,
+  getPriceList: () => ADG_PRICE_LIST,
+  setPriceList: (next) => { ADG_PRICE_LIST = next; },
+  getTlaxcalaDateStr,
+  BRANCH_LOCATIONS,
+  DRIVER_VEHICLE,
   requireAuth,
   requirePermission,
-  recordActivityAndNotify,
-  buildFrontendState,
-  getPriceList: () => ADG_PRICE_LIST,
-  getExpiringLayaways
-});
-
-require('./server_public_ai_routes')(app, {
-  db,
-  upload,
-  getPriceList: () => ADG_PRICE_LIST
-});
-
-app.listen(PORT, () => {
-  console.log(`Servidor A.D.G. Muebles & Artesanías v5 Pro (Modo Dueño + 4 Agentes 24/7 + Catálogo 3.0) activo en http://localhost:${PORT}`);
-});
+  requireAnyPermission
+};

@@ -25,7 +25,13 @@ CREATE TABLE IF NOT EXISTS inventory (
   stock_matriz INTEGER NOT NULL DEFAULT 0,
   stock_sucursal INTEGER NOT NULL DEFAULT 0,
   unit_price REAL NOT NULL DEFAULT 0,
-  min_stock INTEGER NOT NULL DEFAULT 2
+  min_stock INTEGER NOT NULL DEFAULT 2,
+  cost_price REAL NOT NULL DEFAULT 0,
+  stock_bodega INTEGER NOT NULL DEFAULT 0,
+  stock_tlaloc INTEGER NOT NULL DEFAULT 0,
+  location_note TEXT DEFAULT '',
+  weight_kg REAL DEFAULT 0,
+  volume_m3 REAL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS catalog_items (
@@ -37,6 +43,9 @@ CREATE TABLE IF NOT EXISTS catalog_items (
   price REAL NOT NULL DEFAULT 0,
   stock_matriz INTEGER NOT NULL DEFAULT 1,
   stock_sucursal INTEGER NOT NULL DEFAULT 0,
+  stock_bodega INTEGER NOT NULL DEFAULT 0,
+  stock_tlaloc INTEGER NOT NULL DEFAULT 0,
+  pickup_location TEXT DEFAULT '',
   image_url TEXT NOT NULL,
   folder_status TEXT NOT NULL DEFAULT 'Disponible' CHECK (folder_status IN ('Disponible', 'Apartado', 'Vendido')),
   layaway_note_no TEXT,
@@ -86,7 +95,8 @@ CREATE TABLE IF NOT EXISTS transactions (
   delivery_address TEXT,
   origin_location TEXT DEFAULT 'Matriz · Av. Juárez esq. 2 de Abril, Apizaco, Tlaxcala',
   special_dispatch INTEGER NOT NULL DEFAULT 0,
-  created_by TEXT
+  created_by TEXT,
+  cost_total REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS transaction_items (
@@ -137,7 +147,18 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   satisfaction_rating INTEGER,
   satisfaction_comment TEXT,
   marble_clause_accepted INTEGER NOT NULL DEFAULT 0,
-  signature_data_url TEXT
+  signature_data_url TEXT,
+  driver_availability_status TEXT DEFAULT 'Pendiente',
+  driver_proposed_date TEXT DEFAULT '',
+  driver_proposed_time TEXT DEFAULT '',
+  driver_proposed_note TEXT DEFAULT '',
+  driver_confirmed_at TEXT DEFAULT '',
+  driver_confirmed_by TEXT DEFAULT '',
+  cargo_weight_kg REAL DEFAULT 0,
+  pickup_location TEXT DEFAULT '',
+  route_zone TEXT DEFAULT '',
+  load_position TEXT DEFAULT '',
+  load_priority INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS order_notes (
@@ -240,4 +261,163 @@ CREATE TABLE IF NOT EXISTS expenses (
   payment_method TEXT NOT NULL DEFAULT 'Efectivo',
   created_by TEXT DEFAULT 'admin',
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS studio_sequences (
+  prefix TEXT PRIMARY KEY,
+  last_number INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS owner_decisions (
+  id TEXT PRIMARY KEY,
+  badge TEXT NOT NULL,
+  tone TEXT NOT NULL DEFAULT 'warning',
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  action_label TEXT NOT NULL,
+  effect_type TEXT NOT NULL,
+  payload_json TEXT DEFAULT '{}',
+  resolved INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending',
+  rejection_reason TEXT DEFAULT '',
+  agent_id TEXT DEFAULT '',
+  resolved_at TEXT,
+  resolved_by TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_configs (
+  agent_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT '🤖',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  autonomy_mode TEXT NOT NULL DEFAULT 'Supervisado',
+  schedule_label TEXT NOT NULL DEFAULT 'Diario 08:30',
+  schedule_cron TEXT NOT NULL DEFAULT '30 8 * * *',
+  timezone TEXT NOT NULL DEFAULT 'America/Mexico_City',
+  system_prompt TEXT DEFAULT '',
+  thresholds_json TEXT DEFAULT '{}',
+  channels_json TEXT DEFAULT '{"push":true,"email":false,"decisions":true,"whatsapp":false}',
+  data_scope TEXT DEFAULT 'global',
+  is_custom INTEGER NOT NULL DEFAULT 0,
+  ai_enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT DEFAULT '',
+  last_summary TEXT DEFAULT 'Pendiente de primera ejecución.',
+  last_findings_count INTEGER NOT NULL DEFAULT 0,
+  runs_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT DEFAULT '',
+  updated_at TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  agent_id TEXT NOT NULL,
+  agent_name TEXT NOT NULL,
+  trigger_type TEXT NOT NULL DEFAULT 'manual',
+  status TEXT NOT NULL DEFAULT 'ok',
+  findings_count INTEGER NOT NULL DEFAULT 0,
+  summary TEXT NOT NULL,
+  details_json TEXT DEFAULT '[]',
+  findings_json TEXT DEFAULT '[]',
+  ai_used INTEGER NOT NULL DEFAULT 0,
+  model TEXT DEFAULT '',
+  autonomy_mode TEXT DEFAULT 'Supervisado',
+  actions_taken_json TEXT DEFAULT '[]',
+  error_message TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS jarvis_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL DEFAULT 'default',
+  username TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system', 'tool')),
+  content TEXT NOT NULL,
+  reply_html TEXT DEFAULT '',
+  tool_calls_json TEXT DEFAULT '[]',
+  pending_action_json TEXT DEFAULT NULL,
+  action_status TEXT DEFAULT '',
+  model TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workshop_replenishments (
+  id TEXT PRIMARY KEY,
+  transaction_id TEXT,
+  note_number TEXT DEFAULT '',
+  sale_unit TEXT NOT NULL DEFAULT 'Matriz',
+  sku TEXT DEFAULT '',
+  item_description TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 1,
+  client TEXT DEFAULT '',
+  workshop_name TEXT NOT NULL DEFAULT 'Taller MSF — Muebles San Francisco (Tlaloc, Tlaxcala)',
+  source_location TEXT NOT NULL DEFAULT 'Taller MSF Muebles San Francisco, Tlaloc',
+  status TEXT NOT NULL DEFAULT 'Pendiente'
+    CHECK (status IN ('Pendiente', 'Pedido a MSF', 'En Producción', 'Recibido', 'Cancelado')),
+  priority TEXT NOT NULL DEFAULT 'Normal',
+  needs_replenishment_email INTEGER NOT NULL DEFAULT 1,
+  email_sent INTEGER NOT NULL DEFAULT 0,
+  email_sent_at TEXT DEFAULT '',
+  email_sent_by TEXT DEFAULT '',
+  email_recipient TEXT DEFAULT '',
+  email_status TEXT DEFAULT 'pendiente',
+  whatsapp_sent INTEGER NOT NULL DEFAULT 0,
+  notes TEXT DEFAULT '',
+  created_by TEXT DEFAULT '',
+  created_by_role TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS discount_authorizations (
+  id TEXT PRIMARY KEY,
+  decision_id TEXT DEFAULT '',
+  sku TEXT DEFAULT '',
+  item_description TEXT NOT NULL,
+  official_price REAL NOT NULL DEFAULT 0,
+  authorized_price REAL NOT NULL DEFAULT 0,
+  discount_pct REAL DEFAULT 0,
+  requested_by TEXT DEFAULT '',
+  approved_by TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Pendiente' CHECK (status IN ('Pendiente', 'Aprobado', 'Usado', 'Rechazado')),
+  reason TEXT DEFAULT '',
+  used_transaction_id TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  resolved_at TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS vidrios_inventory (
+  id TEXT PRIMARY KEY,
+  section TEXT NOT NULL DEFAULT 'existencia' CHECK (section IN ('existencia', 'pedido_navisa', 'apartado')),
+  modelo TEXT NOT NULL,
+  para_mesa TEXT DEFAULT '',
+  medidas TEXT DEFAULT '',
+  largo_cm REAL,
+  ancho_cm REAL,
+  diametro_cm REAL,
+  shape TEXT NOT NULL DEFAULT 'rectangular',
+  espesor TEXT DEFAULT '6mm',
+  thickness_mm REAL DEFAULT 6,
+  tipo_vidrio TEXT DEFAULT 'Templado 6mm canto pulido',
+  model_keywords TEXT DEFAULT '[]',
+  qty_total INTEGER NOT NULL DEFAULT 0,
+  qty_available INTEGER NOT NULL DEFAULT 0,
+  qty_reserved INTEGER NOT NULL DEFAULT 0,
+  stock_atotonilco INTEGER NOT NULL DEFAULT 0,
+  stock_tlaloc INTEGER NOT NULL DEFAULT 0,
+  stock_matriz INTEGER NOT NULL DEFAULT 0,
+  stock_sucursal INTEGER NOT NULL DEFAULT 0,
+  location_group TEXT DEFAULT 'Oficina / Bodega Atotonilco',
+  location_label TEXT DEFAULT 'Bodega San Antonio Atotonilco',
+  location_raw TEXT DEFAULT '',
+  status TEXT DEFAULT 'Disponible',
+  status_raw TEXT DEFAULT '',
+  supplier TEXT DEFAULT 'Bodega ADG',
+  note_number TEXT DEFAULT '',
+  order_date TEXT DEFAULT '',
+  delivery_date TEXT DEFAULT '',
+  weight_kg_est REAL DEFAULT 0,
+  notes TEXT DEFAULT '',
+  updated_at TEXT NOT NULL
 );
