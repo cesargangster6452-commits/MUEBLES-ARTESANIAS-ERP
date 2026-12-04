@@ -12,7 +12,9 @@ module.exports = function registerCheckoutRoutes(app, deps) {
     sendNotificationEmail,
     dispatchWebPushForEvent,
     recordActivityAndNotify,
-    REPORT_COPY_EMAIL
+    REPORT_COPY_EMAIL,
+    autoQueueWorkshopReplenishments,
+    getTlaxcalaDateStr
   } = deps;
 
   function inferStoreUnit(item, requestedUnit) {
@@ -77,7 +79,8 @@ module.exports = function registerCheckoutRoutes(app, deps) {
       const item = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(itemId);
       if (!item) return res.status(404).json({ ok: false, error: 'Artículo no encontrado en el catálogo.' });
 
-      const orderType = body.order_type === 'Apartado' ? 'Apartado' : 'Venta';
+      const rawType = body.order_type || body.movement_type;
+      const orderType = rawType === 'Apartado' ? 'Apartado' : 'Venta';
       const isApartado = orderType === 'Apartado';
       const deliveryMode = body.delivery_mode === 'Recoger en tienda' ? 'Recoger en tienda' : 'Entrega a domicilio';
       const isDelivery = deliveryMode === 'Entrega a domicilio';
@@ -106,9 +109,10 @@ module.exports = function registerCheckoutRoutes(app, deps) {
       const dispatchOrigin = storeInfo.name;
       const finalAddress = isDelivery ? deliveryAddress : storeInfo.address;
 
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const tomorrowIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-      const dueDateIso = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+      const fmtDate = typeof getTlaxcalaDateStr === 'function' ? getTlaxcalaDateStr : (d) => d.toISOString().slice(0, 10);
+      const todayIso = fmtDate(new Date());
+      const tomorrowIso = fmtDate(new Date(Date.now() + 86400000));
+      const dueDateIso = fmtDate(new Date(Date.now() + 30 * 86400000));
       const scheduledDate = String(body.delivery_date || (isDelivery ? tomorrowIso : todayIso)).slice(0, 10);
 
       const unitPrice = Number(item.price || 0);
@@ -118,7 +122,8 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         : totalAmount;
       const balanceDue = Math.max(0, totalAmount - depositAmount);
 
-      const suffix = Date.now().toString().slice(-6);
+      const seq = String((registerCheckoutRoutes._seq = ((registerCheckoutRoutes._seq || 0) + 1) % 100)).padStart(2, '0');
+      const suffix = `${Date.now().toString().slice(-6)}${seq}`;
       const orderId = `${isApartado ? 'APT' : 'ORD'}-${suffix}`;
       const noteNumber = `APP-${suffix.slice(-4)}`;
       const actor = resolveOptionalUser(req);
@@ -177,6 +182,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         );
 
         if (isApartado) {
+          const nowIso = new Date().toISOString();
           db.prepare(`
             UPDATE catalog_items SET
               folder_status = 'Apartado',
@@ -186,8 +192,22 @@ module.exports = function registerCheckoutRoutes(app, deps) {
           `).run(
             noteNumber, clientName, clientPhone, depositAmount,
             todayIso, dueDateIso, notes || item.description || '',
-            new Date().toISOString(), item.id
+            nowIso, item.id
           );
+          if (depositAmount > 0) {
+            db.prepare(`
+              INSERT INTO layaway_payments (catalog_item_id, amount, payment_method, receipt_url, note, created_by, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
+            `).run(
+              item.id,
+              depositAmount,
+              paymentMethod,
+              item.image_url || '',
+              `Anticipo inicial checkout (${noteNumber})`,
+              actor ? actor.display_name : clientName,
+              nowIso
+            );
+          }
         } else {
           const newStockM = storeUnit === 'Matriz' ? Math.max(0, Number(item.stock_matriz || 0) - quantity) : Number(item.stock_matriz || 0);
           const newStockS = storeUnit === 'Sucursal' ? Math.max(0, Number(item.stock_sucursal || 0) - quantity) : Number(item.stock_sucursal || 0);
@@ -266,9 +286,26 @@ module.exports = function registerCheckoutRoutes(app, deps) {
             expEv.id, expEv.unit, expEv.type, expEv.date, expEv.title, expEv.client, expEv.address,
             expEv.amount, expEv.deposit_amount, expEv.note_number, expEv.decoracion_detalle,
             expEv.receipt_image_url, expEv.catalog_image_url, expEv.transaction_id, expEv.dispatch_origin,
-            clientPhone, balanceDue
+            clientPhone, 0
           );
           eventsToSync.push(expEv);
+        }
+
+        if (typeof autoQueueWorkshopReplenishments === 'function') {
+          autoQueueWorkshopReplenishments({
+            transactionId: orderId,
+            noteNumber,
+            saleUnit: storeUnit,
+            items: [{
+              sku: item.sku || '',
+              category: isMueble ? 'Muebles' : 'Artesanías',
+              description: item.title,
+              quantity
+            }],
+            client: clientName,
+            createdBy,
+            createdByRole: actor ? actor.role : 'CLIENTE'
+          });
         }
 
         db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
