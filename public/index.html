@@ -855,6 +855,7 @@
                 <label for="f-type" class="block text-xs font-semibold text-stone-700 mb-1">Tipo de Movimiento</label>
                 <select id="f-type" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
                   <option value="Venta">Venta</option>
+                  <option value="Apartado">Apartado</option>
                   <option value="Entrada">Entrada (Inventario)</option>
                   <option value="Salida">Salida (Baja directa)</option>
                   <option value="Gasto">Gasto / Vale de Caja</option>
@@ -3592,73 +3593,106 @@
         btn.addEventListener('click', () => loadSampleOCR(btn.dataset.sample, true));
       });
 
+      let lastUploadedOcrFile = null;
+
+      async function processOcrImageFile(file) {
+        if (!file) return;
+        lastUploadedOcrFile = file;
+        const unit = document.getElementById('f-unit').value;
+        const cleanName = file.name.replace(/\s+/g, '_');
+        const m1Status = document.getElementById('m1-upload-status');
+        if (m1Status) {
+          m1Status.textContent = `⏳ Escaneando "${file.name}" con Gemini Vision OCR...`;
+          m1Status.classList.remove('hidden');
+        }
+
+        if (backendOnline) {
+          try {
+            const fd = new FormData();
+            fd.append('nota', file);
+            fd.append('location_unit', unit);
+            const res = await apiCall('/api/ocr/procesar', { method: 'POST', body: fd });
+            document.getElementById('f-drive-url').value = res.receipt_image_url;
+            document.getElementById('ocr-raw-text').value = res.raw_text || '';
+            if (res.extracted) {
+              const ext = res.extracted;
+              if (ext.note_number && document.getElementById('f-note-number')) document.getElementById('f-note-number').value = ext.note_number;
+              if (ext.location_unit && ['Matriz', 'Sucursal'].includes(ext.location_unit)) document.getElementById('f-unit').value = ext.location_unit;
+              if (ext.client) document.getElementById('f-client').value = ext.client;
+              if (ext.client_phone && document.getElementById('f-client-phone')) document.getElementById('f-client-phone').value = ext.client_phone;
+              if (ext.movement_type && ['Venta', 'Apartado', 'Entrada', 'Salida', 'Gasto'].includes(ext.movement_type)) {
+                document.getElementById('f-type').value = ext.movement_type;
+              }
+              if (ext.payment_method && ['Efectivo', 'Tarjeta', 'Transferencia'].includes(ext.payment_method)) {
+                document.getElementById('f-payment').value = ext.payment_method;
+              }
+              if (ext.deposit_amount != null && document.getElementById('f-deposit')) document.getElementById('f-deposit').value = ext.deposit_amount;
+              if (ext.layaway_date && document.getElementById('f-layaway-date')) document.getElementById('f-layaway-date').value = ext.layaway_date;
+              if (ext.layaway_due_date && document.getElementById('f-layaway-due')) document.getElementById('f-layaway-due').value = ext.layaway_due_date;
+              if (ext.decoracion_detalle && document.getElementById('f-decoracion')) document.getElementById('f-decoracion').value = ext.decoracion_detalle;
+              document.getElementById('f-requires-delivery').checked = !!ext.requires_delivery;
+              if (ext.delivery_date) document.getElementById('f-delivery-date').value = ext.delivery_date;
+              if (ext.delivery_address) document.getElementById('f-delivery-address').value = ext.delivery_address;
+              if (Array.isArray(ext.items) && ext.items.length) {
+                ocrItems = ext.items.map((it) => ({
+                  category: it.category === 'Artesanías' ? 'Artesanías' : 'Muebles',
+                  description: String(it.description || '').trim(),
+                  quantity: Math.max(1, Number(it.quantity) || 1),
+                  unit_price: Number(it.unit_price) || 0
+                }));
+                renderOCRItems();
+              }
+            }
+            toggleDeliveryVisibility();
+            updateFinancialPreviewAndJSON();
+            if (res.extracted) {
+              document.getElementById('btn-verify-adg-prices')?.click();
+            }
+            if (m1Status) {
+              m1Status.textContent = res.extracted
+                ? `✅ Nota "${file.name}" escaneada con ${res.vision_model || 'Gemini Vision'} — datos llenados a la derecha.`
+                : `⚠️ No se pudo extraer OCR (${res.vision_error || 'error temporal'}). Usa "Reprocesar" o edita a la derecha.`;
+              m1Status.classList.remove('hidden');
+            }
+            const destMsg = res.drive_uploaded ? 'subida a Google Drive' : 'guardada en servidor local';
+            showToast(res.extracted
+              ? `✅ Nota "${file.name}" ${destMsg} y extraída con ${res.vision_model || 'Gemini Vision'}.`
+              : `⚠️ "${file.name}" cargada pero OCR falló: ${res.vision_error || 'reintenta con Reprocesar'}.`,
+              res.extracted ? 'success' : 'error');
+            return;
+          } catch (err) {
+            if (m1Status) {
+              m1Status.textContent = `❌ Error OCR servidor: ${err.message}`;
+              m1Status.classList.remove('hidden');
+            }
+            showToast(`Error OCR servidor: ${err.message}`, 'error');
+          }
+        }
+
+        const drivePath = `gdrive://${unit.toLowerCase()}/notas/${cleanName}`;
+        document.getElementById('f-drive-url').value = drivePath;
+        document.getElementById('ocr-raw-text').value =
+          `[OCR IMAGEN SUBIDA: ${file.name}]\nUnidad detectada: ${unit}\nFecha: ${TODAY_STR}\nRevisa y ajusta los campos en la Ficha de Confirmación antes de guardar.`;
+        updateFinancialPreviewAndJSON();
+      }
+
       document.getElementById('ocr-file-input').addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
         reader.onload = async (ev) => {
           setPreviewImage(ev.target.result, true);
-          const unit = document.getElementById('f-unit').value;
-          const cleanName = file.name.replace(/\s+/g, '_');
-
-          if (backendOnline) {
-            try {
-              const fd = new FormData();
-              fd.append('nota', file);
-              fd.append('location_unit', unit);
-              const res = await apiCall('/api/ocr/procesar', { method: 'POST', body: fd });
-              document.getElementById('f-drive-url').value = res.receipt_image_url;
-              document.getElementById('ocr-raw-text').value = res.raw_text || '';
-              if (res.extracted) {
-                const ext = res.extracted;
-                if (ext.note_number && document.getElementById('f-note-number')) document.getElementById('f-note-number').value = ext.note_number;
-                if (ext.location_unit && ['Matriz', 'Sucursal'].includes(ext.location_unit)) document.getElementById('f-unit').value = ext.location_unit;
-                if (ext.client) document.getElementById('f-client').value = ext.client;
-                if (ext.client_phone && document.getElementById('f-client-phone')) document.getElementById('f-client-phone').value = ext.client_phone;
-                if (ext.movement_type) document.getElementById('f-type').value = ext.movement_type;
-                if (ext.payment_method) document.getElementById('f-payment').value = ext.payment_method;
-                if (ext.deposit_amount != null && document.getElementById('f-deposit')) document.getElementById('f-deposit').value = ext.deposit_amount;
-                if (ext.layaway_date && document.getElementById('f-layaway-date')) document.getElementById('f-layaway-date').value = ext.layaway_date;
-                if (ext.layaway_due_date && document.getElementById('f-layaway-due')) document.getElementById('f-layaway-due').value = ext.layaway_due_date;
-                if (ext.decoracion_detalle && document.getElementById('f-decoracion')) document.getElementById('f-decoracion').value = ext.decoracion_detalle;
-                document.getElementById('f-requires-delivery').checked = !!ext.requires_delivery;
-                if (ext.delivery_date) document.getElementById('f-delivery-date').value = ext.delivery_date;
-                if (ext.delivery_address) document.getElementById('f-delivery-address').value = ext.delivery_address;
-                if (Array.isArray(ext.items) && ext.items.length) {
-                  ocrItems = ext.items;
-                  renderOCRItems();
-                }
-              }
-              toggleDeliveryVisibility();
-              updateFinancialPreviewAndJSON();
-              const m1Status = document.getElementById('m1-upload-status');
-              if (m1Status) {
-                m1Status.textContent = res.extracted
-                  ? `✅ Nota "${file.name}" escaneada y datos llenados a la derecha.`
-                  : `⚠️ Imagen "${file.name}" cargada (sin datos OCR automáticos; llena o edita a la derecha).`;
-                m1Status.classList.remove('hidden');
-              }
-              const destMsg = res.drive_uploaded ? 'subida a Google Drive' : 'guardada en servidor local';
-              showToast(`Imagen "${file.name}" ${destMsg}${res.vision_used ? ' y extraída con Gemini Vision' : ''}.`);
-              return;
-            } catch (err) {
-              showToast(`Aviso OCR servidor: ${err.message}`, 'info');
-            }
-          }
-
-          const drivePath = `gdrive://${unit.toLowerCase()}/notas/${cleanName}`;
-          document.getElementById('f-drive-url').value = drivePath;
-          document.getElementById('ocr-raw-text').value =
-            `[OCR IMAGEN SUBIDA: ${file.name}]\nUnidad detectada: ${unit}\nFecha: ${TODAY_STR}\nRevisa y ajusta los campos en la Ficha de Confirmación antes de guardar.`;
-          updateFinancialPreviewAndJSON();
-          showToast(`Imagen "${file.name}" procesada con OCR.`);
+          await processOcrImageFile(file);
         };
         reader.readAsDataURL(file);
       });
 
-      document.getElementById('btn-rerun-ocr').addEventListener('click', () => {
+      document.getElementById('btn-rerun-ocr').addEventListener('click', async () => {
         const img = document.getElementById('ocr-preview-img');
-        if (img.src) {
+        if (lastUploadedOcrFile) {
+          if (img && img.src) setPreviewImage(img.src, true);
+          await processOcrImageFile(lastUploadedOcrFile);
+        } else if (img && img.src) {
           setPreviewImage(img.src, true);
           showToast('OCR reprocesado correctamente.', 'info');
         } else {

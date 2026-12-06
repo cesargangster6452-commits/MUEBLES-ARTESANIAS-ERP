@@ -822,11 +822,55 @@ async function syncEventToGoogleCalendar(ev) {
   }
 }
 
-const callGeminiVisionWithFallback = aiClient.callGeminiVisionWithFallback;
+async function callGeminiVisionWithFallback(apiKey, parts, { jsonMode = true } = {}) {
+  const models = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-3.8-flash'];
+  let lastErr = 'Sin respuesta de Gemini Vision';
+  for (const model of models) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const payload = { contents: [{ parts }] };
+    if (jsonMode) {
+      payload.generationConfig = { responseMimeType: 'application/json', temperature: 0.1 };
+    }
+    try {
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15000)
+      });
+      if (resp.ok) {
+        const json = await resp.json();
+        return { json, model };
+      }
+      const errBody = await resp.text().catch(() => '');
+      lastErr = `${model}: HTTP ${resp.status} ${errBody.slice(0, 120)}`;
+      if (![404, 429, 500, 503].includes(resp.status)) {
+        throw new Error(lastErr);
+      }
+    } catch (err) {
+      lastErr = `${model}: ${err.message}`;
+      if (model === models[models.length - 1]) throw new Error(lastErr);
+    }
+  }
+  throw new Error(lastErr);
+}
+
+function parseJsonFromGeminiResponse(json) {
+  const parts = json?.candidates?.[0]?.content?.parts || [];
+  const text = parts.map((p) => p.text || '').join('\n').trim();
+  if (!text) throw new Error('Gemini devolvió respuesta vacía');
+  const cleaned = text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  const jsonSlice = (firstBrace !== -1 && lastBrace > firstBrace) ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned;
+  return JSON.parse(jsonSlice);
+}
 
 async function runGeminiVisionOCR(filePath, mimeType) {
   const apiKey = process.env.VISION_API_KEY;
-  if (!apiKey || apiKey.startsWith('TU_API_KEY')) return null;
+  if (!apiKey || apiKey.startsWith('TU_API_KEY')) {
+    return { data: null, model: null, error: 'VISION_API_KEY no configurada en el servidor.' };
+  }
 
   try {
     const base64Data = fs.readFileSync(filePath).toString('base64');
@@ -836,8 +880,9 @@ REGLAS ESTRICTAS DE INTERPRETACIÓN A.D.G. 2026:
 2. REGLA "COMEDOR CON N SILLAS": Cuando una nota venda un comedor completo (ej. Mesa Onix 160*76*100 con 6 sillas Roma, o Comedor con 4/6/8 sillas), escribe el artículo combinado como "COMEDOR [MODELO/MEDIDAS] [VARIANTE CUBO NORMAL/HUECO si aplica] CON [N] SILLAS [MODELO DE SILLA]" (ej. "COMEDOR ONIX 160*76*100 CUBO NORMAL CON 6 SILLAS ROMA") para validarlo contra la tabla oficial PRECIOS DE COMEDORES 2026.
 3. DISTINCIÓN DE MODELO Y VARIANTES: Distingue exactamente variante (ej. CUBO NORMAL vs CUBO HUECO, MELAMINA vs CHOCOLATE vs BLANCO, 3-2-1 vs ESCUADRA vs RECLINABLE, P.Z por pieza vs juego completo, INCLUYE DECORACIÓN).
 4. Si la nota menciona "Bodega", "Atotonilco", "Tlaloc", "Taller MSF" o "Domingo Arenas", inclúyelo tal cual en raw_text y decoracion_detalle.
+5. Lee letra manuscrita o impresa con cuidado. Extrae SIEMPRE cada renglón/partida en "items" con su cantidad y precio unitario numérico.
 
-Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
+Devuelve EXCLUSIVAMENTE un JSON válido:
 {
   "raw_text": "texto completo legible de la nota",
   "note_number": "número de nota ej. Nota 1",
@@ -859,17 +904,15 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
   ]
 }`;
 
-    const aiRes = await callGeminiVisionWithFallback(apiKey, [
+    const { json, model } = await callGeminiVisionWithFallback(apiKey, [
       { text: prompt },
       { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Data } }
-    ]);
-    if (!aiRes.ok) throw new Error(aiRes.error || 'Gemini Vision OCR error');
-    const text = aiRes.text || aiRes.raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-    return JSON.parse(cleaned);
+    ], { jsonMode: true });
+    const parsed = parseJsonFromGeminiResponse(json);
+    return { data: parsed, model, error: null };
   } catch (err) {
-    console.error('[Gemini Vision OCR] Fallback a extracción manual:', err.message);
-    return null;
+    console.error('[Gemini Vision OCR] Error:', err.message);
+    return { data: null, model: null, error: err.message };
   }
 }
 
@@ -1862,6 +1905,8 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
     let localUrl = null;
     let driveUploaded = false;
     let extracted = null;
+    let visionModel = null;
+    let visionError = null;
 
     if (req.file) {
       const [driveRes, ocrRes] = await Promise.all([
@@ -1871,12 +1916,14 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
       receiptUrl = driveRes.url;
       localUrl = driveRes.localUrl || `/uploads/${req.file.filename}`;
       driveUploaded = driveRes.uploaded;
-      extracted = ocrRes;
+      extracted = ocrRes ? ocrRes.data : null;
+      visionModel = ocrRes ? ocrRes.model : null;
+      visionError = ocrRes ? ocrRes.error : null;
     }
 
     const rawText = (extracted && extracted.raw_text)
       || req.body.textoSimulado
-      || `[NOTA SUBIDA: ${fileName}]\nUnidad: ${unit}\nVerifica cliente, anticipo, fecha de apartado/vencimiento, entrega y decoración antes de confirmar.`;
+      || `[NOTA SUBIDA: ${fileName}]\nUnidad: ${unit}\n${visionError ? 'Aviso Vision: ' + visionError + '\n' : ''}Verifica cliente, anticipo, fecha de apartado/vencimiento, entrega y decoración antes de confirmar.`;
     const datosLogistica = extraerDatosLogisticosOCR(rawText);
 
     recordActivityAndNotify(req.user, {
@@ -1894,6 +1941,8 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
       local_image_url: localUrl,
       drive_uploaded: driveUploaded,
       vision_used: !!extracted,
+      vision_model: visionModel,
+      vision_error: visionError,
       extracted,
       logistics: datosLogistica,
       raw_text: rawText
@@ -2413,17 +2462,14 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown):
   "price_max": 0,
   "reasoning": "explicación breve en español (modelo, variante, material, dimensiones y criterio de Precio de Tienda 2026)"
 }`;
-        const aiRes = await callGeminiVisionWithFallback(apiKey, [
+        const { json, model } = await callGeminiVisionWithFallback(apiKey, [
           { text: prompt },
           { inline_data: { mime_type: mimeType, data: base64Data } }
-        ]);
-        if (!aiRes.ok) throw new Error(aiRes.error || 'Gemini Studio error');
-        const txt = aiRes.text || aiRes.raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const cleaned = txt.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-        const parsed = JSON.parse(cleaned);
+        ], { jsonMode: true });
+        const parsed = parseJsonFromGeminiResponse(json);
         return res.json({
           ok: true,
-          source: 'gemini_vision_ai',
+          source: `gemini_vision_ai (${model})`,
           estimate: parsed,
           similarAdgItems: similar,
           reviewNotice: '⚠️ IMPORTANTE: Este precio es una cotización aproximada sugerida por IA. Revísalo y ajústalo antes de subir la imagen.'
