@@ -1209,10 +1209,11 @@ Devuelve EXCLUSIVAMENTE un JSON válido:
 // 4. CORREO SMTP AUTOMÁTICO + COPIA A CESAR + BITÁCORA TOTAL
 // =========================================================
 const REPORT_COPY_EMAIL = process.env.REPORT_COPY_EMAIL || 'cesar6452gangster@gmail.com';
+const SMTP_PORT_NUM = Number(process.env.SMTP_PORT || 465);
 const mailTransporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: Number(process.env.SMTP_PORT || 465),
-  secure: true,
+  port: SMTP_PORT_NUM,
+  secure: SMTP_PORT_NUM === 465,
   connectionTimeout: 8000,
   greetingTimeout: 8000,
   socketTimeout: 8000,
@@ -2227,8 +2228,87 @@ const catalogStorage = multer.diskStorage({
 });
 const uploadCatalog = multer({ storage: catalogStorage });
 
-const CAPTURA_COPY_EMAIL = (process.env.CAPTURA_COPY_EMAIL || 'mueblesadgoficial@google.com').trim();
+const CAPTURA_COPY_EMAIL = (process.env.CAPTURA_COPY_EMAIL || 'mueblesadgoficial@gmail.com')
+  .trim()
+  .replace(/^mueblesadgoficial@google\.com$/i, 'mueblesadgoficial@gmail.com');
 const CAPTURA_PROTOCOL_MESSAGE = 'SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.';
+
+app.get('/api/install/android.apk', (req, res) => {
+  const apkPath = path.join(__dirname, 'public', 'downloads', 'ADG-Muebles-ERP.apk');
+  if (!fs.existsSync(apkPath)) {
+    return res.status(404).json({ ok: false, error: 'APK no disponible todavía en el servidor.' });
+  }
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.download(apkPath, 'ADG-Muebles-ERP.apk');
+});
+
+app.get('/api/install/ios.mobileconfig', (req, res) => {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'muebles-artesanias-erp.onrender.com').split(',')[0].trim();
+  const appUrl = `${forwardedProto}://${host}/`;
+  let iconBase64 = '';
+  try {
+    const iconApple = path.join(__dirname, 'public', 'apple-touch-icon.png');
+    const iconPng = path.join(__dirname, 'public', 'logo.png');
+    const iconFile = fs.existsSync(iconApple) ? iconApple : (fs.existsSync(iconPng) ? iconPng : null);
+    if (iconFile) iconBase64 = fs.readFileSync(iconFile).toString('base64');
+  } catch (_) {}
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>FullScreen</key>
+      <true/>
+      <key>IsRemovable</key>
+      <true/>
+      <key>Label</key>
+      <string>ADG Muebles ERP</string>
+      <key>PayloadDescription</key>
+      <string>Acceso directo pantalla completa para A.D.G. Muebles y Artesanias ERP</string>
+      <key>PayloadDisplayName</key>
+      <string>ADG Muebles ERP</string>
+      <key>PayloadIdentifier</key>
+      <string>com.adgmuebles.erp.webclip</string>
+      <key>PayloadType</key>
+      <string>com.apple.webClip.managed</string>
+      <key>PayloadUUID</key>
+      <string>6A4F89C2-3B1D-4D12-9F0E-112233445566</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>Precomposed</key>
+      <true/>
+      <key>URL</key>
+      <string>${escapeEmailHtml(appUrl)}</string>
+      ${iconBase64 ? `<key>Icon</key><data>${iconBase64}</data>` : ''}
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Instala A.D.G. Muebles ERP en la pantalla de inicio de tu iPhone o iPad.</string>
+  <key>PayloadDisplayName</key>
+  <string>ADG Muebles ERP (iOS)</string>
+  <key>PayloadIdentifier</key>
+  <string>com.adgmuebles.erp.ios.profile</string>
+  <key>PayloadOrganization</key>
+  <string>A.D.G. Muebles y Artesanias</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>9E7C41B0-8A2F-4C91-B321-665544332211</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>`;
+
+  res.setHeader('Content-Type', 'application/x-apple-aspen-config; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="ADG-Muebles-ERP-iOS.mobileconfig"');
+  res.send(xml);
+});
 
 function escapeEmailHtml(val = '') {
   return String(val || '')
