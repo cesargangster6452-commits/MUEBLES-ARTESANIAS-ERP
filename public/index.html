@@ -345,8 +345,8 @@
       </div>
 
       <div class="pt-3 border-t border-white/10 text-[11px] text-slate-400 space-y-1">
-        <p class="font-semibold text-slate-300">Usuarios registrados (9 cuentas):</p>
-        <p class="font-mono text-[10px] leading-relaxed text-cyan-300/90">desarrollador · admin · administradora · matriz1 · matriz2 · sucursal1 · sucursal2 · conductor1 · conductor2</p>
+        <p class="font-semibold text-slate-300">Usuarios registrados (10 cuentas):</p>
+        <p class="font-mono text-[10px] leading-relaxed text-cyan-300/90">desarrollador · admin · administradora · matriz1 · matriz2 · sucursal1 · sucursal2 · conductor1 · conductor2 · PRUEBA1</p>
       </div>
     </div>
   </div>
@@ -421,6 +421,10 @@
           <button type="button" data-tab="catalogs" class="tab-btn text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
             <i data-lucide="book-open" class="w-4 h-4"></i>
             <span>6. Catálogos</span>
+          </button>
+          <button type="button" data-tab="captura" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="camera" class="w-4 h-4"></i>
+            <span>CAPTURA</span>
           </button>
         </nav>
 
@@ -497,6 +501,210 @@
     <section id="view-admin-exec" class="hidden space-y-6"></section>
     <section id="view-matriz-copilot" class="hidden space-y-6"></section>
     <section id="view-driver-copilot" class="hidden space-y-6"></section>
+
+    <!-- ========================================================= -->
+    <!-- MÓDULO CAPTURA: OCR EXCLUSIVO PARA CAPTURAR Y AGENDAR     -->
+    <!-- ========================================================= -->
+    <section id="view-captura" class="hidden space-y-6">
+      <!-- Protocolo Obligatorio Agenda Digital ADG -->
+      <div class="rounded-2xl border-2 border-amber-400/70 bg-amber-500/15 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-300 flex items-center justify-center shrink-0">
+            <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+          </div>
+          <div class="space-y-1">
+            <p class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Aviso Importante · Protocolo de Captura</p>
+            <p class="text-sm sm:text-base font-bold text-white leading-snug">
+              SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-200 border border-blue-400/40">
+            📅 Google Calendar ADG
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">
+            ✉️ mueblesadgoficial@google.com
+          </span>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-xl font-bold text-stone-900">Módulo CAPTURA · Captura OCR y Agenda Digital ADG</h2>
+          <p class="text-sm text-stone-500">Toma o sube la foto de la nota para extraer los datos con OCR y agendar directamente en el calendario oficial con copia por correo.</p>
+        </div>
+        <span id="cap-ocr-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          Listo para capturar imagen
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Columna Izquierda: Cámara / Subir Imagen + Texto OCR -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-4">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h3 class="text-sm font-semibold text-stone-900 flex items-center gap-2">
+                <i data-lucide="camera" class="w-4 h-4 text-amber-700"></i>
+                1. Capturar Imagen de Nota (OCR)
+              </h3>
+              <button type="button" data-live-cam="cap-file-input" class="btn-open-live-cam btn-neon px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+                <i data-lucide="video" class="w-3.5 h-3.5"></i>
+                📷 Abrir Cámara en Vivo
+              </button>
+            </div>
+
+            <label for="cap-file-input" class="relative block border-2 border-dashed border-stone-300 hover:border-amber-600 rounded-xl p-5 text-center cursor-pointer transition bg-stone-50/70 hover:bg-amber-50/30">
+              <input id="cap-file-input" type="file" accept="image/*" capture="environment" class="sr-only" />
+              <div id="cap-upload-placeholder" class="space-y-2 py-4">
+                <div class="w-11 h-11 rounded-full bg-white border border-stone-200 mx-auto flex items-center justify-center text-stone-600 shadow-sm">
+                  <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                </div>
+                <p class="text-sm font-medium text-stone-800">Toca aquí para tomar foto o subir imagen</p>
+                <p class="text-xs text-stone-500">El motor OCR extrae cliente, fecha, muebles, dirección y montos automáticamente.</p>
+              </div>
+              <div id="cap-preview-wrap" class="hidden relative overflow-hidden rounded-lg bg-stone-900">
+                <img id="cap-preview-img" alt="Vista previa captura" class="max-w-full h-64 object-contain mx-auto" />
+                <div id="cap-scan-overlay" class="hidden absolute inset-0 bg-stone-900/50">
+                  <div class="scan-line w-full h-1 bg-amber-400 shadow-[0_0_12px_#F59E0B]"></div>
+                  <div class="absolute bottom-3 inset-x-0 text-center">
+                    <span class="px-3 py-1 rounded-full bg-stone-900/90 text-amber-300 text-xs font-medium">Analizando nota con OCR Gemini Vision...</span>
+                  </div>
+                </div>
+              </div>
+            </label>
+
+            <div class="pt-2 border-t border-stone-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="cap-raw-text" class="text-xs font-semibold text-stone-600">Texto extraído por OCR (editable)</label>
+                <button type="button" id="btn-cap-reparse" class="text-xs font-semibold text-amber-700 hover:underline">Reprocesar texto</button>
+              </div>
+              <textarea id="cap-raw-text" rows="5" placeholder="Al capturar o subir la foto aparecerá aquí el texto detectado por el OCR..." class="w-full text-[11px] leading-relaxed bg-stone-50 border border-stone-200 rounded-xl p-3 text-stone-700 font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Columna Derecha: Formulario Exclusivo para Agendar en Calendario -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-stone-100">
+            <div>
+              <h3 class="text-base font-bold text-stone-900">2. Confirmar y Agendar en Calendario Digital ADG</h3>
+              <p class="text-xs text-stone-500">Se guarda directo en el Google Calendar unificado y envía copia automática a mueblesadgoficial@google.com.</p>
+            </div>
+            <button type="button" id="btn-cap-clear" class="text-xs text-stone-500 hover:text-stone-800 px-2.5 py-1 rounded-lg border border-stone-200">
+              Limpiar
+            </button>
+          </div>
+
+          <form id="cap-schedule-form" class="space-y-4">
+            <input id="cap-receipt-url" type="hidden" value="" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="cap-date" class="block text-xs font-semibold text-stone-700 mb-1">Fecha a Agendar *</label>
+                <input id="cap-date" type="date" required class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-unit" class="block text-xs font-semibold text-stone-700 mb-1">Tienda / Unidad</label>
+                <select id="cap-unit" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <option value="Matriz">Matriz</option>
+                  <option value="Sucursal">Sucursal</option>
+                </select>
+              </div>
+              <div>
+                <label for="cap-type" class="block text-xs font-semibold text-stone-700 mb-1">Tipo en Agenda</label>
+                <select id="cap-type" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <option value="Entrega">Entrega</option>
+                  <option value="Apartado">Apartado</option>
+                  <option value="Entrada">Entrada</option>
+                  <option value="Salida">Salida</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="cap-client" class="block text-xs font-semibold text-stone-700 mb-1">Cliente *</label>
+                <input id="cap-client" type="text" required placeholder="Nombre del cliente" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-phone" class="block text-xs font-semibold text-stone-700 mb-1">Teléfono</label>
+                <input id="cap-phone" type="text" placeholder="10 dígitos" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-note-no" class="block text-xs font-semibold text-stone-700 mb-1">Folio / No. de Nota</label>
+                <input id="cap-note-no" type="text" placeholder="Ej. Nota 412" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+
+            <div>
+              <label for="cap-title" class="block text-xs font-semibold text-stone-700 mb-1">Muebles / Concepto a Agendar *</label>
+              <input id="cap-title" type="text" required placeholder="Ej. Comedor 6 sillas + 2 jarrones" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="cap-address" class="block text-xs font-semibold text-stone-700 mb-1">Dirección / Destino</label>
+                <input id="cap-address" type="text" placeholder="Calle, número, colonia, municipio..." class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-origin" class="block text-xs font-semibold text-stone-700 mb-1">Origen de Despacho</label>
+                <input id="cap-origin" type="text" value="Sucursal Matriz" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="cap-amount" class="block text-xs font-semibold text-stone-700 mb-1">Total ($ MXN)</label>
+                <input id="cap-amount" type="number" min="0" step="0.01" value="0" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-deposit" class="block text-xs font-semibold text-stone-700 mb-1">Anticipo ($ MXN)</label>
+                <input id="cap-deposit" type="number" min="0" step="0.01" value="0" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+
+            <div>
+              <label for="cap-notes" class="block text-xs font-semibold text-stone-700 mb-1">Decoración / Detalles / Observaciones</label>
+              <textarea id="cap-notes" rows="2" placeholder="Color, acabados, horario preferente, indicaciones..." class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+            </div>
+
+            <button type="submit" id="btn-cap-submit" class="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition shadow-sm">
+              <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+              Agendar en Google Calendar y Enviar Copia por Correo
+            </button>
+          </form>
+
+          <!-- Resultado / Confirmación tras agendar -->
+          <div id="cap-result-card" class="hidden rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2 text-xs text-emerald-950"></div>
+        </div>
+      </div>
+
+      <!-- Últimas capturas agendadas + Vista en vivo del Google Calendar -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-stone-900 flex items-center gap-2">
+            <i data-lucide="calendar-check" class="w-4 h-4 text-blue-600"></i>
+            Eventos Agendados Recientes (Agenda Digital ADG)
+          </h3>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-cap-toggle-gcal" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold border border-stone-200 transition">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i> Ver Google Calendar en vivo
+            </button>
+            <a href="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold border border-blue-200 transition">
+              Abrir Google Calendar ↗
+            </a>
+          </div>
+        </div>
+        <div id="cap-gcal-embed-wrap" class="hidden">
+          <iframe id="cap-gcal-embed-iframe" title="Google Calendar Agenda Digital ADG" data-src="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" class="w-full h-[500px] rounded-xl border border-stone-200 bg-white" frameborder="0" scrolling="no"></iframe>
+        </div>
+        <div id="cap-recent-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <p class="text-stone-500">Aún no hay eventos capturados.</p>
+        </div>
+      </div>
+    </section>
 
     <!-- ========================================================= -->
     <!-- MODULE 1: CAPTURA Y PROCESAMIENTO OCR                     -->
@@ -3125,18 +3333,22 @@
         inventory: 'verInventarioAmbasTiendas',
         reports: 'verReportesFinancieros',
         deliveries: 'confirmarEntrega',
-        catalogs: 'verCatalogo'
+        catalogs: 'verCatalogo',
+        captura: 'moduloCaptura'
       };
 
       function applyUserPermissions() {
         if (!currentUser) return;
         const isDriver = currentUser.rol === 'CHOFER_LOGISTICA';
+        const isCapturaOnly = currentUser.rol === 'CAPTURA_AGENDA';
         const canManageUsers = verificarAccesoChofer(currentUser, 'gestionarUsuarios');
         const canEditCatalog = verificarAccesoChofer(currentUser, 'editarCatalogoFotos');
 
         document.getElementById('current-user-label').textContent = `${currentUser.nombre} · ${currentUser.unit || 'Global'}`;
         const branchBadge = document.getElementById('header-branch-badge');
-        if (branchBadge) branchBadge.textContent = (currentUser.unit || 'GLOBAL').toUpperCase();
+        if (branchBadge) branchBadge.textContent = isCapturaOnly ? 'CAPTURA' : (currentUser.unit || 'GLOBAL').toUpperCase();
+        const notifWrap = document.getElementById('notif-wrapper');
+        if (notifWrap) notifWrap.classList.toggle('hidden', isCapturaOnly);
 
         const isExecutive = ['DESARROLLADOR', 'ADMIN', 'ADMINISTRADORA'].includes(currentUser.rol);
         const m1UploadBtn = document.getElementById('btn-m1-upload-image');
@@ -3191,6 +3403,11 @@
         const driverPanel = document.getElementById('driver-panel');
         if (driverPanel) driverPanel.classList.toggle('hidden', !isDriver);
 
+        if (isCapturaOnly) {
+          switchTab('captura');
+          return;
+        }
+
         // Support deep-link hashes from Web Push / sw.js
         const hash = String(window.location.hash || '').toLowerCase();
         if (hash === '#owner-agents' && verificarAccesoChofer(currentUser, 'verModoDueno')) {
@@ -3220,7 +3437,7 @@
             if (fUnit) fUnit.value = 'Sucursal';
             activeCashUnit = 'Sucursal';
           }
-          const priorityOrder = ['owner', 'admin_exec', 'matriz_copilot', 'driver_copilot', 'ocr', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'];
+          const priorityOrder = ['owner', 'admin_exec', 'matriz_copilot', 'driver_copilot', 'ocr', 'captura', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'];
           const firstAllowed = priorityOrder.find((t) => verificarAccesoChofer(currentUser, TAB_PERMISSIONS[t]));
           switchTab(firstAllowed || 'ocr');
         }
@@ -3239,6 +3456,7 @@
           matriz_copilot: 'view-matriz-copilot',
           driver_copilot: 'view-driver-copilot',
           ocr: 'view-ocr',
+          captura: 'view-captura',
           calendar: 'view-calendar',
           inventory: 'view-inventory',
           reports: 'view-reports',
@@ -3258,12 +3476,272 @@
         if (tabId === 'admin_exec' || tabId === 'matriz_copilot' || tabId === 'driver_copilot') {
           window.ADG_ROLE_PROFILES?.onTabChange?.(tabId);
         }
+        if (tabId === 'captura') renderCapturaModule();
         if (tabId === 'calendar') renderCalendarModule();
         if (tabId === 'inventory') renderInventoryAndCash();
         if (tabId === 'reports') renderReportsModule();
         if (tabId === 'deliveries') renderDeliveriesModule();
         if (tabId === 'catalogs') renderCatalogsModule();
       }
+
+      // =========================================================
+      // MÓDULO CAPTURA (OCR EXCLUSIVO -> GOOGLE CALENDAR + CORREO)
+      // =========================================================
+      function renderCapturaModule() {
+        const dateEl = document.getElementById('cap-date');
+        if (dateEl && !dateEl.value) dateEl.value = TODAY_STR;
+
+        const list = document.getElementById('cap-recent-list');
+        if (!list) return;
+        const recent = [...(state.calendarEvents || [])]
+          .filter((ev) => !ev.externalSource)
+          .sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')))
+          .slice(0, 9);
+
+        if (!recent.length) {
+          list.innerHTML = '<p class="text-stone-500 col-span-full">Aún no hay eventos capturados. Toma o sube una foto de nota para agendar.</p>';
+          return;
+        }
+        list.innerHTML = recent.map((ev) => `
+          <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-3 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">${escapeHtml(ev.type)} · ${escapeHtml(ev.unit)}</span>
+              <span class="font-mono text-[11px] font-bold text-stone-700">${escapeHtml(ev.date)}</span>
+            </div>
+            <p class="font-bold text-stone-900 truncate">${escapeHtml(ev.title)}</p>
+            <p class="text-stone-600"><strong>Cliente:</strong> ${escapeHtml(ev.client)}</p>
+            <p class="text-stone-500 truncate">${escapeHtml(ev.address || '')}</p>
+            <p class="text-[10px] font-semibold ${ev.gcalEventId ? 'text-emerald-700' : 'text-amber-700'}">
+              ${ev.gcalEventId ? '✓ Sincronizado en Google Calendar' : '📅 Guardado en Agenda ADG'}
+            </p>
+          </div>
+        `).join('');
+        lucide.createIcons();
+      }
+
+      function applyCapturaTextHeuristics(rawText = '') {
+        const txt = String(rawText || '');
+        if (!txt.trim()) return;
+        const clientM = txt.match(/Cliente\s*[:\-]\s*([^\n]+)/i);
+        const noteM = txt.match(/(?:Nota|Folio)\s*(?:No\.?|#)?\s*[:\-]?\s*([A-Z0-9-]+)/i);
+        const telM = txt.match(/(?:Tel(?:éfono|efono)?|Cel|WhatsApp)\s*[:\-]?\s*([\d\s\-()+]{8,18})/i);
+        const addrM = txt.match(/(?:Direcci[oó]n|Domicilio|Entrega en)\s*[:\-]\s*([^\n]+)/i);
+        const dateM = txt.match(/(\d{4}-\d{2}-\d{2})/);
+        const totalM = txt.match(/Total\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        const depM = txt.match(/(?:Anticipo|Abono)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+
+        if (clientM && !document.getElementById('cap-client').value) {
+          document.getElementById('cap-client').value = clientM[1].trim();
+        }
+        if (noteM && !document.getElementById('cap-note-no').value) {
+          document.getElementById('cap-note-no').value = noteM[1].trim();
+        }
+        if (telM && !document.getElementById('cap-phone').value) {
+          document.getElementById('cap-phone').value = telM[1].trim();
+        }
+        if (addrM && !document.getElementById('cap-address').value) {
+          document.getElementById('cap-address').value = addrM[1].trim();
+        }
+        if (dateM) {
+          document.getElementById('cap-date').value = dateM[1];
+        }
+        if (totalM && !Number(document.getElementById('cap-amount').value)) {
+          document.getElementById('cap-amount').value = Number(totalM[1].replace(/,/g, '')) || 0;
+        }
+        if (depM && !Number(document.getElementById('cap-deposit').value)) {
+          document.getElementById('cap-deposit').value = Number(depM[1].replace(/,/g, '')) || 0;
+        }
+        if (/\bsucursal\b/i.test(txt) && !/\bmatriz\b/i.test(txt)) {
+          document.getElementById('cap-unit').value = 'Sucursal';
+        }
+        if (/\bapartado\b/i.test(txt)) {
+          document.getElementById('cap-type').value = 'Apartado';
+        }
+        if (/\bbodega\b|atotonilco/i.test(txt)) {
+          document.getElementById('cap-origin').value = 'Bodega · San Antonio Atotonilco';
+        }
+      }
+
+      function clearCapturaForm() {
+        document.getElementById('cap-file-input').value = '';
+        document.getElementById('cap-receipt-url').value = '';
+        document.getElementById('cap-raw-text').value = '';
+        document.getElementById('cap-preview-wrap').classList.add('hidden');
+        document.getElementById('cap-upload-placeholder').classList.remove('hidden');
+        document.getElementById('cap-date').value = TODAY_STR;
+        document.getElementById('cap-unit').value = 'Matriz';
+        document.getElementById('cap-type').value = 'Entrega';
+        document.getElementById('cap-client').value = '';
+        document.getElementById('cap-phone').value = '';
+        document.getElementById('cap-note-no').value = '';
+        document.getElementById('cap-title').value = '';
+        document.getElementById('cap-address').value = '';
+        document.getElementById('cap-origin').value = 'Sucursal Matriz';
+        document.getElementById('cap-amount').value = '0';
+        document.getElementById('cap-deposit').value = '0';
+        document.getElementById('cap-notes').value = '';
+        const statusEl = document.getElementById('cap-ocr-status');
+        if (statusEl) statusEl.textContent = 'Listo para capturar imagen';
+      }
+
+      document.getElementById('btn-cap-clear')?.addEventListener('click', clearCapturaForm);
+
+      document.getElementById('btn-cap-reparse')?.addEventListener('click', () => {
+        applyCapturaTextHeuristics(document.getElementById('cap-raw-text')?.value || '');
+        showToast('Texto OCR reprocesado en el formulario de agenda.', 'info');
+      });
+
+      document.getElementById('cap-file-input')?.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const previewImg = document.getElementById('cap-preview-img');
+        const previewWrap = document.getElementById('cap-preview-wrap');
+        const placeholder = document.getElementById('cap-upload-placeholder');
+        const scanOverlay = document.getElementById('cap-scan-overlay');
+        const statusEl = document.getElementById('cap-ocr-status');
+
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          previewImg.src = ev.target.result;
+          placeholder.classList.add('hidden');
+          previewWrap.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+
+        scanOverlay.classList.remove('hidden');
+        if (statusEl) statusEl.textContent = 'Procesando imagen con OCR...';
+
+        try {
+          const fd = new FormData();
+          fd.append('nota', file);
+          fd.append('location_unit', document.getElementById('cap-unit').value || 'Matriz');
+          const res = await apiCall('/api/ocr/procesar', { method: 'POST', body: fd });
+          document.getElementById('cap-receipt-url').value = res.receipt_image_url || res.local_image_url || '';
+          document.getElementById('cap-raw-text').value = res.raw_text || '';
+
+          if (res.logistics?.ubicacionOrigen) {
+            document.getElementById('cap-origin').value = res.logistics.ubicacionOrigen;
+          }
+
+          if (res.extracted) {
+            const ext = res.extracted;
+            if (ext.location_unit === 'Matriz' || ext.location_unit === 'Sucursal') {
+              document.getElementById('cap-unit').value = ext.location_unit;
+            }
+            if (ext.movement_type === 'Apartado') document.getElementById('cap-type').value = 'Apartado';
+            else if (ext.movement_type === 'Entrada') document.getElementById('cap-type').value = 'Entrada';
+            else if (ext.movement_type === 'Salida') document.getElementById('cap-type').value = 'Salida';
+            else document.getElementById('cap-type').value = 'Entrega';
+
+            if (ext.client) document.getElementById('cap-client').value = ext.client;
+            if (ext.client_phone) document.getElementById('cap-phone').value = ext.client_phone;
+            if (ext.note_number) document.getElementById('cap-note-no').value = ext.note_number;
+            if (ext.delivery_date) document.getElementById('cap-date').value = ext.delivery_date;
+            else if (ext.layaway_due_date) document.getElementById('cap-date').value = ext.layaway_due_date;
+            if (ext.delivery_address) document.getElementById('cap-address').value = ext.delivery_address;
+            if (ext.total_venta !== undefined) document.getElementById('cap-amount').value = Number(ext.total_venta) || 0;
+            if (ext.deposit_amount !== undefined) document.getElementById('cap-deposit').value = Number(ext.deposit_amount) || 0;
+            if (ext.decoracion_detalle) document.getElementById('cap-notes').value = ext.decoracion_detalle;
+
+            if (Array.isArray(ext.items) && ext.items.length) {
+              document.getElementById('cap-title').value = ext.items
+                .map((it) => `${Number(it.quantity) || 1}x ${it.description || 'Mueble'}`)
+                .join(' + ');
+            }
+            if (statusEl) statusEl.textContent = `✓ OCR completado (${res.vision_model || 'Gemini Vision'}) · Verifica y agenda`;
+            showToast('Datos extraídos con OCR. Verifica y presiona Agendar.', 'info');
+          } else {
+            applyCapturaTextHeuristics(res.raw_text || '');
+            if (statusEl) statusEl.textContent = '✓ Imagen cargada · Completa o confirma los datos';
+            showToast('Imagen lista. Revisa los datos antes de agendar.', 'info');
+          }
+        } catch (err) {
+          if (statusEl) statusEl.textContent = 'Aviso OCR · Captura manual disponible';
+          showToast(`No se pudo auto-llenar con OCR: ${err.message}`, 'error');
+        } finally {
+          scanOverlay.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('cap-schedule-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const submitBtn = document.getElementById('btn-cap-submit');
+        const resultCard = document.getElementById('cap-result-card');
+        if (submitBtn) submitBtn.disabled = true;
+
+        try {
+          const payload = {
+            date: document.getElementById('cap-date').value,
+            unit: document.getElementById('cap-unit').value,
+            event_type: document.getElementById('cap-type').value,
+            client: document.getElementById('cap-client').value.trim(),
+            client_phone: document.getElementById('cap-phone').value.trim(),
+            note_number: document.getElementById('cap-note-no').value.trim(),
+            title: document.getElementById('cap-title').value.trim(),
+            address: document.getElementById('cap-address').value.trim(),
+            dispatch_origin: document.getElementById('cap-origin').value.trim(),
+            amount: Number(document.getElementById('cap-amount').value) || 0,
+            deposit_amount: Number(document.getElementById('cap-deposit').value) || 0,
+            decoracion_detalle: document.getElementById('cap-notes').value.trim(),
+            receipt_image_url: document.getElementById('cap-receipt-url').value.trim(),
+            raw_text: document.getElementById('cap-raw-text').value.trim()
+          };
+
+          const res = await apiCall('/api/captura/agendar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          applyServerState(res.state);
+          renderCapturaModule();
+
+          const gcalSynced = !!res.gcalSync?.synced;
+          const gcalDate = String(payload.date || TODAY_STR).replace(/-/g, '');
+          const manualGcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&src=${encodeURIComponent(res.calendarId || 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com')}&text=${encodeURIComponent(`[${payload.unit} - ${payload.event_type}] ${payload.title}`)}&dates=${gcalDate}/${gcalDate}&details=${encodeURIComponent(`${res.protocolMessage || ''}\nCliente: ${payload.client}\nDirección: ${payload.address}`)}`;
+          const emailOk = res.emailStatus === 'enviado' || res.emailStatus === 'enviado_sendgrid';
+
+          resultCard.innerHTML = `
+            <p class="font-extrabold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-3 py-2">
+              ⚠️ ${escapeHtml(res.protocolMessage || 'SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.')}
+            </p>
+            <p class="font-bold text-emerald-900">✅ Agendado correctamente (${escapeHtml(res.id)}) — ${escapeHtml(payload.client)} · ${escapeHtml(payload.date)}</p>
+            <p><strong>Google Calendar:</strong> ${gcalSynced
+              ? `<span class="text-emerald-700 font-semibold">Sincronizado automáticamente</span> · <a href="${escapeHtml(res.gcalSync.htmlLink || res.calendarEmbedUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-blue-700">Ver evento ↗</a>`
+              : `<span class="text-amber-800 font-semibold">Pendiente permiso de escritura Service Account (${escapeHtml(res.gcalSync?.error || res.gcalSync?.reason || 'configurar')})</span> · <a href="${manualGcalUrl}" target="_blank" rel="noopener noreferrer" class="underline text-blue-700">Agregar directo en Google Calendar ↗</a>`
+            }</p>
+            <p><strong>Copia correo (${escapeHtml(res.emailTo || 'mueblesadgoficial@google.com')}):</strong> ${emailOk
+              ? '<span class="text-emerald-700 font-semibold">Enviado correctamente ✓</span>'
+              : `<span class="text-amber-800 font-semibold">Pendiente de envío (${escapeHtml(res.emailStatus || 'configurar SMTP/SendGrid')})</span>`
+            }</p>
+          `;
+          resultCard.classList.remove('hidden');
+          showToast('Evento agendado en Agenda Digital ADG.', 'info');
+          clearCapturaForm();
+        } catch (err) {
+          showToast(`Error al agendar: ${err.message}`, 'error');
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+
+      document.getElementById('btn-cap-toggle-gcal')?.addEventListener('click', () => {
+        const wrap = document.getElementById('cap-gcal-embed-wrap');
+        const iframe = document.getElementById('cap-gcal-embed-iframe');
+        const btn = document.getElementById('btn-cap-toggle-gcal');
+        if (!wrap || !iframe) return;
+        const willShow = wrap.classList.contains('hidden');
+        if (willShow && !iframe.getAttribute('src')) {
+          iframe.setAttribute('src', iframe.dataset.src || '');
+        }
+        wrap.classList.toggle('hidden', !willShow);
+        if (btn) {
+          btn.innerHTML = willShow
+            ? '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i> Ocultar Google Calendar'
+            : '<i data-lucide="calendar" class="w-3.5 h-3.5"></i> Ver Google Calendar en vivo';
+          lucide.createIcons();
+        }
+      });
 
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));

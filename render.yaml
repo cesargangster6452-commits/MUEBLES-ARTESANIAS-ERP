@@ -14,3 +14,5 @@ services:
         value: a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com
       - key: GOOGLE_CALENDAR_ICS_URL
         value: https://calendar.google.com/calendar/ical/a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com/public/basic.ics
+      - key: CAPTURA_COPY_EMAIL
+        value: mueblesadgoficial@google.com

@@ -409,7 +409,8 @@ const FULL_ADMIN_PERMS = {
   autorizarDescuentos: true,
   panelAdministracion: true,
   copilotoMatriz: true,
-  copilotoChofer: true
+  copilotoChofer: true,
+  moduloCaptura: true
 };
 
 const ADMINISTRADORA_PERMS = {
@@ -434,7 +435,8 @@ const ADMINISTRADORA_PERMS = {
   autorizarDescuentos: false,
   panelAdministracion: true,
   copilotoMatriz: false,
-  copilotoChofer: false
+  copilotoChofer: false,
+  moduloCaptura: false
 };
 
 const MATRIZ_PERMS_STD = {
@@ -459,7 +461,8 @@ const MATRIZ_PERMS_STD = {
   autorizarDescuentos: false,
   panelAdministracion: false,
   copilotoMatriz: true,
-  copilotoChofer: false
+  copilotoChofer: false,
+  moduloCaptura: false
 };
 
 const MATRIZ_PERMS_NO_PHOTO_EDIT = {
@@ -497,7 +500,34 @@ const DRIVER_PERMS = {
   autorizarDescuentos: false,
   panelAdministracion: false,
   copilotoMatriz: false,
-  copilotoChofer: true
+  copilotoChofer: true,
+  moduloCaptura: false
+};
+
+const CAPTURA_PERMS = {
+  subirNotas: false,
+  editarFotosNotas: false,
+  estudioFotografico: false,
+  verCatalogo: false,
+  editarCatalogoFotos: false,
+  reportarDesdeCatalogo: false,
+  liberarApartado: false,
+  verInventarioAmbasTiendas: false,
+  gestionarCaja: false,
+  verCalendarioOperativo: false,
+  verRutaAsignadaGoogleMaps: false,
+  confirmarEntrega: false,
+  verDetalleCargaDimensiones: false,
+  verReportesFinancieros: false,
+  verBitacora: false,
+  gestionarUsuarios: false,
+  devTools: false,
+  verModoDueno: false,
+  autorizarDescuentos: false,
+  panelAdministracion: false,
+  copilotoMatriz: false,
+  copilotoChofer: false,
+  moduloCaptura: true
 };
 
 const DEFAULT_USERS = [
@@ -509,7 +539,8 @@ const DEFAULT_USERS = [
   { username: 'sucursal1', password: 'sucursal123', display_name: 'Trabajadora Sucursal 1', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: SUCURSAL_PERMS_STD },
   { username: 'sucursal2', password: 'sucursal123', display_name: 'Trabajadora Sucursal 2', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: SUCURSAL_PERMS_STD },
   { username: 'conductor1', password: process.env.DRIVER_PIN || '1111', display_name: 'David Altamirano (Conductor 1)', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS },
-  { username: 'conductor2', password: '2222', display_name: 'Conductor 2', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS }
+  { username: 'conductor2', password: '2222', display_name: 'Conductor 2', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS },
+  { username: 'prueba1', password: '0000', display_name: 'PRUEBA1 (Captura Agenda)', role: 'CAPTURA_AGENDA', unit: 'Global', permissions: CAPTURA_PERMS }
 ];
 
 function ensureUsersSeeded() {
@@ -521,13 +552,14 @@ function ensureUsersSeeded() {
   for (const u of DEFAULT_USERS) {
     ins.run(u.username, hashPassword(u.password), u.display_name, u.role, u.unit, JSON.stringify(u.permissions), now);
   }
-  // Sincronizar permisos estrictos por rol (incluyendo los 5 flags explícitos v5-pro)
+  // Sincronizar permisos estrictos por rol (incluyendo los 5 flags explícitos v5-pro + CAPTURA)
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('desarrollador', 'admin')`).run(JSON.stringify(FULL_ADMIN_PERMS));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'administradora'`).run(JSON.stringify(ADMINISTRADORA_PERMS));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz1'`).run(JSON.stringify(MATRIZ_PERMS_STD));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz2'`).run(JSON.stringify(MATRIZ_PERMS_NO_PHOTO_EDIT));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('sucursal1', 'sucursal2')`).run(JSON.stringify(SUCURSAL_PERMS_STD));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('conductor1', 'conductor2')`).run(JSON.stringify(DRIVER_PERMS));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'prueba1'`).run(JSON.stringify(CAPTURA_PERMS));
 }
 
 function makeCatalogSvgPlaceholder(title, subtitle, accentColor = '#00f2fe') {
@@ -1788,6 +1820,24 @@ function buildFrontendState(requestUser) {
         .slice(0, 150)
     : [];
 
+  if (requestUser && requestUser.role === 'CAPTURA_AGENDA') {
+    return {
+      transactions: [],
+      inventory: [],
+      catalogItems: [],
+      calendarEvents,
+      transfers: [],
+      fuelLogs: [],
+      expiringLayaways: [],
+      cashRegister: { Matriz: { openingFloat: 0, counted: null, closed: false }, Sucursal: { openingFloat: 0, counted: null, closed: false } },
+      webhooks: [],
+      activityLogs: [],
+      cierreLog: [],
+      branchLocations: BRANCH_LOCATIONS,
+      integrationStatus: getIntegrationStatus()
+    };
+  }
+
   return {
     transactions,
     inventory,
@@ -1879,6 +1929,7 @@ app.post('/api/users', requireAuth, requirePermission('gestionarUsuarios'), (req
   if (effectiveRole === 'DESARROLLADOR' || effectiveRole === 'ADMIN') perms = FULL_ADMIN_PERMS;
   else if (effectiveRole === 'ADMINISTRADORA') perms = ADMINISTRADORA_PERMS;
   else if (effectiveRole === 'CHOFER_LOGISTICA') perms = DRIVER_PERMS;
+  else if (effectiveRole === 'CAPTURA_AGENDA') perms = CAPTURA_PERMS;
   else if (effectiveRole === 'TRABAJADORA_SIN_FOTOS') perms = MATRIZ_PERMS_NO_PHOTO_EDIT;
   else if (effectiveRole === 'TRABAJADORA_SUCURSAL') perms = SUCURSAL_PERMS_STD;
   else if (effectiveRole === 'TRABAJADORA_MATRIZ') perms = MATRIZ_PERMS_STD;
@@ -2176,7 +2227,18 @@ const catalogStorage = multer.diskStorage({
 });
 const uploadCatalog = multer({ storage: catalogStorage });
 
-app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), upload.single('nota'), async (req, res) => {
+const CAPTURA_COPY_EMAIL = (process.env.CAPTURA_COPY_EMAIL || 'mueblesadgoficial@google.com').trim();
+const CAPTURA_PROTOCOL_MESSAGE = 'SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.';
+
+function escapeEmailHtml(val = '') {
+  return String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'moduloCaptura'), upload.single('nota'), async (req, res) => {
   try {
     const unit = req.body.location_unit || (req.user.unit === 'Sucursal' ? 'Sucursal' : 'Matriz');
     const fileName = req.file ? req.file.originalname : `IMG_${Date.now()}.jpg`;
@@ -2225,6 +2287,169 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
       extracted,
       logistics: datosLogistica,
       raw_text: rawText
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/captura/agendar', requireAuth, requireAnyPermission('moduloCaptura', 'subirNotas'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const unit = body.unit === 'Sucursal' ? 'Sucursal' : 'Matriz';
+    const validTypes = ['Entrega', 'Apartado', 'Entrada', 'Salida'];
+    const eventType = validTypes.includes(body.event_type) ? body.event_type : 'Entrega';
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '').trim())
+      ? String(body.date).trim()
+      : getTlaxcalaDateStr();
+    const client = String(body.client || '').trim();
+    const titleRaw = String(body.title || '').trim();
+    if (!client) return res.status(400).json({ ok: false, error: 'Ingresa el nombre del cliente para agendar.' });
+    if (!titleRaw) return res.status(400).json({ ok: false, error: 'Ingresa el concepto o mueble a agendar.' });
+
+    const noteNumber = String(body.note_number || '').trim();
+    const clientPhone = String(body.client_phone || '').trim();
+    const address = String(body.address || '').trim() || resolveOriginAddress(unit);
+    const amount = Math.max(0, Number(body.amount) || 0);
+    const depositAmount = Math.max(0, Number(body.deposit_amount) || 0);
+    const balanceDue = Math.max(0, amount - depositAmount);
+    const decoracionDetalle = String(body.decoracion_detalle || body.notes || '').trim();
+    const rawText = String(body.raw_text || '').trim();
+    const receiptImageUrl = String(body.receipt_image_url || '').trim() || UNIFIED_GOOGLE_CALENDAR_EMBED_URL;
+
+    const logistica = extraerDatosLogisticosOCR(`${titleRaw}\n${decoracionDetalle}\n${rawText}\n${address}`);
+    const dispatchOrigin = String(body.dispatch_origin || '').trim() || logistica.ubicacionOrigen || (unit === 'Sucursal' ? 'Sucursal Apizaco' : 'Sucursal Matriz');
+    const specialDispatch = logistica.requiereDespachoEspecial || /bodega|atotonilco/i.test(dispatchOrigin) ? 1 : 0;
+
+    const evId = nextEntityId('CAP');
+    const evTitle = `${eventType}${noteNumber ? ' (' + noteNumber + ')' : ''}: ${titleRaw}`;
+    const evObj = {
+      id: evId,
+      unit,
+      type: eventType,
+      date,
+      title: evTitle,
+      client,
+      address,
+      amount,
+      deposit_amount: depositAmount,
+      note_number: noteNumber,
+      decoracion_detalle: decoracionDetalle,
+      receipt_image_url: receiptImageUrl,
+      dispatch_origin: dispatchOrigin
+    };
+
+    db.prepare(`
+      INSERT INTO calendar_events (
+        id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+        decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, special_dispatch,
+        client_phone, checklist_json, balance_to_collect
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      evObj.id,
+      evObj.unit,
+      evObj.type,
+      evObj.date,
+      evObj.title,
+      evObj.client,
+      evObj.address,
+      evObj.amount,
+      evObj.deposit_amount,
+      evObj.note_number,
+      evObj.decoracion_detalle,
+      evObj.receipt_image_url,
+      '',
+      evObj.dispatch_origin,
+      specialDispatch,
+      clientPhone,
+      defaultChecklistForTitle(titleRaw, decoracionDetalle),
+      balanceDue
+    );
+
+    const gcalSync = await syncEventToGoogleCalendar(evObj);
+
+    const emailSubject = `[AGENDA DIGITAL ADG] ${eventType} · ${date} · ${client}${noteNumber ? ' (' + noteNumber + ')' : ''}`;
+    const emailText = [
+      CAPTURA_PROTOCOL_MESSAGE,
+      '',
+      `ID Agenda: ${evObj.id}`,
+      `Capturado por: ${req.user.display_name} (${req.user.username})`,
+      `Unidad: ${unit}`,
+      `Tipo: ${eventType}`,
+      `Fecha agendada: ${date}`,
+      noteNumber ? `Folio / Nota: ${noteNumber}` : '',
+      `Cliente: ${client}`,
+      clientPhone ? `Teléfono: ${clientPhone}` : '',
+      `Concepto / Muebles: ${titleRaw}`,
+      `Origen de despacho: ${dispatchOrigin}`,
+      `Dirección / Destino: ${address}`,
+      `Total: $${amount.toLocaleString('es-MX')} MXN`,
+      `Anticipo: $${depositAmount.toLocaleString('es-MX')} MXN | Saldo: $${balanceDue.toLocaleString('es-MX')} MXN`,
+      decoracionDetalle ? `Detalles / Observaciones: ${decoracionDetalle}` : '',
+      `Imagen / Respaldo nota: ${receiptImageUrl}`,
+      `Google Calendar (${UNIFIED_GOOGLE_CALENDAR_ID}): ${gcalSync.synced ? (gcalSync.htmlLink || 'Sincronizado') : (gcalSync.error || gcalSync.reason || 'Pendiente autorización Service Account')}`,
+      `Ver Agenda en vivo: ${UNIFIED_GOOGLE_CALENDAR_EMBED_URL}`
+    ].filter(Boolean).join('\n');
+
+    const emailHtml = `
+      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#1c1917;border:1px solid #e7e5e4;border-radius:14px;overflow:hidden;">
+        <div style="background:#0f172a;color:#f8fafc;padding:18px 20px;">
+          <p style="margin:0;font-size:12px;letter-spacing:1px;color:#38bdf8;font-weight:bold;">A.D.G. MUEBLES &amp; ARTESANÍAS · MÓDULO CAPTURA</p>
+          <h2 style="margin:6px 0 0;font-size:18px;">${escapeEmailHtml(evObj.title)}</h2>
+        </div>
+        <div style="background:#fef3c7;border-bottom:1px solid #fcd34d;padding:12px 20px;color:#92400e;font-weight:bold;font-size:13px;">
+          ⚠️ ${escapeEmailHtml(CAPTURA_PROTOCOL_MESSAGE)}
+        </div>
+        <div style="padding:18px 20px;font-size:13px;line-height:1.6;">
+          <p style="margin:0 0 8px;"><strong>Fecha agendada:</strong> ${escapeEmailHtml(date)} &nbsp;|&nbsp; <strong>Unidad:</strong> ${escapeEmailHtml(unit)} &nbsp;|&nbsp; <strong>Tipo:</strong> ${escapeEmailHtml(eventType)}</p>
+          <p style="margin:0 0 8px;"><strong>Cliente:</strong> ${escapeEmailHtml(client)}${clientPhone ? ` &nbsp;|&nbsp; <strong>Tel:</strong> ${escapeEmailHtml(clientPhone)}` : ''}</p>
+          ${noteNumber ? `<p style="margin:0 0 8px;"><strong>Folio / Nota:</strong> ${escapeEmailHtml(noteNumber)}</p>` : ''}
+          <p style="margin:0 0 8px;"><strong>Concepto / Muebles:</strong> ${escapeEmailHtml(titleRaw)}</p>
+          <p style="margin:0 0 8px;"><strong>Origen de despacho:</strong> ${escapeEmailHtml(dispatchOrigin)}</p>
+          <p style="margin:0 0 8px;"><strong>Dirección / Destino:</strong> ${escapeEmailHtml(address)}</p>
+          <p style="margin:0 0 8px;"><strong>Total:</strong> $${amount.toLocaleString('es-MX')} MXN &nbsp;|&nbsp; <strong>Anticipo:</strong> $${depositAmount.toLocaleString('es-MX')} MXN &nbsp;|&nbsp; <strong>Saldo:</strong> $${balanceDue.toLocaleString('es-MX')} MXN</p>
+          ${decoracionDetalle ? `<p style="margin:0 0 8px;"><strong>Detalles / Observaciones:</strong> ${escapeEmailHtml(decoracionDetalle)}</p>` : ''}
+          <p style="margin:12px 0 6px;"><strong>Imagen / Respaldo:</strong> <a href="${escapeEmailHtml(receiptImageUrl)}">${escapeEmailHtml(receiptImageUrl)}</a></p>
+          <p style="margin:0 0 6px;"><strong>Google Calendar:</strong> ${gcalSync.synced ? `<a href="${escapeEmailHtml(gcalSync.htmlLink || UNIFIED_GOOGLE_CALENDAR_EMBED_URL)}">Ver evento sincronizado ↗</a>` : `Pendiente de escritura API (${escapeEmailHtml(gcalSync.error || gcalSync.reason || 'configurar cuenta de servicio')}) · <a href="${escapeEmailHtml(UNIFIED_GOOGLE_CALENDAR_EMBED_URL)}">Abrir agenda ↗</a>`}</p>
+          <p style="margin:12px 0 0;font-size:11px;color:#78716c;">Capturado por: ${escapeEmailHtml(req.user.display_name)} (${escapeEmailHtml(req.user.username)}) · Folio interno: ${escapeEmailHtml(evObj.id)}</p>
+        </div>
+      </div>
+    `;
+
+    const emailStatus = await sendNotificationEmail({
+      to: CAPTURA_COPY_EMAIL,
+      subject: emailSubject,
+      text: emailText,
+      html: emailHtml
+    });
+
+    db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
+      new Date().toISOString(),
+      unit,
+      'captura.agenda.creada',
+      `${evObj.id} (${eventType} ${date}) · GCal: ${gcalSync.synced ? 'OK' : (gcalSync.reason || gcalSync.error || 'pendiente')} · Correo ${CAPTURA_COPY_EMAIL}: ${emailStatus}`
+    );
+
+    recordActivityAndNotify(req.user, {
+      unit,
+      action: 'captura.agenda.agendado',
+      entityType: 'calendar',
+      entityId: evObj.id,
+      detail: `CAPTURA agendó ${evObj.title} (${client}) para ${date}. GCal: ${gcalSync.synced ? 'OK' : 'pendiente'} · Correo: ${emailStatus}`,
+      sendEmail: false
+    });
+
+    res.json({
+      ok: true,
+      id: evObj.id,
+      event: evObj,
+      gcalSync,
+      emailStatus,
+      emailTo: CAPTURA_COPY_EMAIL,
+      protocolMessage: CAPTURA_PROTOCOL_MESSAGE,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      calendarEmbedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+      state: buildFrontendState(req.user)
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
