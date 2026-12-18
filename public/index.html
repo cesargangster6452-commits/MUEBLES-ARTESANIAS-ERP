@@ -1047,6 +1047,37 @@
         </div>
       </div>
 
+      <!-- Unified Google Calendar Sync Bar & Live Embed -->
+      <div class="bg-white rounded-2xl border border-blue-200 p-4 shadow-sm space-y-3">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
+                <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> Google Calendar Unificado Activo
+              </span>
+              <span id="gcal-sync-status-badge" class="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                Feed .ics conectado
+              </span>
+            </div>
+            <p class="text-xs text-stone-500">Calendarios anteriores desvinculados. Todas las unidades (Matriz y Sucursal) sincronizan con el calendario único de Google.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-sync-gcal-ics" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sincronizar Google Calendar
+            </button>
+            <button type="button" id="btn-toggle-gcal-embed" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold border border-stone-200 transition">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i> Ver Google Calendar en vivo
+            </button>
+            <a href="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-stone-50 text-blue-700 text-xs font-semibold border border-blue-200 transition">
+              Abrir ↗
+            </a>
+          </div>
+        </div>
+        <div id="gcal-live-embed-wrap" class="hidden pt-2 border-t border-stone-100">
+          <iframe id="gcal-live-embed-iframe" title="Google Calendar A.D.G. Muebles" data-src="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" class="w-full h-[540px] rounded-xl border border-stone-200 bg-white" frameborder="0" scrolling="no"></iframe>
+        </div>
+      </div>
+
       <!-- Locked State Prompt before selecting Level 1 Unit -->
       <div id="calendar-locked-state" class="bg-white rounded-2xl border border-dashed border-stone-300 p-10 text-center space-y-3">
         <div class="w-12 h-12 rounded-2xl bg-stone-100 text-stone-500 mx-auto flex items-center justify-center">
@@ -3984,7 +4015,8 @@
             const c = getEventColors(ev.type);
             const origin = ev.dispatch_origin || 'Sucursal Matriz';
             const gcalDate = ev.date.replace(/-/g, '');
-            const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`[${ev.unit}] ${ev.title}`)}&dates=${gcalDate}/${gcalDate}&details=${encodeURIComponent(`Origen: ${origin}\nCliente: ${ev.client}\nDirección: ${ev.address}\nRespaldo Drive: ${ev.receipt_image_url}`)}`;
+            const UNIFIED_GCAL_ID = 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com';
+            const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&src=${encodeURIComponent(UNIFIED_GCAL_ID)}&text=${encodeURIComponent(`[${ev.unit}] ${ev.title}`)}&dates=${gcalDate}/${gcalDate}&details=${encodeURIComponent(`Origen: ${origin}\nCliente: ${ev.client}\nDirección: ${ev.address}\nRespaldo Drive: ${ev.receipt_image_url}`)}`;
             const mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin + ', México')}&destination=${encodeURIComponent(ev.address)}`;
             const cargo = ev.cargo || { volumenM3: 3.5, largoM: 1.9, altoM: 1.0 };
             const volPct = Math.min(100, Math.round((cargo.volumenM3 / maxVol) * 100));
@@ -3995,6 +4027,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${c.pill}">${c.label}</span>
+                    ${ev.externalSource ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300">📅 Google Calendar</span>' : ''}
                     ${ev.requiereDespachoEspecial ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300">⚡ Bodega Atotonilco</span>' : ''}
                     ${ev.delivered ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">✓ Entregado</span>' : ''}
                   </div>
@@ -4020,12 +4053,16 @@
 
                 <div class="pt-1.5 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2.5">
-                    ${!isDriver ? `
+                    ${!isDriver ? (ev.externalSource ? `
+                      <a href="${escapeHtml(ev.receipt_image_url || 'https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&ctz=America%2FMexico_City')}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-blue-700 hover:underline flex items-center gap-1">
+                        <i data-lucide="calendar" class="w-3 h-3"></i> Ver en Google Calendar ↗
+                      </a>
+                    ` : `
                       <button type="button" data-open-receipt="${escapeHtml(ev.transaction_id)}" data-receipt-url="${escapeHtml(ev.receipt_image_url)}" class="btn-open-receipt text-[11px] font-semibold text-amber-700 hover:underline flex items-center gap-1">
                         <i data-lucide="paperclip" class="w-3 h-3"></i> Nota Drive
                       </button>
                       <a href="${gcalUrl}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-blue-700 hover:underline">+ GCal ↗</a>
-                    ` : ''}
+                    `) : ''}
                     ${ev.type === 'Entrega' && canSeeRoute ? `
                       <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-blue-700 hover:underline flex items-center gap-1">
                         <i data-lucide="map-pin" class="w-3 h-3"></i> Ruta Google Maps ↗
@@ -4165,33 +4202,67 @@
         showToast(`Archivo .ics exportado (${events.length} eventos de ${selectedCalUnit}).`);
       });
 
-      document.getElementById('btn-trigger-webhook').addEventListener('click', async () => {
-        if (!selectedCalUnit) return;
-        const count = getFilteredUnitEvents().length;
+      async function triggerUnifiedGoogleCalendarSync(unitFilter = null) {
+        const badge = document.getElementById('gcal-sync-status-badge');
+        const syncBtn = document.getElementById('btn-sync-gcal-ics');
+        if (syncBtn) syncBtn.disabled = true;
+        if (badge) badge.textContent = 'Sincronizando...';
+
         if (backendOnline) {
           try {
-            const res = await apiCall('/api/webhooks/sync', {
+            const res = await apiCall('/api/calendar/sync-ics', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ unit: selectedCalUnit, count })
+              body: JSON.stringify({ unit: unitFilter })
             });
             applyServerState(res.state);
-            showToast(`Webhook registrado en SQLite para ${selectedCalUnit} (${count} eventos).`, 'info');
+            const pull = res.syncResult?.pull || {};
+            const pushed = res.syncResult?.pushed || 0;
+            if (pull.ok) {
+              if (badge) badge.textContent = `Sincronizado (${pull.totalInFeed} en GCal · ${pull.imported} importados)`;
+              showToast(`Google Calendar sincronizado: ${pull.totalInFeed} eventos en feed, ${pull.imported} importados, ${pushed} enviados.`, 'info');
+            } else {
+              if (badge) badge.textContent = 'Error al leer .ics';
+              showToast(`Aviso sincronización .ics: ${pull.error || 'no disponible'}`, 'error');
+            }
+            if (syncBtn) syncBtn.disabled = false;
             return;
           } catch (err) {
-            showToast(`Error webhook: ${err.message}`, 'error');
+            if (badge) badge.textContent = 'Error de conexión';
+            showToast(`Error sincronizando calendario: ${err.message}`, 'error');
+            if (syncBtn) syncBtn.disabled = false;
+            return;
           }
         }
-        const nowStr = new Date().toTimeString().slice(0, 8);
-        state.webhooks.unshift({
-          time: nowStr,
-          unit: selectedCalUnit,
-          event: 'webhook.batch.push',
-          detail: `Sincronizados ${count} eventos de ${selectedCalUnit} con enlaces Drive → 200 OK`
-        });
-        saveState();
-        renderWebhookLogs();
-        showToast(`Webhook disparado para ${selectedCalUnit} (${count} eventos).`, 'info');
+        if (syncBtn) syncBtn.disabled = false;
+        showToast('Conecta al servidor backend para sincronizar el feed .ics de Google Calendar.', 'error');
+      }
+
+      document.getElementById('btn-sync-gcal-ics')?.addEventListener('click', () => {
+        triggerUnifiedGoogleCalendarSync(selectedCalUnit || null);
+      });
+
+      document.getElementById('btn-toggle-gcal-embed')?.addEventListener('click', () => {
+        const wrap = document.getElementById('gcal-live-embed-wrap');
+        const iframe = document.getElementById('gcal-live-embed-iframe');
+        const btn = document.getElementById('btn-toggle-gcal-embed');
+        if (!wrap || !iframe) return;
+        const willShow = wrap.classList.contains('hidden');
+        if (willShow && !iframe.getAttribute('src')) {
+          iframe.setAttribute('src', iframe.dataset.src || '');
+        }
+        wrap.classList.toggle('hidden', !willShow);
+        if (btn) {
+          btn.innerHTML = willShow
+            ? '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i> Ocultar Google Calendar'
+            : '<i data-lucide="calendar" class="w-3.5 h-3.5"></i> Ver Google Calendar en vivo';
+          lucide.createIcons();
+        }
+      });
+
+      document.getElementById('btn-trigger-webhook').addEventListener('click', async () => {
+        if (!selectedCalUnit) return;
+        await triggerUnifiedGoogleCalendarSync(selectedCalUnit);
       });
 
       // =========================================================

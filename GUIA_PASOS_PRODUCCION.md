@@ -15,7 +15,7 @@ Este paquete contiene el **frontend completo** (`public/index.html`) y el **back
 
 ## Paso 2: Configurar credenciales externas en `.env`
 1. **Motor OCR (API de Visión):** Crea una API Key en Google AI Studio (Gemini Vision) o Google Cloud Vision y colócala en `VISION_API_KEY`.
-2. **Google Drive y Google Calendar:** En Google Cloud Console crea un proyecto, habilita **Google Drive API** y **Google Calendar API**, genera una Cuenta de Servicio (Service Account), comparte tus carpetas de notas (`Matriz` y `Sucursal`) y tus dos calendarios con el correo de esa cuenta, y pega sus IDs en `.env`.
+2. **Google Drive y Google Calendar:** En Google Cloud Console crea un proyecto, habilita **Google Drive API** y **Google Calendar API**, genera una Cuenta de Servicio (Service Account), comparte tus carpetas de notas (`Matriz` y `Sucursal`) y el calendario unificado (`GOOGLE_CALENDAR_ID`) con el correo de esa cuenta (la lectura pública vía `GOOGLE_CALENDAR_ICS_URL` ya viene configurada por defecto).
 3. **Correo automático de entregas (Módulo 5):** En tu cuenta de Gmail (o correo corporativo) genera una **Contraseña de Aplicación** y colócala en `SMTP_USER` y `SMTP_PASS`. Así cada entrega firmada enviará automáticamente la copia al cliente.
 4. **PIN del Chofer:** Verifica `DRIVER_PIN=1111` para **David Altamirano** (`USER_DAVID_ADG`).
 

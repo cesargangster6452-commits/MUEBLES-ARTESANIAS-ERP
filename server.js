@@ -325,6 +325,9 @@ ensureColumn('calendar_events', "pickup_location TEXT DEFAULT ''");
 ensureColumn('calendar_events', "route_zone TEXT DEFAULT ''");
 ensureColumn('calendar_events', "load_position TEXT DEFAULT ''");
 ensureColumn('calendar_events', 'load_priority INTEGER DEFAULT 0');
+ensureColumn('calendar_events', "external_source TEXT DEFAULT ''");
+ensureColumn('calendar_events', "external_uid TEXT DEFAULT ''");
+ensureColumn('calendar_events', "gcal_event_id TEXT DEFAULT ''");
 
 ensureColumn('owner_decisions', "status TEXT NOT NULL DEFAULT 'pending'");
 ensureColumn('owner_decisions', "rejection_reason TEXT DEFAULT ''");
@@ -778,13 +781,235 @@ async function uploadToGoogleDrive(filePath, fileName, mimeType, unit, toApartad
   }
 }
 
+const UNIFIED_GOOGLE_CALENDAR_ID = (
+  process.env.GOOGLE_CALENDAR_ID && !process.env.GOOGLE_CALENDAR_ID.startsWith('ID_CALENDARIO')
+    ? process.env.GOOGLE_CALENDAR_ID.trim()
+    : 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com'
+);
+const UNIFIED_GOOGLE_CALENDAR_ICS_URL = (
+  process.env.GOOGLE_CALENDAR_ICS_URL && /^https?:\/\//i.test(process.env.GOOGLE_CALENDAR_ICS_URL.trim())
+    ? process.env.GOOGLE_CALENDAR_ICS_URL.trim()
+    : 'https://calendar.google.com/calendar/ical/a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com/public/basic.ics'
+);
+const UNIFIED_GOOGLE_CALENDAR_EMBED_URL = `https://calendar.google.com/calendar/embed?src=${encodeURIComponent(UNIFIED_GOOGLE_CALENDAR_ID)}&ctz=America%2FMexico_City`;
+
+let lastGoogleCalendarSync = {
+  ok: false,
+  syncedAt: '',
+  totalInFeed: 0,
+  imported: 0,
+  skippedDuplicates: 0,
+  calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+  icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  error: ''
+};
+
+function unescapeIcsText(val = '') {
+  return String(val || '')
+    .replace(/\\n/gi, '\n')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\\\/g, '\\')
+    .trim();
+}
+
+function parseIcsDateToIso(rawVal = '') {
+  const s = String(rawVal || '').trim();
+  const dateOnly = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (dateOnly) return `${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}`;
+
+  const utcDt = s.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+  if (utcDt) {
+    const dt = new Date(`${utcDt[1]}-${utcDt[2]}-${utcDt[3]}T${utcDt[4]}:${utcDt[5]}:${utcDt[6]}Z`);
+    if (!Number.isNaN(dt.getTime())) return getTlaxcalaDateStr(dt);
+  }
+
+  const localDt = s.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/);
+  if (localDt) return `${localDt[1]}-${localDt[2]}-${localDt[3]}`;
+
+  return '';
+}
+
+function parseIcsEvents(icsText = '') {
+  const unfolded = String(icsText || '').replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '');
+  const lines = unfolded.split('\n');
+  const parsed = [];
+  let current = null;
+
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') {
+      current = {};
+      continue;
+    }
+    if (line === 'END:VEVENT') {
+      if (current && current.date && String(current.status || '').toUpperCase() !== 'CANCELLED') {
+        const summary = current.summary || 'Evento Google Calendar';
+        const description = current.description || '';
+        const location = current.location || '';
+        const combined = `${summary}\n${description}\n${location}`;
+
+        let unit = 'Matriz';
+        if (/\bsucursal\b/i.test(combined) && !/\[matriz/i.test(summary)) {
+          unit = 'Sucursal';
+        }
+
+        let type = 'Entrega';
+        if (/\bentrada\b/i.test(summary)) type = 'Entrada';
+        else if (/\bsalida\b/i.test(summary)) type = 'Salida';
+        else if (/\bapartado\b/i.test(summary)) type = 'Apartado';
+
+        const clientMatch = description.match(/Cliente\s*:\s*([^\n]+)/i);
+        const amountMatch = description.match(/Total\s*:\s*\$?([\d,]+(?:\.\d+)?)/i);
+        const depositMatch = description.match(/Anticipo\s*:\s*\$?([\d,]+(?:\.\d+)?)/i);
+        const noteMatch = description.match(/Nota\s*:\s*([^\n]+)/i);
+
+        const uid = current.uid || `${current.date}-${summary}`;
+        const amount = amountMatch ? Number(String(amountMatch[1]).replace(/,/g, '')) || 0 : 0;
+        const deposit = depositMatch ? Number(String(depositMatch[1]).replace(/,/g, '')) || 0 : 0;
+
+        parsed.push({
+          uid,
+          date: current.date,
+          unit,
+          type,
+          title: summary,
+          client: clientMatch ? clientMatch[1].trim() : (summary.slice(0, 80) || 'Google Calendar'),
+          address: location || 'Google Calendar (Agenda Unificada)',
+          description,
+          amount,
+          deposit_amount: deposit,
+          note_number: noteMatch ? noteMatch[1].trim() : ''
+        });
+      }
+      current = null;
+      continue;
+    }
+    if (!current) continue;
+
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+    const rawKey = line.slice(0, colonIdx);
+    const value = line.slice(colonIdx + 1);
+    const key = rawKey.split(';')[0].toUpperCase();
+
+    if (key === 'UID') current.uid = value.trim();
+    else if (key === 'SUMMARY') current.summary = unescapeIcsText(value);
+    else if (key === 'DESCRIPTION') current.description = unescapeIcsText(value);
+    else if (key === 'LOCATION') current.location = unescapeIcsText(value);
+    else if (key === 'STATUS') current.status = value.trim();
+    else if (key === 'DTSTART' && !current.date) current.date = parseIcsDateToIso(value);
+  }
+
+  return parsed;
+}
+
+async function syncFromUnifiedGoogleCalendarIcs() {
+  const syncedAt = new Date().toISOString();
+  try {
+    const resp = await fetch(UNIFIED_GOOGLE_CALENDAR_ICS_URL, {
+      headers: { Accept: 'text/calendar, text/plain, */*' },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} al descargar calendario .ics`);
+    }
+    const icsText = await resp.text();
+    if (!icsText.includes('BEGIN:VCALENDAR')) {
+      throw new Error('La respuesta del enlace .ics no es un calendario iCal válido');
+    }
+
+    const feedEvents = parseIcsEvents(icsText);
+    let imported = 0;
+    let skippedDuplicates = 0;
+
+    runTransaction(() => {
+      // Quita cualquier evento previamente sincronizado de calendarios anteriores o eliminados
+      db.prepare(`DELETE FROM calendar_events WHERE external_source IS NOT NULL AND external_source != ''`).run();
+
+      const localRows = db.prepare(`SELECT id, date, title, gcal_event_id FROM calendar_events WHERE external_source IS NULL OR external_source = ''`).all();
+      const existingGcalIds = new Set(localRows.map((r) => String(r.gcal_event_id || '').trim()).filter(Boolean));
+      const existingSignatures = new Set(localRows.map((r) => `${r.date}|${String(r.title || '').trim().toLowerCase()}`));
+
+      const ins = db.prepare(`
+        INSERT OR REPLACE INTO calendar_events (
+          id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+          decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin,
+          external_source, external_uid, gcal_event_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      for (const ev of feedEvents) {
+        const cleanTitle = ev.title.replace(/^\[(Matriz|Sucursal)\s*-\s*(Entrega|Entrada|Salida|Apartado)\]\s*/i, '').trim();
+        const sigRaw = `${ev.date}|${ev.title.trim().toLowerCase()}`;
+        const sigClean = `${ev.date}|${cleanTitle.toLowerCase()}`;
+        const uidBase = ev.uid.replace(/@google\.com$/i, '');
+
+        if (existingGcalIds.has(ev.uid) || existingGcalIds.has(uidBase) || existingSignatures.has(sigRaw) || existingSignatures.has(sigClean)) {
+          skippedDuplicates++;
+          continue;
+        }
+
+        const hash = crypto.createHash('sha1').update(`${ev.uid}|${ev.date}`).digest('hex').slice(0, 12);
+        const evId = `GCAL-${hash}`;
+        ins.run(
+          evId,
+          ev.unit,
+          ev.type,
+          ev.date,
+          ev.title,
+          ev.client,
+          ev.address,
+          ev.amount,
+          ev.deposit_amount,
+          ev.note_number,
+          ev.description.slice(0, 600),
+          UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+          '',
+          ev.unit === 'Sucursal' ? 'Sucursal Apizaco' : 'Sucursal Matriz',
+          UNIFIED_GOOGLE_CALENDAR_ID,
+          ev.uid,
+          ev.uid
+        );
+        imported++;
+      }
+    });
+
+    lastGoogleCalendarSync = {
+      ok: true,
+      syncedAt,
+      totalInFeed: feedEvents.length,
+      imported,
+      skippedDuplicates,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+      error: ''
+    };
+    return lastGoogleCalendarSync;
+  } catch (err) {
+    lastGoogleCalendarSync = {
+      ok: false,
+      syncedAt,
+      totalInFeed: 0,
+      imported: 0,
+      skippedDuplicates: 0,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+      error: err.message
+    };
+    console.error('[Google Calendar ICS] Error al sincronizar feed:', err.message);
+    return lastGoogleCalendarSync;
+  }
+}
+
 async function syncEventToGoogleCalendar(ev) {
-  const calendarId = ev.unit === 'Sucursal'
-    ? process.env.GOOGLE_CALENDAR_ID_SUCURSAL
-    : process.env.GOOGLE_CALENDAR_ID_MATRIZ;
+  const calendarId = UNIFIED_GOOGLE_CALENDAR_ID;
+
+  if (ev.gcal_event_id) {
+    return { synced: true, alreadySynced: true, eventId: ev.gcal_event_id, calendarId };
+  }
 
   if (!googleAuthClient || !calendarId || calendarId.startsWith('ID_CALENDARIO')) {
-    return { synced: false, reason: 'calendar_id_no_configurado' };
+    return { synced: false, reason: 'google_service_account_no_configurada', calendarId };
   }
 
   try {
@@ -815,11 +1040,43 @@ async function syncEventToGoogleCalendar(ev) {
         end: { date: endDate }
       }
     }, { timeout: 8000 });
-    return { synced: true, htmlLink: created.data.htmlLink, eventId: created.data.id };
+    if (ev.id && created.data?.id) {
+      try {
+        db.prepare(`UPDATE calendar_events SET gcal_event_id = ? WHERE id = ?`).run(created.data.id, ev.id);
+      } catch (_) {}
+    }
+    return { synced: true, htmlLink: created.data.htmlLink, eventId: created.data.id, calendarId };
   } catch (err) {
     console.error('[Google Calendar] Error al sincronizar evento:', err.message);
-    return { synced: false, error: err.message };
+    return { synced: false, error: err.message, calendarId };
   }
+}
+
+async function syncAllWithUnifiedGoogleCalendar(targetUnit = null) {
+  const pull = await syncFromUnifiedGoogleCalendarIcs();
+  let pushed = 0;
+  const pushErrors = [];
+
+  if (googleAuthClient) {
+    const rows = targetUnit
+      ? db.prepare(`SELECT * FROM calendar_events WHERE unit = ? AND (external_source IS NULL OR external_source = '') AND (gcal_event_id IS NULL OR gcal_event_id = '')`).all(targetUnit)
+      : db.prepare(`SELECT * FROM calendar_events WHERE (external_source IS NULL OR external_source = '') AND (gcal_event_id IS NULL OR gcal_event_id = '')`).all();
+
+    for (const ev of rows) {
+      const r = await syncEventToGoogleCalendar(ev);
+      if (r.synced && !r.alreadySynced) pushed++;
+      else if (!r.synced && r.error) pushErrors.push(`${ev.id}: ${r.error}`);
+    }
+  }
+
+  return {
+    pull,
+    pushed,
+    pushErrors,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    embedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL
+  };
 }
 
 async function callGeminiVisionWithFallback(apiKey, parts, { jsonMode = true } = {}) {
@@ -1317,7 +1574,12 @@ function getIntegrationStatus() {
     googleProjectId: serviceAccountMeta.projectId,
     googleClientEmail: serviceAccountMeta.clientEmail,
     driveConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_DRIVE_FOLDER_MATRIZ || process.env.GOOGLE_DRIVE_FOLDER_SUCURSAL)),
-    calendarConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_CALENDAR_ID_MATRIZ || process.env.GOOGLE_CALENDAR_ID_SUCURSAL)),
+    calendarConfigured: true,
+    calendarWriteConfigured: !!serviceAccountMeta.loaded,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    calendarIcsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    calendarEmbedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+    lastCalendarSync: lastGoogleCalendarSync,
     visionConfigured: !!(process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')),
     smtpConfigured: !!(process.env.SMTP_USER && process.env.SMTP_PASS),
     sendgridConfigured: !!(process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')),
@@ -1486,7 +1748,10 @@ function buildFrontendState(requestUser) {
       pickup_location: ev.pickup_location || ev.dispatch_origin || 'Sucursal Matriz',
       route_zone: ev.route_zone || '',
       load_position: ev.load_position || '',
-      load_priority: Number(ev.load_priority) || 0
+      load_priority: Number(ev.load_priority) || 0,
+      externalSource: ev.external_source || '',
+      externalUid: ev.external_uid || '',
+      gcalEventId: ev.gcal_event_id || ''
     };
   });
 
@@ -1719,16 +1984,30 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
     checks.googleDrive = { ok: false, detail: 'Falta GOOGLE_DRIVE_FOLDER_MATRIZ en .env' };
   }
 
-  if (googleAuthClient && process.env.GOOGLE_CALENDAR_ID_MATRIZ) {
-    try {
-      const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
-      const r = await calendar.calendars.get({ calendarId: process.env.GOOGLE_CALENDAR_ID_MATRIZ });
-      checks.googleCalendar = { ok: true, detail: `Conectado a calendario "${r.data.summary}"` };
-    } catch (e) {
-      checks.googleCalendar = { ok: false, detail: `Comparte el calendario con ${serviceAccountMeta.clientEmail} (${e.message})` };
+  try {
+    const icsResp = await fetch(UNIFIED_GOOGLE_CALENDAR_ICS_URL, { signal: AbortSignal.timeout(8000) });
+    if (!icsResp.ok) throw new Error(`HTTP ${icsResp.status} en feed .ics`);
+    const icsBody = await icsResp.text();
+    const icsCount = parseIcsEvents(icsBody).length;
+    let writeDetail = 'Solo lectura vía .ics público (configura Service Account para escritura automática)';
+    if (googleAuthClient) {
+      try {
+        const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
+        const r = await calendar.calendars.get({ calendarId: UNIFIED_GOOGLE_CALENDAR_ID });
+        writeDetail = `API escritura conectada a "${r.data.summary}"`;
+      } catch (apiErr) {
+        writeDetail = `Comparte este calendario con ${serviceAccountMeta.clientEmail} para escritura automática (${apiErr.message})`;
+      }
     }
-  } else {
-    checks.googleCalendar = { ok: false, detail: 'Falta GOOGLE_CALENDAR_ID_MATRIZ en .env' };
+    checks.googleCalendar = {
+      ok: true,
+      detail: `Calendario unificado activo (.ics verificado: ${icsCount} eventos) · ${writeDetail}`
+    };
+  } catch (e) {
+    checks.googleCalendar = {
+      ok: false,
+      detail: `Error al leer feed .ics del calendario unificado (${e.message})`
+    };
   }
 
   if (process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')) {
@@ -3413,22 +3692,45 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
   res.json({ ok: true, id: txId, total_venta: totalVenta, gcalSync, state: buildFrontendState(req.user) });
 });
 
-app.post('/api/webhooks/sync', requireAuth, (req, res) => {
-  const { unit, count } = req.body || {};
-  const targetUnit = unit || 'Matriz';
+app.get('/api/calendar/config', requireAuth, (req, res) => {
+  res.json({
+    ok: true,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    embedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+    writeConfigured: !!serviceAccountMeta.loaded,
+    lastSync: lastGoogleCalendarSync
+  });
+});
+
+async function handleUnifiedCalendarSync(req, res) {
+  const { unit } = req.body || {};
+  const targetUnit = unit === 'Matriz' || unit === 'Sucursal' ? unit : 'Consolidado';
+  const syncResult = await syncAllWithUnifiedGoogleCalendar(unit === 'Matriz' || unit === 'Sucursal' ? unit : null);
+
+  const summaryDetail = syncResult.pull.ok
+    ? `Google Calendar unificado sincronizado (${syncResult.pull.totalInFeed} en feed .ics, ${syncResult.pull.imported} importados, ${syncResult.pushed} enviados a GCal)`
+    : `Sincronización .ics falló: ${syncResult.pull.error} (${syncResult.pushed} enviados a GCal)`;
+
   db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
-    new Date().toISOString(), targetUnit, 'webhook.batch.push', `Sincronizados ${count || 0} eventos de ${targetUnit} con enlaces Drive -> 200 OK`
+    new Date().toISOString(),
+    targetUnit,
+    syncResult.pull.ok ? 'gcal.ics.sync.ok' : 'gcal.ics.sync.error',
+    summaryDetail
   );
   recordActivityAndNotify(req.user, {
     unit: targetUnit,
     action: 'agenda.webhook.sync',
     entityType: 'calendar',
-    entityId: targetUnit,
-    detail: `Sincronización manual de agenda ${targetUnit} (${count || 0} eventos).`,
-    sendEmail: true
+    entityId: UNIFIED_GOOGLE_CALENDAR_ID,
+    detail: summaryDetail,
+    sendEmail: false
   });
-  res.json({ ok: true, state: buildFrontendState(req.user) });
-});
+  res.json({ ok: true, syncResult, state: buildFrontendState(req.user) });
+}
+
+app.post('/api/webhooks/sync', requireAuth, handleUnifiedCalendarSync);
+app.post('/api/calendar/sync-ics', requireAuth, handleUnifiedCalendarSync);
 
 app.post('/api/inventario/ajustar', requireAuth, requirePermission('verInventarioAmbasTiendas'), (req, res) => {
   const { sku, delta, unit, date } = req.body || {};
@@ -3640,6 +3942,11 @@ if (process.env.DISABLE_CRON !== '1') {
       new Date().toISOString(), `Cierre automático ejecutado para jornada ${today}`
     );
   }, { timezone: 'America/Mexico_City' }));
+
+  // Sincronización periódica automática cada 15 minutos con el calendario público unificado (.ics)
+  scheduledCrons.push(cron.schedule('*/15 * * * *', () => {
+    syncFromUnifiedGoogleCalendarIcs().catch(() => {});
+  }, { timezone: 'America/Mexico_City' }));
 }
 
 const sharedDeps = {
@@ -3668,6 +3975,11 @@ const sharedDeps = {
   sendNotificationEmail,
   dispatchWebPushForEvent,
   syncEventToGoogleCalendar,
+  syncFromUnifiedGoogleCalendarIcs,
+  syncAllWithUnifiedGoogleCalendar,
+  UNIFIED_GOOGLE_CALENDAR_ID,
+  UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
   uploadToGoogleDrive,
   REPORT_COPY_EMAIL,
   resolveOriginAddress,
@@ -3695,6 +4007,9 @@ if (process.env.DISABLE_CRON === '1') {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Servidor A.D.G. Muebles & Artesanías v5 Pro (Modo Dueño + Agentes 24/7 + Perfiles Especializados + Catálogo 3.0) activo en http://localhost:${PORT}`);
+    if (process.env.DISABLE_CRON !== '1') {
+      setTimeout(() => { syncFromUnifiedGoogleCalendarIcs().catch(() => {}); }, 2500);
+    }
   });
 }
 
@@ -3717,5 +4032,11 @@ module.exports = {
   DRIVER_VEHICLE,
   requireAuth,
   requirePermission,
-  requireAnyPermission
+  requireAnyPermission,
+  parseIcsEvents,
+  syncFromUnifiedGoogleCalendarIcs,
+  syncAllWithUnifiedGoogleCalendar,
+  UNIFIED_GOOGLE_CALENDAR_ID,
+  UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  UNIFIED_GOOGLE_CALENDAR_EMBED_URL
 };
