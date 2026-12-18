@@ -325,6 +325,9 @@ ensureColumn('calendar_events', "pickup_location TEXT DEFAULT ''");
 ensureColumn('calendar_events', "route_zone TEXT DEFAULT ''");
 ensureColumn('calendar_events', "load_position TEXT DEFAULT ''");
 ensureColumn('calendar_events', 'load_priority INTEGER DEFAULT 0');
+ensureColumn('calendar_events', "external_source TEXT DEFAULT ''");
+ensureColumn('calendar_events', "external_uid TEXT DEFAULT ''");
+ensureColumn('calendar_events', "gcal_event_id TEXT DEFAULT ''");
 
 ensureColumn('owner_decisions', "status TEXT NOT NULL DEFAULT 'pending'");
 ensureColumn('owner_decisions', "rejection_reason TEXT DEFAULT ''");
@@ -406,7 +409,8 @@ const FULL_ADMIN_PERMS = {
   autorizarDescuentos: true,
   panelAdministracion: true,
   copilotoMatriz: true,
-  copilotoChofer: true
+  copilotoChofer: true,
+  moduloCaptura: true
 };
 
 const ADMINISTRADORA_PERMS = {
@@ -431,7 +435,8 @@ const ADMINISTRADORA_PERMS = {
   autorizarDescuentos: false,
   panelAdministracion: true,
   copilotoMatriz: false,
-  copilotoChofer: false
+  copilotoChofer: false,
+  moduloCaptura: false
 };
 
 const MATRIZ_PERMS_STD = {
@@ -456,7 +461,8 @@ const MATRIZ_PERMS_STD = {
   autorizarDescuentos: false,
   panelAdministracion: false,
   copilotoMatriz: true,
-  copilotoChofer: false
+  copilotoChofer: false,
+  moduloCaptura: false
 };
 
 const MATRIZ_PERMS_NO_PHOTO_EDIT = {
@@ -494,7 +500,34 @@ const DRIVER_PERMS = {
   autorizarDescuentos: false,
   panelAdministracion: false,
   copilotoMatriz: false,
-  copilotoChofer: true
+  copilotoChofer: true,
+  moduloCaptura: false
+};
+
+const CAPTURA_PERMS = {
+  subirNotas: false,
+  editarFotosNotas: false,
+  estudioFotografico: false,
+  verCatalogo: false,
+  editarCatalogoFotos: false,
+  reportarDesdeCatalogo: false,
+  liberarApartado: false,
+  verInventarioAmbasTiendas: false,
+  gestionarCaja: false,
+  verCalendarioOperativo: false,
+  verRutaAsignadaGoogleMaps: false,
+  confirmarEntrega: false,
+  verDetalleCargaDimensiones: false,
+  verReportesFinancieros: false,
+  verBitacora: false,
+  gestionarUsuarios: false,
+  devTools: false,
+  verModoDueno: false,
+  autorizarDescuentos: false,
+  panelAdministracion: false,
+  copilotoMatriz: false,
+  copilotoChofer: false,
+  moduloCaptura: true
 };
 
 const DEFAULT_USERS = [
@@ -506,7 +539,8 @@ const DEFAULT_USERS = [
   { username: 'sucursal1', password: 'sucursal123', display_name: 'Trabajadora Sucursal 1', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: SUCURSAL_PERMS_STD },
   { username: 'sucursal2', password: 'sucursal123', display_name: 'Trabajadora Sucursal 2', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: SUCURSAL_PERMS_STD },
   { username: 'conductor1', password: process.env.DRIVER_PIN || '1111', display_name: 'David Altamirano (Conductor 1)', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS },
-  { username: 'conductor2', password: '2222', display_name: 'Conductor 2', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS }
+  { username: 'conductor2', password: '2222', display_name: 'Conductor 2', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS },
+  { username: 'prueba1', password: '0000', display_name: 'PRUEBA1 (Captura Agenda)', role: 'CAPTURA_AGENDA', unit: 'Global', permissions: CAPTURA_PERMS }
 ];
 
 function ensureUsersSeeded() {
@@ -518,13 +552,14 @@ function ensureUsersSeeded() {
   for (const u of DEFAULT_USERS) {
     ins.run(u.username, hashPassword(u.password), u.display_name, u.role, u.unit, JSON.stringify(u.permissions), now);
   }
-  // Sincronizar permisos estrictos por rol (incluyendo los 5 flags explícitos v5-pro)
+  // Sincronizar permisos estrictos por rol (incluyendo los 5 flags explícitos v5-pro + CAPTURA)
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('desarrollador', 'admin')`).run(JSON.stringify(FULL_ADMIN_PERMS));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'administradora'`).run(JSON.stringify(ADMINISTRADORA_PERMS));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz1'`).run(JSON.stringify(MATRIZ_PERMS_STD));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz2'`).run(JSON.stringify(MATRIZ_PERMS_NO_PHOTO_EDIT));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('sucursal1', 'sucursal2')`).run(JSON.stringify(SUCURSAL_PERMS_STD));
   db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('conductor1', 'conductor2')`).run(JSON.stringify(DRIVER_PERMS));
+  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'prueba1'`).run(JSON.stringify(CAPTURA_PERMS));
 }
 
 function makeCatalogSvgPlaceholder(title, subtitle, accentColor = '#00f2fe') {
@@ -778,13 +813,235 @@ async function uploadToGoogleDrive(filePath, fileName, mimeType, unit, toApartad
   }
 }
 
+const UNIFIED_GOOGLE_CALENDAR_ID = (
+  process.env.GOOGLE_CALENDAR_ID && !process.env.GOOGLE_CALENDAR_ID.startsWith('ID_CALENDARIO')
+    ? process.env.GOOGLE_CALENDAR_ID.trim()
+    : 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com'
+);
+const UNIFIED_GOOGLE_CALENDAR_ICS_URL = (
+  process.env.GOOGLE_CALENDAR_ICS_URL && /^https?:\/\//i.test(process.env.GOOGLE_CALENDAR_ICS_URL.trim())
+    ? process.env.GOOGLE_CALENDAR_ICS_URL.trim()
+    : 'https://calendar.google.com/calendar/ical/a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com/public/basic.ics'
+);
+const UNIFIED_GOOGLE_CALENDAR_EMBED_URL = `https://calendar.google.com/calendar/embed?src=${encodeURIComponent(UNIFIED_GOOGLE_CALENDAR_ID)}&ctz=America%2FMexico_City`;
+
+let lastGoogleCalendarSync = {
+  ok: false,
+  syncedAt: '',
+  totalInFeed: 0,
+  imported: 0,
+  skippedDuplicates: 0,
+  calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+  icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  error: ''
+};
+
+function unescapeIcsText(val = '') {
+  return String(val || '')
+    .replace(/\\n/gi, '\n')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\\\/g, '\\')
+    .trim();
+}
+
+function parseIcsDateToIso(rawVal = '') {
+  const s = String(rawVal || '').trim();
+  const dateOnly = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (dateOnly) return `${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}`;
+
+  const utcDt = s.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+  if (utcDt) {
+    const dt = new Date(`${utcDt[1]}-${utcDt[2]}-${utcDt[3]}T${utcDt[4]}:${utcDt[5]}:${utcDt[6]}Z`);
+    if (!Number.isNaN(dt.getTime())) return getTlaxcalaDateStr(dt);
+  }
+
+  const localDt = s.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/);
+  if (localDt) return `${localDt[1]}-${localDt[2]}-${localDt[3]}`;
+
+  return '';
+}
+
+function parseIcsEvents(icsText = '') {
+  const unfolded = String(icsText || '').replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '');
+  const lines = unfolded.split('\n');
+  const parsed = [];
+  let current = null;
+
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') {
+      current = {};
+      continue;
+    }
+    if (line === 'END:VEVENT') {
+      if (current && current.date && String(current.status || '').toUpperCase() !== 'CANCELLED') {
+        const summary = current.summary || 'Evento Google Calendar';
+        const description = current.description || '';
+        const location = current.location || '';
+        const combined = `${summary}\n${description}\n${location}`;
+
+        let unit = 'Matriz';
+        if (/\bsucursal\b/i.test(combined) && !/\[matriz/i.test(summary)) {
+          unit = 'Sucursal';
+        }
+
+        let type = 'Entrega';
+        if (/\bentrada\b/i.test(summary)) type = 'Entrada';
+        else if (/\bsalida\b/i.test(summary)) type = 'Salida';
+        else if (/\bapartado\b/i.test(summary)) type = 'Apartado';
+
+        const clientMatch = description.match(/Cliente\s*:\s*([^\n]+)/i);
+        const amountMatch = description.match(/Total\s*:\s*\$?([\d,]+(?:\.\d+)?)/i);
+        const depositMatch = description.match(/Anticipo\s*:\s*\$?([\d,]+(?:\.\d+)?)/i);
+        const noteMatch = description.match(/Nota\s*:\s*([^\n]+)/i);
+
+        const uid = current.uid || `${current.date}-${summary}`;
+        const amount = amountMatch ? Number(String(amountMatch[1]).replace(/,/g, '')) || 0 : 0;
+        const deposit = depositMatch ? Number(String(depositMatch[1]).replace(/,/g, '')) || 0 : 0;
+
+        parsed.push({
+          uid,
+          date: current.date,
+          unit,
+          type,
+          title: summary,
+          client: clientMatch ? clientMatch[1].trim() : (summary.slice(0, 80) || 'Google Calendar'),
+          address: location || 'Google Calendar (Agenda Unificada)',
+          description,
+          amount,
+          deposit_amount: deposit,
+          note_number: noteMatch ? noteMatch[1].trim() : ''
+        });
+      }
+      current = null;
+      continue;
+    }
+    if (!current) continue;
+
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+    const rawKey = line.slice(0, colonIdx);
+    const value = line.slice(colonIdx + 1);
+    const key = rawKey.split(';')[0].toUpperCase();
+
+    if (key === 'UID') current.uid = value.trim();
+    else if (key === 'SUMMARY') current.summary = unescapeIcsText(value);
+    else if (key === 'DESCRIPTION') current.description = unescapeIcsText(value);
+    else if (key === 'LOCATION') current.location = unescapeIcsText(value);
+    else if (key === 'STATUS') current.status = value.trim();
+    else if (key === 'DTSTART' && !current.date) current.date = parseIcsDateToIso(value);
+  }
+
+  return parsed;
+}
+
+async function syncFromUnifiedGoogleCalendarIcs() {
+  const syncedAt = new Date().toISOString();
+  try {
+    const resp = await fetch(UNIFIED_GOOGLE_CALENDAR_ICS_URL, {
+      headers: { Accept: 'text/calendar, text/plain, */*' },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} al descargar calendario .ics`);
+    }
+    const icsText = await resp.text();
+    if (!icsText.includes('BEGIN:VCALENDAR')) {
+      throw new Error('La respuesta del enlace .ics no es un calendario iCal válido');
+    }
+
+    const feedEvents = parseIcsEvents(icsText);
+    let imported = 0;
+    let skippedDuplicates = 0;
+
+    runTransaction(() => {
+      // Quita cualquier evento previamente sincronizado de calendarios anteriores o eliminados
+      db.prepare(`DELETE FROM calendar_events WHERE external_source IS NOT NULL AND external_source != ''`).run();
+
+      const localRows = db.prepare(`SELECT id, date, title, gcal_event_id FROM calendar_events WHERE external_source IS NULL OR external_source = ''`).all();
+      const existingGcalIds = new Set(localRows.map((r) => String(r.gcal_event_id || '').trim()).filter(Boolean));
+      const existingSignatures = new Set(localRows.map((r) => `${r.date}|${String(r.title || '').trim().toLowerCase()}`));
+
+      const ins = db.prepare(`
+        INSERT OR REPLACE INTO calendar_events (
+          id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+          decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin,
+          external_source, external_uid, gcal_event_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      for (const ev of feedEvents) {
+        const cleanTitle = ev.title.replace(/^\[(Matriz|Sucursal)\s*-\s*(Entrega|Entrada|Salida|Apartado)\]\s*/i, '').trim();
+        const sigRaw = `${ev.date}|${ev.title.trim().toLowerCase()}`;
+        const sigClean = `${ev.date}|${cleanTitle.toLowerCase()}`;
+        const uidBase = ev.uid.replace(/@google\.com$/i, '');
+
+        if (existingGcalIds.has(ev.uid) || existingGcalIds.has(uidBase) || existingSignatures.has(sigRaw) || existingSignatures.has(sigClean)) {
+          skippedDuplicates++;
+          continue;
+        }
+
+        const hash = crypto.createHash('sha1').update(`${ev.uid}|${ev.date}`).digest('hex').slice(0, 12);
+        const evId = `GCAL-${hash}`;
+        ins.run(
+          evId,
+          ev.unit,
+          ev.type,
+          ev.date,
+          ev.title,
+          ev.client,
+          ev.address,
+          ev.amount,
+          ev.deposit_amount,
+          ev.note_number,
+          ev.description.slice(0, 600),
+          UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+          '',
+          ev.unit === 'Sucursal' ? 'Sucursal Apizaco' : 'Sucursal Matriz',
+          UNIFIED_GOOGLE_CALENDAR_ID,
+          ev.uid,
+          ev.uid
+        );
+        imported++;
+      }
+    });
+
+    lastGoogleCalendarSync = {
+      ok: true,
+      syncedAt,
+      totalInFeed: feedEvents.length,
+      imported,
+      skippedDuplicates,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+      error: ''
+    };
+    return lastGoogleCalendarSync;
+  } catch (err) {
+    lastGoogleCalendarSync = {
+      ok: false,
+      syncedAt,
+      totalInFeed: 0,
+      imported: 0,
+      skippedDuplicates: 0,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+      error: err.message
+    };
+    console.error('[Google Calendar ICS] Error al sincronizar feed:', err.message);
+    return lastGoogleCalendarSync;
+  }
+}
+
 async function syncEventToGoogleCalendar(ev) {
-  const calendarId = ev.unit === 'Sucursal'
-    ? process.env.GOOGLE_CALENDAR_ID_SUCURSAL
-    : process.env.GOOGLE_CALENDAR_ID_MATRIZ;
+  const calendarId = UNIFIED_GOOGLE_CALENDAR_ID;
+
+  if (ev.gcal_event_id) {
+    return { synced: true, alreadySynced: true, eventId: ev.gcal_event_id, calendarId };
+  }
 
   if (!googleAuthClient || !calendarId || calendarId.startsWith('ID_CALENDARIO')) {
-    return { synced: false, reason: 'calendar_id_no_configurado' };
+    return { synced: false, reason: 'google_service_account_no_configurada', calendarId };
   }
 
   try {
@@ -815,11 +1072,43 @@ async function syncEventToGoogleCalendar(ev) {
         end: { date: endDate }
       }
     }, { timeout: 8000 });
-    return { synced: true, htmlLink: created.data.htmlLink, eventId: created.data.id };
+    if (ev.id && created.data?.id) {
+      try {
+        db.prepare(`UPDATE calendar_events SET gcal_event_id = ? WHERE id = ?`).run(created.data.id, ev.id);
+      } catch (_) {}
+    }
+    return { synced: true, htmlLink: created.data.htmlLink, eventId: created.data.id, calendarId };
   } catch (err) {
     console.error('[Google Calendar] Error al sincronizar evento:', err.message);
-    return { synced: false, error: err.message };
+    return { synced: false, error: err.message, calendarId };
   }
+}
+
+async function syncAllWithUnifiedGoogleCalendar(targetUnit = null) {
+  const pull = await syncFromUnifiedGoogleCalendarIcs();
+  let pushed = 0;
+  const pushErrors = [];
+
+  if (googleAuthClient) {
+    const rows = targetUnit
+      ? db.prepare(`SELECT * FROM calendar_events WHERE unit = ? AND (external_source IS NULL OR external_source = '') AND (gcal_event_id IS NULL OR gcal_event_id = '')`).all(targetUnit)
+      : db.prepare(`SELECT * FROM calendar_events WHERE (external_source IS NULL OR external_source = '') AND (gcal_event_id IS NULL OR gcal_event_id = '')`).all();
+
+    for (const ev of rows) {
+      const r = await syncEventToGoogleCalendar(ev);
+      if (r.synced && !r.alreadySynced) pushed++;
+      else if (!r.synced && r.error) pushErrors.push(`${ev.id}: ${r.error}`);
+    }
+  }
+
+  return {
+    pull,
+    pushed,
+    pushErrors,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    embedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL
+  };
 }
 
 async function callGeminiVisionWithFallback(apiKey, parts, { jsonMode = true } = {}) {
@@ -920,10 +1209,11 @@ Devuelve EXCLUSIVAMENTE un JSON válido:
 // 4. CORREO SMTP AUTOMÁTICO + COPIA A CESAR + BITÁCORA TOTAL
 // =========================================================
 const REPORT_COPY_EMAIL = process.env.REPORT_COPY_EMAIL || 'cesar6452gangster@gmail.com';
+const SMTP_PORT_NUM = Number(process.env.SMTP_PORT || 465);
 const mailTransporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: Number(process.env.SMTP_PORT || 465),
-  secure: true,
+  port: SMTP_PORT_NUM,
+  secure: SMTP_PORT_NUM === 465,
   connectionTimeout: 8000,
   greetingTimeout: 8000,
   socketTimeout: 8000,
@@ -1317,7 +1607,12 @@ function getIntegrationStatus() {
     googleProjectId: serviceAccountMeta.projectId,
     googleClientEmail: serviceAccountMeta.clientEmail,
     driveConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_DRIVE_FOLDER_MATRIZ || process.env.GOOGLE_DRIVE_FOLDER_SUCURSAL)),
-    calendarConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_CALENDAR_ID_MATRIZ || process.env.GOOGLE_CALENDAR_ID_SUCURSAL)),
+    calendarConfigured: true,
+    calendarWriteConfigured: !!serviceAccountMeta.loaded,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    calendarIcsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    calendarEmbedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+    lastCalendarSync: lastGoogleCalendarSync,
     visionConfigured: !!(process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')),
     smtpConfigured: !!(process.env.SMTP_USER && process.env.SMTP_PASS),
     sendgridConfigured: !!(process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')),
@@ -1486,7 +1781,10 @@ function buildFrontendState(requestUser) {
       pickup_location: ev.pickup_location || ev.dispatch_origin || 'Sucursal Matriz',
       route_zone: ev.route_zone || '',
       load_position: ev.load_position || '',
-      load_priority: Number(ev.load_priority) || 0
+      load_priority: Number(ev.load_priority) || 0,
+      externalSource: ev.external_source || '',
+      externalUid: ev.external_uid || '',
+      gcalEventId: ev.gcal_event_id || ''
     };
   });
 
@@ -1522,6 +1820,24 @@ function buildFrontendState(requestUser) {
         .filter((row) => canUserSeeAction(requestUser, row.action))
         .slice(0, 150)
     : [];
+
+  if (requestUser && requestUser.role === 'CAPTURA_AGENDA') {
+    return {
+      transactions: [],
+      inventory: [],
+      catalogItems: [],
+      calendarEvents,
+      transfers: [],
+      fuelLogs: [],
+      expiringLayaways: [],
+      cashRegister: { Matriz: { openingFloat: 0, counted: null, closed: false }, Sucursal: { openingFloat: 0, counted: null, closed: false } },
+      webhooks: [],
+      activityLogs: [],
+      cierreLog: [],
+      branchLocations: BRANCH_LOCATIONS,
+      integrationStatus: getIntegrationStatus()
+    };
+  }
 
   return {
     transactions,
@@ -1614,6 +1930,7 @@ app.post('/api/users', requireAuth, requirePermission('gestionarUsuarios'), (req
   if (effectiveRole === 'DESARROLLADOR' || effectiveRole === 'ADMIN') perms = FULL_ADMIN_PERMS;
   else if (effectiveRole === 'ADMINISTRADORA') perms = ADMINISTRADORA_PERMS;
   else if (effectiveRole === 'CHOFER_LOGISTICA') perms = DRIVER_PERMS;
+  else if (effectiveRole === 'CAPTURA_AGENDA') perms = CAPTURA_PERMS;
   else if (effectiveRole === 'TRABAJADORA_SIN_FOTOS') perms = MATRIZ_PERMS_NO_PHOTO_EDIT;
   else if (effectiveRole === 'TRABAJADORA_SUCURSAL') perms = SUCURSAL_PERMS_STD;
   else if (effectiveRole === 'TRABAJADORA_MATRIZ') perms = MATRIZ_PERMS_STD;
@@ -1719,16 +2036,30 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
     checks.googleDrive = { ok: false, detail: 'Falta GOOGLE_DRIVE_FOLDER_MATRIZ en .env' };
   }
 
-  if (googleAuthClient && process.env.GOOGLE_CALENDAR_ID_MATRIZ) {
-    try {
-      const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
-      const r = await calendar.calendars.get({ calendarId: process.env.GOOGLE_CALENDAR_ID_MATRIZ });
-      checks.googleCalendar = { ok: true, detail: `Conectado a calendario "${r.data.summary}"` };
-    } catch (e) {
-      checks.googleCalendar = { ok: false, detail: `Comparte el calendario con ${serviceAccountMeta.clientEmail} (${e.message})` };
+  try {
+    const icsResp = await fetch(UNIFIED_GOOGLE_CALENDAR_ICS_URL, { signal: AbortSignal.timeout(8000) });
+    if (!icsResp.ok) throw new Error(`HTTP ${icsResp.status} en feed .ics`);
+    const icsBody = await icsResp.text();
+    const icsCount = parseIcsEvents(icsBody).length;
+    let writeDetail = 'Solo lectura vía .ics público (configura Service Account para escritura automática)';
+    if (googleAuthClient) {
+      try {
+        const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
+        const r = await calendar.calendars.get({ calendarId: UNIFIED_GOOGLE_CALENDAR_ID });
+        writeDetail = `API escritura conectada a "${r.data.summary}"`;
+      } catch (apiErr) {
+        writeDetail = `Comparte este calendario con ${serviceAccountMeta.clientEmail} para escritura automática (${apiErr.message})`;
+      }
     }
-  } else {
-    checks.googleCalendar = { ok: false, detail: 'Falta GOOGLE_CALENDAR_ID_MATRIZ en .env' };
+    checks.googleCalendar = {
+      ok: true,
+      detail: `Calendario unificado activo (.ics verificado: ${icsCount} eventos) · ${writeDetail}`
+    };
+  } catch (e) {
+    checks.googleCalendar = {
+      ok: false,
+      detail: `Error al leer feed .ics del calendario unificado (${e.message})`
+    };
   }
 
   if (process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')) {
@@ -1897,7 +2228,97 @@ const catalogStorage = multer.diskStorage({
 });
 const uploadCatalog = multer({ storage: catalogStorage });
 
-app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), upload.single('nota'), async (req, res) => {
+const CAPTURA_COPY_EMAIL = (process.env.CAPTURA_COPY_EMAIL || 'mueblesadgoficial@gmail.com')
+  .trim()
+  .replace(/^mueblesadgoficial@google\.com$/i, 'mueblesadgoficial@gmail.com');
+const CAPTURA_PROTOCOL_MESSAGE = 'SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.';
+
+app.get('/api/install/android.apk', (req, res) => {
+  const apkPath = path.join(__dirname, 'public', 'downloads', 'ADG-Muebles-ERP.apk');
+  if (!fs.existsSync(apkPath)) {
+    return res.status(404).json({ ok: false, error: 'APK no disponible todavía en el servidor.' });
+  }
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.download(apkPath, 'ADG-Muebles-ERP.apk');
+});
+
+app.get('/api/install/ios.mobileconfig', (req, res) => {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'muebles-artesanias-erp.onrender.com').split(',')[0].trim();
+  const appUrl = `${forwardedProto}://${host}/`;
+  let iconBase64 = '';
+  try {
+    const iconApple = path.join(__dirname, 'public', 'apple-touch-icon.png');
+    const iconPng = path.join(__dirname, 'public', 'logo.png');
+    const iconFile = fs.existsSync(iconApple) ? iconApple : (fs.existsSync(iconPng) ? iconPng : null);
+    if (iconFile) iconBase64 = fs.readFileSync(iconFile).toString('base64');
+  } catch (_) {}
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>FullScreen</key>
+      <true/>
+      <key>IsRemovable</key>
+      <true/>
+      <key>Label</key>
+      <string>ADG Muebles ERP</string>
+      <key>PayloadDescription</key>
+      <string>Acceso directo pantalla completa para A.D.G. Muebles y Artesanias ERP</string>
+      <key>PayloadDisplayName</key>
+      <string>ADG Muebles ERP</string>
+      <key>PayloadIdentifier</key>
+      <string>com.adgmuebles.erp.webclip</string>
+      <key>PayloadType</key>
+      <string>com.apple.webClip.managed</string>
+      <key>PayloadUUID</key>
+      <string>6A4F89C2-3B1D-4D12-9F0E-112233445566</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>Precomposed</key>
+      <true/>
+      <key>URL</key>
+      <string>${escapeEmailHtml(appUrl)}</string>
+      ${iconBase64 ? `<key>Icon</key><data>${iconBase64}</data>` : ''}
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Instala A.D.G. Muebles ERP en la pantalla de inicio de tu iPhone o iPad.</string>
+  <key>PayloadDisplayName</key>
+  <string>ADG Muebles ERP (iOS)</string>
+  <key>PayloadIdentifier</key>
+  <string>com.adgmuebles.erp.ios.profile</string>
+  <key>PayloadOrganization</key>
+  <string>A.D.G. Muebles y Artesanias</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>9E7C41B0-8A2F-4C91-B321-665544332211</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>`;
+
+  res.setHeader('Content-Type', 'application/x-apple-aspen-config; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="ADG-Muebles-ERP-iOS.mobileconfig"');
+  res.send(xml);
+});
+
+function escapeEmailHtml(val = '') {
+  return String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'moduloCaptura'), upload.single('nota'), async (req, res) => {
   try {
     const unit = req.body.location_unit || (req.user.unit === 'Sucursal' ? 'Sucursal' : 'Matriz');
     const fileName = req.file ? req.file.originalname : `IMG_${Date.now()}.jpg`;
@@ -1946,6 +2367,169 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
       extracted,
       logistics: datosLogistica,
       raw_text: rawText
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/captura/agendar', requireAuth, requireAnyPermission('moduloCaptura', 'subirNotas'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const unit = body.unit === 'Sucursal' ? 'Sucursal' : 'Matriz';
+    const validTypes = ['Entrega', 'Apartado', 'Entrada', 'Salida'];
+    const eventType = validTypes.includes(body.event_type) ? body.event_type : 'Entrega';
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '').trim())
+      ? String(body.date).trim()
+      : getTlaxcalaDateStr();
+    const client = String(body.client || '').trim();
+    const titleRaw = String(body.title || '').trim();
+    if (!client) return res.status(400).json({ ok: false, error: 'Ingresa el nombre del cliente para agendar.' });
+    if (!titleRaw) return res.status(400).json({ ok: false, error: 'Ingresa el concepto o mueble a agendar.' });
+
+    const noteNumber = String(body.note_number || '').trim();
+    const clientPhone = String(body.client_phone || '').trim();
+    const address = String(body.address || '').trim() || resolveOriginAddress(unit);
+    const amount = Math.max(0, Number(body.amount) || 0);
+    const depositAmount = Math.max(0, Number(body.deposit_amount) || 0);
+    const balanceDue = Math.max(0, amount - depositAmount);
+    const decoracionDetalle = String(body.decoracion_detalle || body.notes || '').trim();
+    const rawText = String(body.raw_text || '').trim();
+    const receiptImageUrl = String(body.receipt_image_url || '').trim() || UNIFIED_GOOGLE_CALENDAR_EMBED_URL;
+
+    const logistica = extraerDatosLogisticosOCR(`${titleRaw}\n${decoracionDetalle}\n${rawText}\n${address}`);
+    const dispatchOrigin = String(body.dispatch_origin || '').trim() || logistica.ubicacionOrigen || (unit === 'Sucursal' ? 'Sucursal Apizaco' : 'Sucursal Matriz');
+    const specialDispatch = logistica.requiereDespachoEspecial || /bodega|atotonilco/i.test(dispatchOrigin) ? 1 : 0;
+
+    const evId = nextEntityId('CAP');
+    const evTitle = `${eventType}${noteNumber ? ' (' + noteNumber + ')' : ''}: ${titleRaw}`;
+    const evObj = {
+      id: evId,
+      unit,
+      type: eventType,
+      date,
+      title: evTitle,
+      client,
+      address,
+      amount,
+      deposit_amount: depositAmount,
+      note_number: noteNumber,
+      decoracion_detalle: decoracionDetalle,
+      receipt_image_url: receiptImageUrl,
+      dispatch_origin: dispatchOrigin
+    };
+
+    db.prepare(`
+      INSERT INTO calendar_events (
+        id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+        decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, special_dispatch,
+        client_phone, checklist_json, balance_to_collect
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      evObj.id,
+      evObj.unit,
+      evObj.type,
+      evObj.date,
+      evObj.title,
+      evObj.client,
+      evObj.address,
+      evObj.amount,
+      evObj.deposit_amount,
+      evObj.note_number,
+      evObj.decoracion_detalle,
+      evObj.receipt_image_url,
+      '',
+      evObj.dispatch_origin,
+      specialDispatch,
+      clientPhone,
+      defaultChecklistForTitle(titleRaw, decoracionDetalle),
+      balanceDue
+    );
+
+    const gcalSync = await syncEventToGoogleCalendar(evObj);
+
+    const emailSubject = `[AGENDA DIGITAL ADG] ${eventType} · ${date} · ${client}${noteNumber ? ' (' + noteNumber + ')' : ''}`;
+    const emailText = [
+      CAPTURA_PROTOCOL_MESSAGE,
+      '',
+      `ID Agenda: ${evObj.id}`,
+      `Capturado por: ${req.user.display_name} (${req.user.username})`,
+      `Unidad: ${unit}`,
+      `Tipo: ${eventType}`,
+      `Fecha agendada: ${date}`,
+      noteNumber ? `Folio / Nota: ${noteNumber}` : '',
+      `Cliente: ${client}`,
+      clientPhone ? `Teléfono: ${clientPhone}` : '',
+      `Concepto / Muebles: ${titleRaw}`,
+      `Origen de despacho: ${dispatchOrigin}`,
+      `Dirección / Destino: ${address}`,
+      `Total: $${amount.toLocaleString('es-MX')} MXN`,
+      `Anticipo: $${depositAmount.toLocaleString('es-MX')} MXN | Saldo: $${balanceDue.toLocaleString('es-MX')} MXN`,
+      decoracionDetalle ? `Detalles / Observaciones: ${decoracionDetalle}` : '',
+      `Imagen / Respaldo nota: ${receiptImageUrl}`,
+      `Google Calendar (${UNIFIED_GOOGLE_CALENDAR_ID}): ${gcalSync.synced ? (gcalSync.htmlLink || 'Sincronizado') : (gcalSync.error || gcalSync.reason || 'Pendiente autorización Service Account')}`,
+      `Ver Agenda en vivo: ${UNIFIED_GOOGLE_CALENDAR_EMBED_URL}`
+    ].filter(Boolean).join('\n');
+
+    const emailHtml = `
+      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#1c1917;border:1px solid #e7e5e4;border-radius:14px;overflow:hidden;">
+        <div style="background:#0f172a;color:#f8fafc;padding:18px 20px;">
+          <p style="margin:0;font-size:12px;letter-spacing:1px;color:#38bdf8;font-weight:bold;">A.D.G. MUEBLES &amp; ARTESANÍAS · MÓDULO CAPTURA</p>
+          <h2 style="margin:6px 0 0;font-size:18px;">${escapeEmailHtml(evObj.title)}</h2>
+        </div>
+        <div style="background:#fef3c7;border-bottom:1px solid #fcd34d;padding:12px 20px;color:#92400e;font-weight:bold;font-size:13px;">
+          ⚠️ ${escapeEmailHtml(CAPTURA_PROTOCOL_MESSAGE)}
+        </div>
+        <div style="padding:18px 20px;font-size:13px;line-height:1.6;">
+          <p style="margin:0 0 8px;"><strong>Fecha agendada:</strong> ${escapeEmailHtml(date)} &nbsp;|&nbsp; <strong>Unidad:</strong> ${escapeEmailHtml(unit)} &nbsp;|&nbsp; <strong>Tipo:</strong> ${escapeEmailHtml(eventType)}</p>
+          <p style="margin:0 0 8px;"><strong>Cliente:</strong> ${escapeEmailHtml(client)}${clientPhone ? ` &nbsp;|&nbsp; <strong>Tel:</strong> ${escapeEmailHtml(clientPhone)}` : ''}</p>
+          ${noteNumber ? `<p style="margin:0 0 8px;"><strong>Folio / Nota:</strong> ${escapeEmailHtml(noteNumber)}</p>` : ''}
+          <p style="margin:0 0 8px;"><strong>Concepto / Muebles:</strong> ${escapeEmailHtml(titleRaw)}</p>
+          <p style="margin:0 0 8px;"><strong>Origen de despacho:</strong> ${escapeEmailHtml(dispatchOrigin)}</p>
+          <p style="margin:0 0 8px;"><strong>Dirección / Destino:</strong> ${escapeEmailHtml(address)}</p>
+          <p style="margin:0 0 8px;"><strong>Total:</strong> $${amount.toLocaleString('es-MX')} MXN &nbsp;|&nbsp; <strong>Anticipo:</strong> $${depositAmount.toLocaleString('es-MX')} MXN &nbsp;|&nbsp; <strong>Saldo:</strong> $${balanceDue.toLocaleString('es-MX')} MXN</p>
+          ${decoracionDetalle ? `<p style="margin:0 0 8px;"><strong>Detalles / Observaciones:</strong> ${escapeEmailHtml(decoracionDetalle)}</p>` : ''}
+          <p style="margin:12px 0 6px;"><strong>Imagen / Respaldo:</strong> <a href="${escapeEmailHtml(receiptImageUrl)}">${escapeEmailHtml(receiptImageUrl)}</a></p>
+          <p style="margin:0 0 6px;"><strong>Google Calendar:</strong> ${gcalSync.synced ? `<a href="${escapeEmailHtml(gcalSync.htmlLink || UNIFIED_GOOGLE_CALENDAR_EMBED_URL)}">Ver evento sincronizado ↗</a>` : `Pendiente de escritura API (${escapeEmailHtml(gcalSync.error || gcalSync.reason || 'configurar cuenta de servicio')}) · <a href="${escapeEmailHtml(UNIFIED_GOOGLE_CALENDAR_EMBED_URL)}">Abrir agenda ↗</a>`}</p>
+          <p style="margin:12px 0 0;font-size:11px;color:#78716c;">Capturado por: ${escapeEmailHtml(req.user.display_name)} (${escapeEmailHtml(req.user.username)}) · Folio interno: ${escapeEmailHtml(evObj.id)}</p>
+        </div>
+      </div>
+    `;
+
+    const emailStatus = await sendNotificationEmail({
+      to: CAPTURA_COPY_EMAIL,
+      subject: emailSubject,
+      text: emailText,
+      html: emailHtml
+    });
+
+    db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
+      new Date().toISOString(),
+      unit,
+      'captura.agenda.creada',
+      `${evObj.id} (${eventType} ${date}) · GCal: ${gcalSync.synced ? 'OK' : (gcalSync.reason || gcalSync.error || 'pendiente')} · Correo ${CAPTURA_COPY_EMAIL}: ${emailStatus}`
+    );
+
+    recordActivityAndNotify(req.user, {
+      unit,
+      action: 'captura.agenda.agendado',
+      entityType: 'calendar',
+      entityId: evObj.id,
+      detail: `CAPTURA agendó ${evObj.title} (${client}) para ${date}. GCal: ${gcalSync.synced ? 'OK' : 'pendiente'} · Correo: ${emailStatus}`,
+      sendEmail: false
+    });
+
+    res.json({
+      ok: true,
+      id: evObj.id,
+      event: evObj,
+      gcalSync,
+      emailStatus,
+      emailTo: CAPTURA_COPY_EMAIL,
+      protocolMessage: CAPTURA_PROTOCOL_MESSAGE,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      calendarEmbedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+      state: buildFrontendState(req.user)
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -3413,22 +3997,45 @@ app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async
   res.json({ ok: true, id: txId, total_venta: totalVenta, gcalSync, state: buildFrontendState(req.user) });
 });
 
-app.post('/api/webhooks/sync', requireAuth, (req, res) => {
-  const { unit, count } = req.body || {};
-  const targetUnit = unit || 'Matriz';
+app.get('/api/calendar/config', requireAuth, (req, res) => {
+  res.json({
+    ok: true,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    embedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+    writeConfigured: !!serviceAccountMeta.loaded,
+    lastSync: lastGoogleCalendarSync
+  });
+});
+
+async function handleUnifiedCalendarSync(req, res) {
+  const { unit } = req.body || {};
+  const targetUnit = unit === 'Matriz' || unit === 'Sucursal' ? unit : 'Consolidado';
+  const syncResult = await syncAllWithUnifiedGoogleCalendar(unit === 'Matriz' || unit === 'Sucursal' ? unit : null);
+
+  const summaryDetail = syncResult.pull.ok
+    ? `Google Calendar unificado sincronizado (${syncResult.pull.totalInFeed} en feed .ics, ${syncResult.pull.imported} importados, ${syncResult.pushed} enviados a GCal)`
+    : `Sincronización .ics falló: ${syncResult.pull.error} (${syncResult.pushed} enviados a GCal)`;
+
   db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
-    new Date().toISOString(), targetUnit, 'webhook.batch.push', `Sincronizados ${count || 0} eventos de ${targetUnit} con enlaces Drive -> 200 OK`
+    new Date().toISOString(),
+    targetUnit,
+    syncResult.pull.ok ? 'gcal.ics.sync.ok' : 'gcal.ics.sync.error',
+    summaryDetail
   );
   recordActivityAndNotify(req.user, {
     unit: targetUnit,
     action: 'agenda.webhook.sync',
     entityType: 'calendar',
-    entityId: targetUnit,
-    detail: `Sincronización manual de agenda ${targetUnit} (${count || 0} eventos).`,
-    sendEmail: true
+    entityId: UNIFIED_GOOGLE_CALENDAR_ID,
+    detail: summaryDetail,
+    sendEmail: false
   });
-  res.json({ ok: true, state: buildFrontendState(req.user) });
-});
+  res.json({ ok: true, syncResult, state: buildFrontendState(req.user) });
+}
+
+app.post('/api/webhooks/sync', requireAuth, handleUnifiedCalendarSync);
+app.post('/api/calendar/sync-ics', requireAuth, handleUnifiedCalendarSync);
 
 app.post('/api/inventario/ajustar', requireAuth, requirePermission('verInventarioAmbasTiendas'), (req, res) => {
   const { sku, delta, unit, date } = req.body || {};
@@ -3640,6 +4247,11 @@ if (process.env.DISABLE_CRON !== '1') {
       new Date().toISOString(), `Cierre automático ejecutado para jornada ${today}`
     );
   }, { timezone: 'America/Mexico_City' }));
+
+  // Sincronización periódica automática cada 15 minutos con el calendario público unificado (.ics)
+  scheduledCrons.push(cron.schedule('*/15 * * * *', () => {
+    syncFromUnifiedGoogleCalendarIcs().catch(() => {});
+  }, { timezone: 'America/Mexico_City' }));
 }
 
 const sharedDeps = {
@@ -3668,6 +4280,11 @@ const sharedDeps = {
   sendNotificationEmail,
   dispatchWebPushForEvent,
   syncEventToGoogleCalendar,
+  syncFromUnifiedGoogleCalendarIcs,
+  syncAllWithUnifiedGoogleCalendar,
+  UNIFIED_GOOGLE_CALENDAR_ID,
+  UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
   uploadToGoogleDrive,
   REPORT_COPY_EMAIL,
   resolveOriginAddress,
@@ -3695,6 +4312,9 @@ if (process.env.DISABLE_CRON === '1') {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Servidor A.D.G. Muebles & Artesanías v5 Pro (Modo Dueño + Agentes 24/7 + Perfiles Especializados + Catálogo 3.0) activo en http://localhost:${PORT}`);
+    if (process.env.DISABLE_CRON !== '1') {
+      setTimeout(() => { syncFromUnifiedGoogleCalendarIcs().catch(() => {}); }, 2500);
+    }
   });
 }
 
@@ -3717,5 +4337,11 @@ module.exports = {
   DRIVER_VEHICLE,
   requireAuth,
   requirePermission,
-  requireAnyPermission
+  requireAnyPermission,
+  parseIcsEvents,
+  syncFromUnifiedGoogleCalendarIcs,
+  syncAllWithUnifiedGoogleCalendar,
+  UNIFIED_GOOGLE_CALENDAR_ID,
+  UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  UNIFIED_GOOGLE_CALENDAR_EMBED_URL
 };
