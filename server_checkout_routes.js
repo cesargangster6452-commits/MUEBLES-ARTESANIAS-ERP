@@ -6,7 +6,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
     db,
     runTransaction,
     BRANCH_LOCATIONS,
-    resolveOriginAddress,
+    resolvePickupLocation,
     defaultChecklistForTitle,
     syncEventToGoogleCalendar,
     sendNotificationEmail,
@@ -14,8 +14,29 @@ module.exports = function registerCheckoutRoutes(app, deps) {
     recordActivityAndNotify,
     REPORT_COPY_EMAIL,
     autoQueueWorkshopReplenishments,
-    getTlaxcalaDateStr
+    getTlaxcalaDateStr,
+    getTlaxcalaTimestampStr,
+    escapeHtml
   } = deps;
+
+  const esc = typeof escapeHtml === 'function'
+    ? escapeHtml
+    : (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const nowTs = () => (typeof getTlaxcalaTimestampStr === 'function' ? getTlaxcalaTimestampStr() : new Date().toISOString().slice(0, 19));
+
+  function getPublicAdvisorSettings() {
+    let layawayPct = 30;
+    let whatsappPhone = '';
+    try {
+      const row = db.prepare("SELECT thresholds_json FROM agent_configs WHERE agent_id = 'public_advisor'").get();
+      if (row && row.thresholds_json) {
+        const t = JSON.parse(row.thresholds_json);
+        if (Number(t.layawayPct) >= 5 && Number(t.layawayPct) <= 90) layawayPct = Number(t.layawayPct);
+        if (t.whatsappPhone) whatsappPhone = String(t.whatsappPhone).replace(/\D/g, '');
+      }
+    } catch (_) {}
+    return { layawayPct, whatsappPhone };
+  }
 
   function inferStoreUnit(item, requestedUnit) {
     if (requestedUnit === 'Matriz' || requestedUnit === 'Sucursal') return requestedUnit;
@@ -45,23 +66,57 @@ module.exports = function registerCheckoutRoutes(app, deps) {
     }
   }
 
-  // 1. Catálogo Público (accesible desde "Ver Catálogos" en el Intro Splash sin iniciar sesión)
+  // 1. Catálogo Público (STRICTLY Disponible + ZERO layaway_* / created_by PII!)
   app.get('/api/public/catalog', (req, res) => {
     try {
-      let items = db.prepare('SELECT * FROM catalog_items ORDER BY updated_at DESC, id ASC').all();
+      let items = db.prepare(`
+        SELECT
+          id, sku, title, category, description, price,
+          stock_matriz, stock_sucursal, stock_bodega, stock_tlaloc,
+          pickup_location, image_url, folder_status, updated_at
+        FROM catalog_items
+        WHERE folder_status = 'Disponible'
+        ORDER BY updated_at DESC, id ASC
+      `).all();
+
       if (!items.length) {
         const fallbackPath = path.join(__dirname, 'data', 'real_catalog.json');
         if (fs.existsSync(fallbackPath)) {
-          items = JSON.parse(fs.readFileSync(fallbackPath, 'utf8'));
+          const raw = JSON.parse(fs.readFileSync(fallbackPath, 'utf8'));
+          items = raw
+            .filter((c) => !c.folder_status || c.folder_status === 'Disponible')
+            .map((c) => ({
+              id: c.id,
+              sku: c.sku || '',
+              title: c.title || '',
+              category: c.category || 'Muebles',
+              description: c.description || '',
+              price: Number(c.price || 0),
+              stock_matriz: Number(c.stock_matriz || 0),
+              stock_sucursal: Number(c.stock_sucursal || 0),
+              stock_bodega: Number(c.stock_bodega || 0),
+              stock_tlaloc: Number(c.stock_tlaloc || 0),
+              pickup_location: c.pickup_location || '',
+              image_url: c.image_url || '',
+              folder_status: 'Disponible',
+              updated_at: c.updated_at || ''
+            }));
         }
       }
+
+      const { layawayPct, whatsappPhone } = getPublicAdvisorSettings();
+      const waMatriz = (process.env.STORE_WHATSAPP_MATRIZ || '').replace(/\D/g, '') || whatsappPhone;
+      const waSucursal = (process.env.STORE_WHATSAPP_SUCURSAL || '').replace(/\D/g, '') || whatsappPhone;
+
       res.json({
         ok: true,
         items,
+        layawayPct,
         branches: BRANCH_LOCATIONS,
         whatsapp: {
-          Matriz: (process.env.STORE_WHATSAPP_MATRIZ || '').replace(/\D/g, ''),
-          Sucursal: (process.env.STORE_WHATSAPP_SUCURSAL || '').replace(/\D/g, '')
+          Matriz: waMatriz,
+          Sucursal: waSucursal,
+          oficial: whatsappPhone || waMatriz || waSucursal
         }
       });
     } catch (err) {
@@ -69,7 +124,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
     }
   });
 
-  // 2. Compra / Apartado Directo desde Catálogo (Lightbox -> Entrega a Domicilio / Recoger en Tienda -> Confirmación)
+  // 2. Compra / Apartado Directo desde Catálogo (con candados $0, Disponible, stock y anticipo mínimo)
   app.post('/api/catalog/checkout', async (req, res) => {
     try {
       const body = req.body || {};
@@ -78,6 +133,23 @@ module.exports = function registerCheckoutRoutes(app, deps) {
 
       const item = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(itemId);
       if (!item) return res.status(404).json({ ok: false, error: 'Artículo no encontrado en el catálogo.' });
+
+      // Guard 1: Only Disponible items can be checked out (409 on Apartado/Vendido)
+      if (item.folder_status !== 'Disponible') {
+        return res.status(409).json({
+          ok: false,
+          error: `Este artículo ya se encuentra en estado "${item.folder_status}" y no está disponible para compra o apartado directo.`
+        });
+      }
+
+      // Guard 2: Reject $0 / unpriced items (400)
+      const unitPrice = Number(item.price || 0);
+      if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Este artículo aún requiere cotización de Precio de Tienda por WhatsApp antes de completar compra o apartado.'
+        });
+      }
 
       const rawType = body.order_type || body.movement_type;
       const orderType = rawType === 'Apartado' ? 'Apartado' : 'Venta';
@@ -91,7 +163,11 @@ module.exports = function registerCheckoutRoutes(app, deps) {
       const paymentMethod = ['Efectivo', 'Tarjeta', 'Transferencia'].includes(body.payment_method)
         ? body.payment_method
         : 'Transferencia';
-      const quantity = Math.max(1, Number(body.quantity || 1) || 1);
+      const rawQty = Number(body.quantity ?? 1);
+      if (!Number.isFinite(rawQty) || rawQty < 1 || !Number.isInteger(rawQty)) {
+        return res.status(400).json({ ok: false, error: 'La cantidad debe ser un número entero mayor o igual a 1.' });
+      }
+      const quantity = rawQty;
       const notes = String(body.notes || '').trim();
 
       if (!clientName) {
@@ -104,9 +180,48 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         return res.status(400).json({ ok: false, error: 'Por favor ingresa la dirección completa de entrega.' });
       }
 
+      // Guard 3: Stock availability check across all 4 locations
+      const totalStock =
+        Math.max(0, Number(item.stock_matriz || 0)) +
+        Math.max(0, Number(item.stock_sucursal || 0)) +
+        Math.max(0, Number(item.stock_bodega || 0)) +
+        Math.max(0, Number(item.stock_tlaloc || 0));
+      if (quantity > Math.max(1, totalStock)) {
+        return res.status(400).json({
+          ok: false,
+          error: `Stock insuficiente: solicitaste ${quantity} pieza(s) y actualmente hay ${totalStock} disponible(s).`
+        });
+      }
+
+      const { layawayPct, whatsappPhone } = getPublicAdvisorSettings();
+      const totalAmount = unitPrice * quantity;
+      const minDeposit = Math.round(totalAmount * (layawayPct / 100));
+
+      let depositAmount = totalAmount;
+      if (isApartado) {
+        if (body.deposit_amount !== undefined && body.deposit_amount !== null && body.deposit_amount !== '') {
+          const parsedDep = Number(body.deposit_amount);
+          if (!Number.isFinite(parsedDep) || parsedDep <= 0) {
+            return res.status(400).json({ ok: false, error: 'El anticipo de apartado debe ser un monto positivo.' });
+          }
+          if (parsedDep < minDeposit) {
+            return res.status(400).json({
+              ok: false,
+              error: `El anticipo mínimo de apartado es ${layawayPct}% ($${minDeposit.toLocaleString('es-MX')} MXN).`
+            });
+          }
+          depositAmount = Math.min(totalAmount, parsedDep);
+        } else {
+          depositAmount = minDeposit;
+        }
+      }
+      const balanceDue = Math.max(0, totalAmount - depositAmount);
+
       const storeUnit = inferStoreUnit(item, body.store_unit);
       const storeInfo = BRANCH_LOCATIONS[storeUnit] || BRANCH_LOCATIONS.Matriz;
       const dispatchOrigin = storeInfo.name;
+      const pickupLocation = item.pickup_location ||
+        (typeof resolvePickupLocation === 'function' ? resolvePickupLocation(item.sku || item.title, storeUnit) : (storeUnit === 'Sucursal' ? 'Sucursal Centro' : 'Sucursal Matriz'));
       const finalAddress = isDelivery ? deliveryAddress : storeInfo.address;
 
       const fmtDate = typeof getTlaxcalaDateStr === 'function' ? getTlaxcalaDateStr : (d) => d.toISOString().slice(0, 10);
@@ -114,13 +229,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
       const tomorrowIso = fmtDate(new Date(Date.now() + 86400000));
       const dueDateIso = fmtDate(new Date(Date.now() + 30 * 86400000));
       const scheduledDate = String(body.delivery_date || (isDelivery ? tomorrowIso : todayIso)).slice(0, 10);
-
-      const unitPrice = Number(item.price || 0);
-      const totalAmount = unitPrice * quantity;
-      const depositAmount = isApartado
-        ? Math.min(totalAmount, Number(body.deposit_amount || Math.round(totalAmount * 0.3)))
-        : totalAmount;
-      const balanceDue = Math.max(0, totalAmount - depositAmount);
+      const txTimestamp = nowTs();
 
       const seq = String((registerCheckoutRoutes._seq = ((registerCheckoutRoutes._seq || 0) + 1) % 100)).padStart(2, '0');
       const suffix = `${Date.now().toString().slice(-6)}${seq}`;
@@ -146,7 +255,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           orderId,
-          new Date().toISOString().slice(0, 19),
+          txTimestamp,
           item.image_url || '',
           storeUnit,
           clientName,
@@ -182,7 +291,6 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         );
 
         if (isApartado) {
-          const nowIso = new Date().toISOString();
           db.prepare(`
             UPDATE catalog_items SET
               folder_status = 'Apartado',
@@ -192,7 +300,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
           `).run(
             noteNumber, clientName, clientPhone, depositAmount,
             todayIso, dueDateIso, notes || item.description || '',
-            nowIso, item.id
+            txTimestamp, item.id
           );
           if (depositAmount > 0) {
             db.prepare(`
@@ -205,24 +313,37 @@ module.exports = function registerCheckoutRoutes(app, deps) {
               item.image_url || '',
               `Anticipo inicial checkout (${noteNumber})`,
               actor ? actor.display_name : clientName,
-              nowIso
+              txTimestamp
             );
           }
         } else {
-          const newStockM = storeUnit === 'Matriz' ? Math.max(0, Number(item.stock_matriz || 0) - quantity) : Number(item.stock_matriz || 0);
-          const newStockS = storeUnit === 'Sucursal' ? Math.max(0, Number(item.stock_sucursal || 0) - quantity) : Number(item.stock_sucursal || 0);
-          const newStatus = (newStockM + newStockS) <= 0 ? 'Vendido' : 'Disponible';
+          let rem = quantity;
+          let newStockM = Number(item.stock_matriz || 0);
+          let newStockS = Number(item.stock_sucursal || 0);
+          let newStockB = Number(item.stock_bodega || 0);
+          let newStockT = Number(item.stock_tlaloc || 0);
+
+          const orderCols = storeUnit === 'Sucursal'
+            ? ['S', 'M', 'B', 'T']
+            : ['M', 'S', 'B', 'T'];
+          for (const col of orderCols) {
+            if (rem <= 0) break;
+            if (col === 'M' && newStockM > 0) { const take = Math.min(rem, newStockM); newStockM -= take; rem -= take; }
+            if (col === 'S' && newStockS > 0) { const take = Math.min(rem, newStockS); newStockS -= take; rem -= take; }
+            if (col === 'B' && newStockB > 0) { const take = Math.min(rem, newStockB); newStockB -= take; rem -= take; }
+            if (col === 'T' && newStockT > 0) { const take = Math.min(rem, newStockT); newStockT -= take; rem -= take; }
+          }
+          const newStatus = (newStockM + newStockS + newStockB + newStockT) <= 0 ? 'Vendido' : 'Disponible';
           db.prepare(`
             UPDATE catalog_items
-            SET stock_matriz = ?, stock_sucursal = ?, folder_status = ?, updated_at = ?
+            SET stock_matriz = ?, stock_sucursal = ?, stock_bodega = ?, stock_tlaloc = ?, folder_status = ?, updated_at = ?
             WHERE id = ?
-          `).run(newStockM, newStockS, newStatus, new Date().toISOString(), item.id);
+          `).run(newStockM, newStockS, newStockB, newStockT, newStatus, txTimestamp, item.id);
           if (item.sku) {
             db.prepare(`UPDATE inventory SET ${stockCol} = MAX(0, ${stockCol} - ?) WHERE sku = ?`).run(quantity, item.sku);
           }
         }
 
-        // Agendar en Calendario Operativo y preparar sincronización a Google Calendar (Matriz o Sucursal)
         const evId = `EV-${suffix}`;
         const evType = isDelivery ? 'Entrega' : 'Salida';
         const evTitle = `${isApartado ? '📌 APARTADO' : '🛒 VENDIDO'} (${noteNumber} · ${deliveryMode}): ${item.title} ×${quantity}`;
@@ -241,20 +362,21 @@ module.exports = function registerCheckoutRoutes(app, deps) {
           receipt_image_url: item.image_url || '',
           catalog_image_url: item.image_url || '',
           transaction_id: orderId,
-          dispatch_origin: dispatchOrigin
+          dispatch_origin: dispatchOrigin,
+          pickup_location: pickupLocation
         };
 
         db.prepare(`
           INSERT INTO calendar_events (
             id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
             decoracion_detalle, receipt_image_url, catalog_image_url, transaction_id, dispatch_origin,
-            client_phone, checklist_json, balance_to_collect
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            pickup_location, client_phone, checklist_json, balance_to_collect
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           mainEv.id, mainEv.unit, mainEv.type, mainEv.date, mainEv.title, mainEv.client, mainEv.address,
           mainEv.amount, mainEv.deposit_amount, mainEv.note_number, mainEv.decoracion_detalle,
           mainEv.receipt_image_url, mainEv.catalog_image_url, mainEv.transaction_id, mainEv.dispatch_origin,
-          clientPhone, defaultChecklistForTitle(item.title, notes), balanceDue
+          mainEv.pickup_location, clientPhone, defaultChecklistForTitle(item.title, notes), balanceDue
         );
         eventsToSync.push(mainEv);
 
@@ -280,13 +402,13 @@ module.exports = function registerCheckoutRoutes(app, deps) {
             INSERT INTO calendar_events (
               id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
               decoracion_detalle, receipt_image_url, catalog_image_url, transaction_id, dispatch_origin,
-              client_phone, balance_to_collect
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              pickup_location, client_phone, balance_to_collect
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
             expEv.id, expEv.unit, expEv.type, expEv.date, expEv.title, expEv.client, expEv.address,
             expEv.amount, expEv.deposit_amount, expEv.note_number, expEv.decoracion_detalle,
             expEv.receipt_image_url, expEv.catalog_image_url, expEv.transaction_id, expEv.dispatch_origin,
-            clientPhone, 0
+            pickupLocation, clientPhone, 0
           );
           eventsToSync.push(expEv);
         }
@@ -309,14 +431,13 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         }
 
         db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
-          new Date().toISOString(),
+          txTimestamp,
           storeUnit,
           isApartado ? 'catalogo.app.apartado' : 'catalogo.app.vendido',
           `${orderId} | ${item.title} ×${quantity} | ${deliveryMode} | Cliente: ${clientName} (${clientPhone}) | ${finalAddress}`
         );
       });
 
-      // 3 & 4. Construir resumen detallado y ejecutar Google Calendar + Push + SendGrid EN PARALELO (sin bloquear ni hacer timeout)
       const statusTag = isApartado ? 'APARTADO' : 'VENDIDO';
       const detailSummary = [
         `🚨 ${statusTag} DESDE CATÁLOGO APP (${orderId} / ${noteNumber})`,
@@ -335,20 +456,20 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         <div style="font-family:Inter,Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #cbd5e1;border-radius:14px;overflow:hidden;">
           <div style="background:linear-gradient(135deg,#0f172a,#1e1b4b);color:#fff;padding:20px 24px;">
             <p style="margin:0;font-size:12px;letter-spacing:1.5px;color:#38bdf8;text-transform:uppercase;">A.D.G. Muebles &amp; Artesanías · Alerta de Tienda</p>
-            <h2 style="margin:6px 0 0;font-size:20px;">🚨 ${statusTag} — ${item.title}</h2>
+            <h2 style="margin:6px 0 0;font-size:20px;">🚨 ${esc(statusTag)} — ${esc(item.title)}</h2>
           </div>
           <div style="padding:20px 24px;color:#0f172a;font-size:14px;line-height:1.6;">
-            <p><strong>Folio:</strong> ${orderId} (${noteNumber})</p>
-            <p><strong>Tienda de Origen:</strong> ${dispatchOrigin} (${storeUnit})</p>
-            <p><strong>Modalidad:</strong> ${deliveryMode}</p>
-            <p><strong>Fecha Agendada en Google Calendar:</strong> ${scheduledDate}</p>
+            <p><strong>Folio:</strong> ${esc(orderId)} (${esc(noteNumber)})</p>
+            <p><strong>Tienda de Origen:</strong> ${esc(dispatchOrigin)} (${esc(storeUnit)})</p>
+            <p><strong>Modalidad:</strong> ${esc(deliveryMode)}</p>
+            <p><strong>Fecha Agendada en Google Calendar:</strong> ${esc(scheduledDate)}</p>
             <hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0;" />
-            <p><strong>Cliente:</strong> ${clientName}</p>
-            <p><strong>Teléfono:</strong> ${clientPhone}</p>
-            <p><strong>${isDelivery ? 'Dirección de Entrega' : 'Dirección de Tienda para Recoger'}:</strong> ${finalAddress}</p>
-            <p><strong>Total:</strong> $${totalAmount.toLocaleString('es-MX')} MXN (${paymentMethod})</p>
-            ${isApartado ? `<p><strong>Anticipo:</strong> $${depositAmount.toLocaleString('es-MX')} MXN · <strong>Saldo:</strong> $${balanceDue.toLocaleString('es-MX')} MXN (Vence: ${dueDateIso})</p>` : ''}
-            ${notes ? `<p><strong>Notas del Cliente:</strong> ${notes}</p>` : ''}
+            <p><strong>Cliente:</strong> ${esc(clientName)}</p>
+            <p><strong>Teléfono:</strong> ${esc(clientPhone)}</p>
+            <p><strong>${isDelivery ? 'Dirección de Entrega' : 'Dirección de Tienda para Recoger'}:</strong> ${esc(finalAddress)}</p>
+            <p><strong>Total:</strong> $${totalAmount.toLocaleString('es-MX')} MXN (${esc(paymentMethod)})</p>
+            ${isApartado ? `<p><strong>Anticipo:</strong> $${depositAmount.toLocaleString('es-MX')} MXN · <strong>Saldo:</strong> $${balanceDue.toLocaleString('es-MX')} MXN (Vence: ${esc(dueDateIso)})</p>` : ''}
+            ${notes ? `<p><strong>Notas del Cliente:</strong> ${esc(notes)}</p>` : ''}
           </div>
         </div>
       `;
@@ -392,7 +513,6 @@ module.exports = function registerCheckoutRoutes(app, deps) {
       const pushSent = pushSettled.status === 'fulfilled' ? pushSettled.value : 0;
       const emailStatus = emailSettled.status === 'fulfilled' ? emailSettled.value : 'timeout_o_error';
 
-      // 5. Enlace WhatsApp listo para enviar
       const originUrl = `${req.protocol}://${req.get('host')}`;
       const imageFullUrl = item.image_url && item.image_url.startsWith('http')
         ? item.image_url
@@ -414,7 +534,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
 
       const storeWaPhone = (storeUnit === 'Sucursal'
         ? process.env.STORE_WHATSAPP_SUCURSAL
-        : process.env.STORE_WHATSAPP_MATRIZ) || '';
+        : process.env.STORE_WHATSAPP_MATRIZ) || whatsappPhone || '';
       const cleanWaPhone = storeWaPhone.replace(/\D/g, '');
       const whatsappUrl = `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(whatsappLines)}`;
 
@@ -431,6 +551,7 @@ module.exports = function registerCheckoutRoutes(app, deps) {
         totalAmount,
         depositAmount,
         balanceDue,
+        layawayPct,
         pushSent,
         emailStatus,
         gcalResults,

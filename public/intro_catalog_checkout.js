@@ -1,10 +1,12 @@
 /* ==========================================================================
-   A.D.G. MUEBLES & ARTESANÍAS — CLIENT CATALOG, LIGHTBOX, CHECKOUT & UPLOAD
+   A.D.G. MUEBLES & ARTESANÍAS — CLIENT DIGITAL CATALOG, LIGHTBOX & CHECKOUT
    ========================================================================== */
 (function () {
   'use strict';
 
   let publicCatalogCache = [];
+  let publicLayawayPct = 30;
+  let publicWhatsapp = { Matriz: '', Sucursal: '', oficial: '' };
   let publicBranches = {
     Matriz: { name: 'Sucursal Matriz', address: 'Avenida Juárez esq. 2 de Abril, Apizaco, Tlaxcala' },
     Sucursal: { name: 'Sucursal Centro', address: 'Calle Xicohténcatl 701, Apizaco Centro, Tlaxcala' }
@@ -37,6 +39,15 @@
     return '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   }
 
+  function getTlaxcalaDateStr(offsetDays = 0) {
+    try {
+      const dt = new Date(Date.now() + offsetDays * 86400000);
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(dt);
+    } catch (_) {
+      return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
+    }
+  }
+
   function notifyToast(msg, type) {
     if (typeof window.showAdgToast === 'function') {
       window.showAdgToast(msg, type);
@@ -46,7 +57,7 @@
     if (!stack) {
       stack = document.createElement('div');
       stack.id = 'toast-container';
-      stack.className = 'fixed bottom-5 right-5 z-[100] space-y-2 max-w-sm';
+      stack.className = 'fixed bottom-5 right-5 z-[9900] space-y-2 max-w-sm';
       document.body.appendChild(stack);
     }
     const el = document.createElement('div');
@@ -70,6 +81,13 @@
     const txt = `${item.title || ''} ${item.description || ''}`.toLowerCase();
     if (txt.includes('sucursal') && !txt.includes('matriz')) return 'Sucursal';
     return 'Matriz';
+  }
+
+  function buildQuoteWaUrl(item) {
+    const store = inferItemStore(item);
+    const phone = String(publicWhatsapp.oficial || publicWhatsapp[store] || publicWhatsapp.Matriz || '').replace(/\D/g, '');
+    const msg = `Hola A.D.G. Muebles & Artesanías, me gustaría cotizar el Precio de Tienda y disponibilidad de: ${item.title}${item.sku ? ` (${item.sku})` : ''}.`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
   }
 
   // ========================================================================
@@ -148,6 +166,8 @@
       const data = await res.json();
       if (data && data.ok) {
         publicCatalogCache = data.items || [];
+        if (Number(data.layawayPct) >= 5) publicLayawayPct = Number(data.layawayPct);
+        if (data.whatsapp) publicWhatsapp = data.whatsapp;
         if (data.branches) publicBranches = data.branches;
       }
     } catch (err) {
@@ -160,9 +180,11 @@
   function exitClientCatalogMode() {
     isClientCatalogMode = false;
     document.getElementById('adg-client-catalog-view')?.classList.add('hidden');
-    const appHeader = document.getElementById('app-header');
-    const isLoggedIn = appHeader && !appHeader.classList.contains('hidden');
-    if (!isLoggedIn) {
+    const isLoggedIn = Boolean(sessionStorage.getItem('adg_erp_token') || (typeof window.ADG_BRIDGE?.isAuthenticated === 'function' && window.ADG_BRIDGE.isAuthenticated()));
+    if (isLoggedIn) {
+      document.getElementById('app-header')?.classList.remove('hidden');
+      document.getElementById('app-main')?.classList.remove('hidden');
+    } else {
       document.getElementById('login-screen')?.classList.remove('hidden');
     }
   }
@@ -170,7 +192,6 @@
   function renderClientCatalogGrid() {
     if (!isClientCatalogMode) return;
 
-    // Solo mostrar artículos disponibles al cliente (sin apartados, vendidos ni datos internos)
     const availableItems = (publicCatalogCache || []).filter((i) => i.folder_status === 'Disponible');
 
     const catSel = document.getElementById('adg-client-category');
@@ -187,7 +208,7 @@
 
     const filtered = availableItems.filter((it) => {
       if (catFilter !== 'Todas' && it.category !== catFilter) return false;
-      if (q && !`${it.title} ${it.category} ${it.description}`.toLowerCase().includes(q)) return false;
+      if (q && !`${it.title} ${it.sku || ''} ${it.category} ${it.description}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -199,31 +220,40 @@
       return;
     }
 
-    grid.innerHTML = filtered.map((it) => `
-      <div class="card overflow-hidden flex flex-col" data-catalog-card-id="${esc(it.id)}">
-        <div class="relative h-56 bg-slate-900 overflow-hidden adg-zoomable-wrap" data-open-lightbox="${esc(it.id)}">
-          <img src="${esc(it.image_url)}" alt="${esc(it.title)}" class="w-full h-full object-cover" />
-          <div class="absolute top-2.5 left-2.5">
-            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-black/70 text-slate-200 border border-white/15">${esc(it.category)}</span>
-          </div>
-          <span class="adg-zoom-pill">🔍 Ampliar / Comprar</span>
-        </div>
-        <div class="p-4 flex-1 flex flex-col justify-between gap-3">
-          <div class="space-y-1.5">
-            <div class="flex items-start justify-between gap-2">
-              <h3 class="text-sm font-bold text-white leading-snug">${esc(it.title)}</h3>
-              <span class="text-base font-extrabold text-cyan-300 whitespace-nowrap">${fmtMXN(it.price)}</span>
+    grid.innerHTML = filtered.map((it) => {
+      const hasPrice = Number(it.price) > 0;
+      const priceDisplay = hasPrice
+        ? `<span class="text-base font-extrabold text-cyan-300 whitespace-nowrap">${fmtMXN(it.price)}</span>`
+        : `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 whitespace-nowrap">Cotizar precio</span>`;
+      const pillLabel = hasPrice ? '🔍 Ampliar / Comprar' : '🔍 Ver Foto / Cotizar';
+      const btnLabel = hasPrice ? '🔍 Ver en Grande y Comprar' : '💬 Ver Foto y Cotizar Precio';
+
+      return `
+        <div class="card overflow-hidden flex flex-col" data-catalog-card-id="${esc(it.id)}">
+          <div class="relative h-56 bg-slate-900 overflow-hidden adg-zoomable-wrap" data-open-lightbox="${esc(it.id)}">
+            <img src="${esc(it.image_url)}" alt="${esc(it.title)}" class="w-full h-full object-cover" />
+            <div class="absolute top-2.5 left-2.5">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-black/70 text-slate-200 border border-white/15">${esc(it.category)}</span>
             </div>
-            <p class="text-xs text-slate-300">${esc(it.description || 'Mueble / Artesanía A.D.G.')}</p>
+            <span class="adg-zoom-pill">${pillLabel}</span>
           </div>
-          <div class="pt-2 border-t border-white/10">
-            <button type="button" data-open-lightbox="${esc(it.id)}" class="btn-neon w-full py-2.5 text-xs font-bold">
-              🔍 Ver en Grande y Comprar
-            </button>
+          <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-sm font-bold text-white leading-snug">${esc(it.title)}</h3>
+                ${priceDisplay}
+              </div>
+              <p class="text-xs text-slate-300">${esc(it.description || 'Mueble / Artesanía A.D.G.')}</p>
+            </div>
+            <div class="pt-2 border-t border-white/10">
+              <button type="button" data-open-lightbox="${esc(it.id)}" class="btn-neon w-full py-2.5 text-xs font-bold">
+                ${btnLabel}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 
   // ========================================================================
@@ -259,6 +289,7 @@
 
   function closeLightbox() {
     document.getElementById('adg-product-lightbox')?.classList.add('hidden');
+    window.dispatchEvent(new CustomEvent('adg:lightbox-changed', { detail: { open: false } }));
   }
 
   function findCatalogItemById(itemId) {
@@ -279,6 +310,8 @@
       const data = await res.json();
       if (data && data.ok) {
         publicCatalogCache = data.items || [];
+        if (Number(data.layawayPct) >= 5) publicLayawayPct = Number(data.layawayPct);
+        if (data.whatsapp) publicWhatsapp = data.whatsapp;
         if (data.branches) publicBranches = data.branches;
         return findCatalogItemById(itemId);
       }
@@ -292,7 +325,7 @@
     if (!item) return;
 
     activeLightboxItem = item;
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const tomorrow = getTlaxcalaDateStr(1);
     checkoutDraft = {
       orderType: 'Venta',
       deliveryMode: 'Entrega a domicilio',
@@ -308,14 +341,16 @@
 
     renderLightboxStep1();
     document.getElementById('adg-product-lightbox').classList.remove('hidden');
+    window.dispatchEvent(new CustomEvent('adg:lightbox-changed', { detail: { open: true } }));
   }
 
-  // PASO 1: Imagen en Grande + Botón "Comprar" (y "Apartar")
+  // PASO 1: Imagen en Grande + Comprar / Apartar (solo si price > 0) o Cotizar WhatsApp ($0)
   function renderLightboxStep1() {
     const it = activeLightboxItem;
     document.getElementById('lb-step-badge').textContent = `${it.category || 'Catálogo A.D.G.'} · Vista Ampliada`;
     document.getElementById('lb-header-title').textContent = it.title;
     const isAvailable = it.folder_status === 'Disponible';
+    const hasPrice = Number(it.price) > 0;
     const inferredStore = inferItemStore(it);
 
     const internalStockBadges = isClientCatalogMode
@@ -326,6 +361,23 @@
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-300">Origen: ${inferredStore}</span>
       `;
 
+    const actionButtonsHtml = !isAvailable
+      ? `<span class="px-4 py-2 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold text-amber-300">No disponible actualmente</span>`
+      : hasPrice
+        ? `
+          <button type="button" id="lb-btn-comprar" class="btn-neon min-h-[44px] px-6 py-3 text-sm font-extrabold">
+            🛒 Comprar
+          </button>
+          <button type="button" id="lb-btn-apartar" class="min-h-[44px] px-5 py-3 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/50 text-purple-200 text-sm font-bold cursor-pointer transition">
+            📌 Apartar (${publicLayawayPct}%)
+          </button>
+        `
+        : `
+          <a href="${esc(buildQuoteWaUrl(it))}" target="_blank" rel="noopener noreferrer" id="lb-btn-quote-wa" class="min-h-[44px] inline-flex items-center justify-center px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition">
+            💬 Cotizar precio por WhatsApp
+          </a>
+        `;
+
     document.getElementById('lb-body').innerHTML = `
       <div class="space-y-4">
         <div class="lb-image-stage rounded-2xl border border-white/10">
@@ -334,7 +386,10 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-900/80 border border-white/10">
           <div class="space-y-1">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-xl font-extrabold text-cyan-300">${fmtMXN(it.price)} MXN</span>
+              ${hasPrice
+                ? `<span class="text-xl font-extrabold text-cyan-300">${fmtMXN(it.price)} MXN</span>`
+                : `<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-400/40">💬 Cotizar precio</span>`
+              }
               ${internalStockBadges}
             </div>
             <p class="text-xs text-slate-300">${esc(it.description || 'Mueble / Artesanía oficial A.D.G.')}</p>
@@ -343,18 +398,7 @@
             <button type="button" id="lb-btn-try-in-room" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-200 text-sm font-bold cursor-pointer transition">
               🏠 Pruébalo en tu Sala
             </button>
-            ${isAvailable ? `
-              <button type="button" id="lb-btn-comprar" class="btn-neon min-h-[44px] px-6 py-3 text-sm font-extrabold">
-                🛒 Comprar
-              </button>
-              <button type="button" id="lb-btn-apartar" class="min-h-[44px] px-5 py-3 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/50 text-purple-200 text-sm font-bold cursor-pointer transition">
-                📌 Apartar
-              </button>
-            ` : `
-              <span class="px-4 py-2 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold text-amber-300">
-                No disponible actualmente
-              </span>
-            `}
+            ${actionButtonsHtml}
           </div>
         </div>
       </div>
@@ -520,7 +564,7 @@
     const isDelivery = checkoutDraft.deliveryMode === 'Entrega a domicilio';
     const storeInfo = publicBranches[checkoutDraft.storeUnit] || publicBranches.Matriz;
     const total = (Number(it.price) || 0) * checkoutDraft.quantity;
-    const deposit = isApt ? Math.round(total * 0.3) : total;
+    const deposit = isApt ? Math.round(total * (publicLayawayPct / 100)) : total;
 
     document.getElementById('lb-step-badge').textContent = 'Paso 3 de 3 · Pantalla de Compra';
     document.getElementById('lb-header-title').textContent = isApt ? 'Confirmar Apartado' : 'Confirmar Compra';
@@ -534,7 +578,7 @@
               <p class="text-base font-bold text-white">${esc(it.title)}</p>
               <p class="text-xs text-slate-300">Cantidad: <strong>${checkoutDraft.quantity}</strong> · Precio unitario: ${fmtMXN(it.price)}</p>
               <p class="text-lg font-extrabold text-cyan-300 mt-1">Total: ${fmtMXN(total)} MXN</p>
-              ${isApt ? `<p class="text-xs text-purple-300 font-semibold">Anticipo sugerido (30%): ${fmtMXN(deposit)} MXN · Saldo: ${fmtMXN(total - deposit)} MXN</p>` : ''}
+              ${isApt ? `<p class="text-xs text-purple-300 font-semibold">Anticipo mínimo (${publicLayawayPct}%): ${fmtMXN(deposit)} MXN · Saldo: ${fmtMXN(total - deposit)} MXN</p>` : ''}
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-white/10 text-xs">
@@ -748,6 +792,12 @@
     bindCatalogDelegation();
     bindModule1UploadButtons();
   }
+
+  window.ADG_CLIENT_CATALOG = {
+    closeLightbox,
+    exitClientCatalogMode,
+    openProductLightbox
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initAll);

@@ -61,7 +61,7 @@
 #adg-product-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 9600;
   background: rgba(4, 7, 15, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);

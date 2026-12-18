@@ -126,9 +126,9 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   transaction_id TEXT,
   dispatch_origin TEXT DEFAULT 'Matriz · Av. Juárez esq. 2 de Abril, Apizaco, Tlaxcala',
   special_dispatch INTEGER NOT NULL DEFAULT 0,
-  cargo_volume_m3 REAL DEFAULT 3.5,
-  cargo_length_m REAL DEFAULT 1.9,
-  cargo_height_m REAL DEFAULT 1.0,
+  cargo_volume_m3 REAL DEFAULT 0,
+  cargo_length_m REAL DEFAULT 0,
+  cargo_height_m REAL DEFAULT 0,
   assigned_driver TEXT DEFAULT 'conductor1',
   delivery_status TEXT DEFAULT 'Pendiente',
   client_phone TEXT DEFAULT '',
@@ -421,3 +421,24 @@ CREATE TABLE IF NOT EXISTS vidrios_inventory (
   notes TEXT DEFAULT '',
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS delivery_orders (
+  id TEXT PRIMARY KEY,
+  folio TEXT NOT NULL,
+  store_id TEXT NOT NULL DEFAULT 'MATRIZ',
+  order_date TEXT DEFAULT '',
+  delivery_date TEXT DEFAULT '',
+  customer_name TEXT NOT NULL DEFAULT 'Por confirmar',
+  order_json TEXT NOT NULL,
+  location_json TEXT NOT NULL,
+  calendar_json TEXT NOT NULL,
+  audit_valid INTEGER NOT NULL DEFAULT 1,
+  discrepancy_alert TEXT DEFAULT '',
+  erp_event_id TEXT DEFAULT '',
+  client_signature TEXT DEFAULT '',
+  driver_signature TEXT DEFAULT '',
+  created_by TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+

@@ -13,6 +13,16 @@
   }
 
   let activeFurn = { sku: '', title: 'Mueble A.D.G.', image_url: '', price: 0 };
+  let publicConfig = {
+    enabled: true,
+    name: 'Vendedor Público IA (Catálogo Digital)',
+    icon: '🛍️',
+    welcomeMessage: 'Consulta nuestros 651 Precios de Tienda oficiales, aparta con 30% o visualiza un mueble en tu habitación.',
+    layawayPct: 30,
+    whatsappPhone: '',
+    enableTryInRoom: true,
+    totalOfficialPrices: 651
+  };
 
   function isInsideInternalErp() {
     if (typeof window.ADG_BRIDGE?.isAuthenticated === 'function' && window.ADG_BRIDGE.isAuthenticated()) {
@@ -28,6 +38,11 @@
     return false;
   }
 
+  function isLightboxVisible() {
+    const lb = document.getElementById('adg-product-lightbox');
+    return !!(lb && !lb.classList.contains('hidden'));
+  }
+
   function syncFabVisibility() {
     const fab = document.getElementById('adg-ai-fab');
     const modal = document.getElementById('adg-ai-public-modal');
@@ -37,9 +52,57 @@
       if (modal && !modal.dataset.openedFromLightbox) {
         modal.classList.add('hidden');
       }
+      return;
+    }
+    if (isLightboxVisible() || publicConfig.enabled === false) {
+      fab.classList.add('hidden');
     } else {
       fab.classList.remove('hidden');
     }
+  }
+
+  function applyPublicConfigToUi() {
+    const titleEl = document.getElementById('addon-ai-title');
+    const welcomeEl = document.getElementById('addon-ai-welcome');
+    const roomSection = document.getElementById('addon-room-section');
+    const fab = document.getElementById('adg-ai-fab');
+    const pausedBanner = document.getElementById('addon-ai-paused');
+    const formEl = document.getElementById('addon-ai-form');
+
+    if (titleEl) {
+      titleEl.textContent = `${publicConfig.icon || '🛋️'} ${publicConfig.name || 'Asesor IA 24/7'} & "Pruébalo en tu Sala"`;
+    }
+    if (welcomeEl) {
+      welcomeEl.textContent = publicConfig.welcomeMessage || `Consulta nuestros ${publicConfig.totalOfficialPrices || 651} Precios de Tienda oficiales, aparta con ${publicConfig.layawayPct || 30}% o visualiza un mueble en tu habitación.`;
+    }
+    if (roomSection) {
+      roomSection.classList.toggle('hidden', publicConfig.enableTryInRoom === false);
+    }
+    if (fab) {
+      fab.textContent = publicConfig.enableTryInRoom === false
+        ? `💬 ${publicConfig.name || 'Vendedor IA'}`
+        : '💬 Vendedor IA + Pruébalo en tu Sala';
+    }
+    if (pausedBanner) {
+      pausedBanner.classList.toggle('hidden', publicConfig.enabled !== false);
+    }
+    if (formEl) {
+      formEl.classList.toggle('hidden', publicConfig.enabled === false);
+    }
+    syncFabVisibility();
+  }
+
+  async function refreshConfig() {
+    try {
+      const r = await fetch('/api/public/ai-config');
+      if (!r.ok) return publicConfig;
+      const data = await r.json();
+      if (data && data.ok) {
+        publicConfig = { ...publicConfig, ...data };
+        applyPublicConfigToUi();
+      }
+    } catch (_) {}
+    return publicConfig;
   }
 
   function updateSelectedFurnitureBanner() {
@@ -60,6 +123,7 @@
 
   function openTryInRoom(item = {}) {
     mountPublicAiTools();
+    refreshConfig();
     activeFurn = {
       sku: String(item.sku || '').trim(),
       title: String(item.title || 'Mueble A.D.G.').trim(),
@@ -87,7 +151,7 @@
     const fab = document.createElement('button');
     fab.id = 'adg-ai-fab';
     fab.type = 'button';
-    fab.className = 'fixed bottom-5 right-5 z-[9550] min-h-[44px] px-4 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 font-extrabold text-xs shadow-2xl hover:scale-105 transition cursor-pointer';
+    fab.className = 'fixed bottom-5 right-5 z-[9400] min-h-[44px] px-4 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 font-extrabold text-xs shadow-2xl hover:scale-105 transition cursor-pointer';
     fab.textContent = '💬 Vendedor IA + Pruébalo en tu Sala';
     document.body.appendChild(fab);
 
@@ -98,10 +162,14 @@
       <div class="bg-slate-900 border border-white/15 rounded-2xl max-w-3xl w-full p-4 sm:p-5 space-y-4 my-auto max-h-[92vh] overflow-y-auto text-white">
         <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
           <div>
-            <h3 class="text-base font-bold">🛋️ Asesor IA 24/7 &amp; "Pruébalo en tu Sala"</h3>
-            <p class="text-xs text-slate-400">Consulta nuestros 651 Precios de Tienda oficiales, aparta con 30% o visualiza un mueble en tu habitación.</p>
+            <h3 id="addon-ai-title" class="text-base font-bold">🛋️ Asesor IA 24/7 &amp; "Pruébalo en tu Sala"</h3>
+            <p id="addon-ai-welcome" class="text-xs text-slate-400">${esc(publicConfig.welcomeMessage)}</p>
           </div>
           <button type="button" id="btn-close-ai-pub" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">Cerrar ✕</button>
+        </div>
+
+        <div id="addon-ai-paused" class="hidden p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200">
+          ⏸️ El Vendedor Público IA está pausado temporalmente. Contáctanos directo por WhatsApp para cotizar cualquier mueble.
         </div>
 
         <form id="addon-ai-form" class="flex flex-col sm:flex-row gap-2">
@@ -132,6 +200,7 @@
     fab.addEventListener('click', () => {
       delete modal.dataset.openedFromLightbox;
       modal.classList.remove('hidden');
+      refreshConfig();
     });
     document.getElementById('btn-close-ai-pub').addEventListener('click', () => {
       delete modal.dataset.openedFromLightbox;
@@ -139,6 +208,12 @@
     });
     modal.addEventListener('click', (e) => {
       if (e.target === modal) {
+        delete modal.dataset.openedFromLightbox;
+        modal.classList.add('hidden');
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
         delete modal.dataset.openedFromLightbox;
         modal.classList.add('hidden');
       }
@@ -163,25 +238,31 @@
         if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo consultar al asesor.');
 
         const recs = Array.isArray(data.recommendations) ? data.recommendations : [];
-        const cards = recs.map((rec, i) => `
-          <div class="p-3 rounded-xl bg-slate-950 border border-white/10 flex flex-col justify-between gap-2">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-bold text-white leading-snug">${esc(rec.nombre || rec.title)}</div>
-                <div class="text-[11px] text-slate-400 mt-0.5">${esc(rec.clave || rec.sku)}${rec.medidas ? ` · ${esc(rec.medidas)} cm` : ''}</div>
-                <div class="text-[11px] text-emerald-300 mt-0.5">${esc(rec.stock_status || rec.stockLabel || '')}</div>
+        const fallbackPct = Number(data.layawayPct || publicConfig.layawayPct || 30);
+        const cards = recs.map((rec, i) => {
+          const pct = Number(rec.layawayPct || fallbackPct);
+          const dep = rec.layawayDeposit ?? rec.layaway30 ?? rec.deposit30 ?? Math.round((Number(rec.precio || rec.price) || 0) * (pct / 100));
+          const waHref = rec.whatsappUrl || rec.whatsapp_url || '#';
+          return `
+            <div class="p-3 rounded-xl bg-slate-950 border border-white/10 flex flex-col justify-between gap-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-bold text-white leading-snug">${esc(rec.nombre || rec.title)}</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">${esc(rec.clave || rec.sku)}${rec.medidas ? ` · ${esc(rec.medidas)} cm` : ''}</div>
+                  <div class="text-[11px] text-emerald-300 mt-0.5">${esc(rec.stock_status || rec.stockLabel || '')}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-extrabold text-amber-300 text-sm">${esc(mxn(rec.precio || rec.price))}</div>
+                  <div class="text-[10px] text-purple-300">Aparta ${pct}%: ${esc(mxn(dep))}</div>
+                </div>
               </div>
-              <div class="text-right shrink-0">
-                <div class="font-extrabold text-amber-300 text-sm">${esc(mxn(rec.precio || rec.price))}</div>
-                <div class="text-[10px] text-purple-300">Aparta 30%: ${esc(mxn(rec.layaway30 || rec.deposit30))}</div>
+              <div class="flex flex-wrap gap-1.5 pt-1 border-t border-white/5">
+                ${publicConfig.enableTryInRoom !== false ? `<button type="button" data-pick-i="${i}" class="addon-pick-furn flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold cursor-pointer">🏠 Ver en mi Sala</button>` : ''}
+                <a href="${esc(waHref)}" target="_blank" rel="noopener noreferrer" class="min-h-[38px] inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-bold">📲 WhatsApp</a>
               </div>
             </div>
-            <div class="flex flex-wrap gap-1.5 pt-1 border-t border-white/5">
-              <button type="button" data-pick-i="${i}" class="addon-pick-furn flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold cursor-pointer">🏠 Ver en mi Sala</button>
-              <a href="${esc(rec.whatsapp_url || '#')}" target="_blank" rel="noopener noreferrer" class="min-h-[38px] inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-bold">📲 WhatsApp</a>
-            </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
 
         out.innerHTML = `
           <div class="p-3 rounded-xl bg-slate-950/70 border border-cyan-400/25 text-slate-100 leading-relaxed">${esc(data.reply)}</div>
@@ -252,17 +333,20 @@
     });
 
     window.addEventListener('adg:auth-changed', syncFabVisibility);
+    window.addEventListener('adg:lightbox-changed', syncFabVisibility);
     const appMain = document.getElementById('app-main');
     if (appMain && typeof MutationObserver === 'function') {
       const obs = new MutationObserver(syncFabVisibility);
       obs.observe(appMain, { attributes: true, attributeFilter: ['class'] });
     }
     syncFabVisibility();
+    refreshConfig();
   }
 
   window.ADG_PUBLIC_AI = {
     openTryInRoom,
-    syncFabVisibility
+    syncFabVisibility,
+    refreshConfig
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountPublicAiTools);

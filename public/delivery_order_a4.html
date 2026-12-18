@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orden de Entrega - A.D.G. Muebles</title>
+<style>
+  :root {
+    --primary: #3c1210;
+    --tint: #f6efec;
+    --border: #d4c3bd;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { background: #e5e5e5; margin: 0; padding: 16px; color: #1f1f1f; }
+  .toolbar { max-width: 210mm; margin: 0 auto 12px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+  .toolbar-left { font-size: 12px; color: #3c1210; font-weight: 600; }
+  .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn { background: var(--primary); color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
+  .btn:hover { opacity: 0.92; }
+  .btn-secondary { background: #666; }
+  .btn-success { background: #15803d; }
+  .audit-banner {
+    max-width: 210mm; margin: 0 auto 10px; padding: 10px 14px; border-radius: 6px;
+    background: #fef2f2; border: 2px solid #dc2626; color: #991b1b; font-size: 12px; font-weight: 700; display: none;
+  }
+  .sheet {
+    width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff;
+    padding: 12mm; box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid var(--primary); padding-bottom: 8px; }
+  .header img { height: 58px; object-fit: contain; }
+  .store-info { text-align: center; flex: 1; padding: 0 10px; }
+  .store-info h1 { margin: 0; font-size: 14px; color: var(--primary); }
+  .store-info p { margin: 2px 0; font-size: 10px; color: #444; }
+  .folio-box { border: 2px solid var(--primary); background: var(--tint); padding: 6px 12px; text-align: center; border-radius: 4px; min-width: 96px; }
+  .folio-box span { display: block; font-size: 9px; font-weight: 700; color: var(--primary); }
+  .folio-box strong { font-size: 16px; color: var(--primary); }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 10.5px; }
+  th, td { border: 1px solid var(--border); padding: 5px 6px; text-align: left; vertical-align: top; }
+  th { background: var(--primary); color: #fff; font-size: 9.5px; text-transform: uppercase; }
+  .label-cell { background: var(--tint); font-weight: 700; color: var(--primary); width: 15%; }
+  .num-cell { text-align: right; white-space: nowrap; }
+  .map-links a { color: var(--primary); font-weight: 600; margin-right: 12px; text-decoration: underline; }
+
+  .bottom-split { display: flex; gap: 12px; margin-top: 10px; }
+  .obs-box { flex: 1.4; border: 1px solid var(--border); background: var(--tint); padding: 8px; font-size: 10px; border-radius: 4px; }
+  .obs-box h4 { margin: 0 0 4px; color: var(--primary); font-size: 10.5px; }
+  .totals-box { flex: 1; }
+  .totals-box table { margin-top: 0; }
+  .saldo-row td { background: var(--primary); color: #fff; font-weight: 700; font-size: 12px; }
+
+  .legal-text { font-size: 9.5px; font-weight: 700; text-align: center; margin: 12px 0 8px; color: var(--primary); text-transform: uppercase; }
+  .signatures { display: flex; gap: 16px; }
+  .sig-card { flex: 1; border: 1px solid var(--border); border-radius: 4px; padding: 6px; text-align: center; }
+  canvas.sig-pad { width: 100%; height: 95px; background: #fafafa; border: 1px dashed #bbb; touch-action: none; cursor: crosshair; display: block; }
+  .sig-label { font-size: 9.5px; font-weight: 700; color: var(--primary); margin-top: 4px; }
+  .clear-sig { font-size: 9px; color: #777; background: none; border: none; cursor: pointer; text-decoration: underline; margin-top: 2px; }
+
+  @media (max-width: 860px) {
+    body { padding: 8px; }
+    .sheet { width: 100%; min-height: auto; padding: 12px; }
+    .bottom-split, .signatures { flex-direction: column; }
+  }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .toolbar, .clear-sig, .audit-banner { display: none !important; }
+    .sheet { box-shadow: none; width: 100%; min-height: auto; padding: 8mm; }
+    @page { size: A4 portrait; margin: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="toolbar-left" id="toolbarStatus">📄 Orden de Entrega A4 · A.D.G. Muebles &amp; Artesanías</div>
+  <div class="toolbar-actions">
+    <button type="button" class="btn btn-secondary" onclick="clearAllPads()">Limpiar Firmas</button>
+    <button type="button" id="btnSaveSigs" class="btn btn-success" style="display:none;" onclick="saveSignaturesToErp()">💾 Guardar Firmas en ERP</button>
+    <button type="button" class="btn" onclick="window.print()">🖨️ Guardar PDF / Imprimir</button>
+  </div>
+</div>
+
+<div id="auditBanner" class="audit-banner"></div>
+
+<div class="sheet" id="orderSheet">
+  <div>
+    <!-- ENCABEZADO -->
+    <div class="header">
+      <img src="/adg-logo-2.jpg" alt="Logo A.D.G. Muebles" />
+      <div class="store-info">
+        <h1 id="storeTitle">ORDEN DE ENTREGA - A.D.G. MUEBLES MATRIZ</h1>
+        <p id="storeAddress">Av. Juárez esq. 2 de Abril No. 302, Col. Centro, Apizaco, Tlaxcala</p>
+        <p id="storeContact">Tel. 241 417 93 50 | Cel. 241 124 98 36 | adgmuebles.apizaco@gmail.com</p>
+      </div>
+      <div class="folio-box">
+        <span>NOTA DE VENTA</span>
+        <strong id="folioNum">0000</strong>
+      </div>
+    </div>
+
+    <!-- DATOS CLIENTE -->
+    <table>
+      <tr>
+        <td class="label-cell">CLIENTE:</td>
+        <td id="clientName" colspan="3">---</td>
+        <td class="label-cell">FECHA PEDIDO:</td>
+        <td id="orderDate">---</td>
+      </tr>
+      <tr>
+        <td class="label-cell">TELÉFONO:</td>
+        <td id="clientPhone" colspan="3">---</td>
+        <td class="label-cell">F.E. (ENTREGA):</td>
+        <td id="deliveryDate" style="font-weight:700;">---</td>
+      </tr>
+      <tr>
+        <td class="label-cell">DIRECCIÓN:</td>
+        <td colspan="5">
+          <div id="clientAddress">---</div>
+          <div class="map-links" style="margin-top:3px;">
+            <a id="gmapsLink" href="#" target="_blank" rel="noopener noreferrer">📍 Abrir en Google Maps</a>
+            <a id="amapsLink" href="#" target="_blank" rel="noopener noreferrer">🍎 Abrir en Apple Maps (iPhone)</a>
+          </div>
+        </td>
+      </tr>
+    </table>
+
+    <!-- TABLA ARTÍCULOS -->
+    <table>
+      <thead>
+        <tr>
+          <th>CANT.</th>
+          <th>UBI</th>
+          <th>NOMBRE / DESCRIPCIÓN</th>
+          <th>L</th>
+          <th>A</th>
+          <th>F</th>
+          <th>OBS</th>
+          <th>FLETE</th>
+          <th>MAN/PISO</th>
+        </tr>
+      </thead>
+      <tbody id="itemsBody"></tbody>
+    </table>
+
+    <!-- OBSERVACIONES Y TOTALES -->
+    <div class="bottom-split">
+      <div class="obs-box">
+        <h4>OBSERVACIONES DE LA NOTA</h4>
+        <div id="orderNotes">Sin observaciones adicionales.</div>
+      </div>
+      <div class="totals-box">
+        <table>
+          <tr><td class="label-cell">Subtotal:</td><td id="subTotal" class="num-cell">$0.00</td></tr>
+          <tr><td class="label-cell">Flete:</td><td id="freightTotal" class="num-cell">$0.00</td></tr>
+          <tr><td class="label-cell">Total Nota:</td><td id="grandTotal" class="num-cell">$0.00</td></tr>
+          <tr><td class="label-cell">A Cuenta:</td><td id="depositPaid" class="num-cell">$0.00</td></tr>
+          <tr class="saldo-row"><td>SALDO RESTANTE:</td><td id="balanceDue" class="num-cell">$0.00</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFORMIDAD Y FIRMAS TÁCTILES -->
+  <div>
+    <p class="legal-text" id="conformityText">
+      YO EL C. [CLIENTE] CONFIRMO LA RECEPCIÓN DE LOS MUEBLES AQUÍ SEÑALADOS Y RATIFICO QUE LOS RECIBO EN BUEN ESTADO Y SIN DESPERFECTOS.
+    </p>
+    <div class="signatures">
+      <div class="sig-card">
+        <canvas id="sigClient" class="sig-pad"></canvas>
+        <div class="sig-label">FIRMA DE CONFORMIDAD DEL CLIENTE</div>
+        <button type="button" class="clear-sig" onclick="clearPad('sigClient')">Borrar firma</button>
+      </div>
+      <div class="sig-card">
+        <canvas id="sigDriver" class="sig-pad"></canvas>
+        <div class="sig-label">NOMBRE Y FIRMA DE QUIEN ENTREGA</div>
+        <button type="button" class="clear-sig" onclick="clearPad('sigDriver')">Borrar firma</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORES_CLIENT = {
+    MATRIZ: {
+      headerTitle: "ORDEN DE ENTREGA - A.D.G. MUEBLES MATRIZ",
+      address: "Av. Juárez esq. 2 de Abril No. 302, Col. Centro, Apizaco, Tlaxcala",
+      contact: "Tel. 241 417 93 50 | Cel. 241 124 98 36 | adgmuebles.apizaco@gmail.com"
+    },
+    SUCURSAL: {
+      headerTitle: "ORDEN DE ENTREGA - A.D.G. MUEBLES SUCURSAL",
+      address: "Calle Xicohténcatl No. 710, Col. Centro, Apizaco, Tlaxcala",
+      contact: "Tel. 241 417 91 75 | Cel. 241 132 62 13 | adgsucursal.apizaco@gmail.com"
+    }
+  };
+
+  let activeOrderId = null;
+  const padDirty = { sigClient: false, sigDriver: false };
+
+  function fmtMoney(n) {
+    return "$" + (Number(n) || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function safeExternalUrl(url) {
+    const s = String(url || "").trim();
+    return /^https?:\/\//i.test(s) ? s : "#";
+  }
+
+  function initSignaturePad(canvasId) {
+    const canvas = document.getElementById(canvasId);
+    const ctx = canvas.getContext("2d");
+    const rectW = Math.max(220, canvas.offsetWidth || 300);
+    const rectH = Math.max(85, canvas.offsetHeight || 95);
+    canvas.width = rectW * 2;
+    canvas.height = rectH * 2;
+    ctx.scale(2, 2);
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#1a1a1a";
+
+    let drawing = false;
+    const getPos = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    };
+
+    const start = (e) => {
+      drawing = true;
+      padDirty[canvasId] = true;
+      const p = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      e.preventDefault();
+    };
+    const move = (e) => {
+      if (!drawing) return;
+      const p = getPos(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      e.preventDefault();
+    };
+    const end = () => { drawing = false; };
+
+    canvas.addEventListener("mousedown", start);
+    canvas.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", end);
+    canvas.addEventListener("touchstart", start, { passive: false });
+    canvas.addEventListener("touchmove", move, { passive: false });
+    canvas.addEventListener("touchend", end);
+  }
+
+  function drawSavedSignature(canvasId, dataUrl) {
+    if (!dataUrl || !String(dataUrl).startsWith("data:image/")) return;
+    const canvas = document.getElementById(canvasId);
+    const ctx = canvas.getContext("2d");
+    const img = new Image();
+    img.onload = () => {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      padDirty[canvasId] = true;
+    };
+    img.src = dataUrl;
+  }
+
+  function clearPad(id) {
+    const c = document.getElementById(id);
+    const ctx = c.getContext("2d");
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.restore();
+    padDirty[id] = false;
+  }
+
+  function clearAllPads() {
+    clearPad("sigClient");
+    clearPad("sigDriver");
+  }
+
+  function populateOrderSheet(payload) {
+    if (!payload) return;
+    const order = payload.order || payload;
+    const location = payload.location || {};
+    const storeId = String(order.store_id || "MATRIZ").toUpperCase() === "SUCURSAL" ? "SUCURSAL" : "MATRIZ";
+    const store = payload.store || STORES_CLIENT[storeId];
+
+    document.getElementById("storeTitle").textContent = store.headerTitle;
+    document.getElementById("storeAddress").textContent = store.address;
+    document.getElementById("storeContact").textContent = store.contact;
+    document.getElementById("folioNum").textContent = order.folio || "0000";
+
+    const customer = order.customer || {};
+    const clientName = customer.name || "Por confirmar";
+    const phones = Array.isArray(customer.phones) ? customer.phones.join(" / ") : (customer.phone || "Por confirmar");
+    const addressText = location.formatted_address || customer.raw_address || "Por confirmar";
+
+    document.getElementById("clientName").textContent = clientName;
+    document.getElementById("clientPhone").textContent = phones;
+    document.getElementById("orderDate").textContent = order.order_date || "---";
+    document.getElementById("deliveryDate").textContent = order.delivery_date || "---";
+    document.getElementById("clientAddress").textContent = addressText;
+
+    const encodedAddr = encodeURIComponent(addressText);
+    document.getElementById("gmapsLink").href = safeExternalUrl(
+      location.google_maps_url || ("https://www.google.com/maps/search/?api=1&query=" + encodedAddr)
+    );
+    document.getElementById("amapsLink").href = safeExternalUrl(
+      location.apple_maps_url || ("https://maps.apple.com/?q=" + encodedAddr)
+    );
+
+    const tbody = document.getElementById("itemsBody");
+    tbody.innerHTML = "";
+    const items = Array.isArray(order.items) && order.items.length ? order.items : [];
+    if (!items.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 9;
+      td.textContent = "Sin artículos registrados.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    } else {
+      items.forEach((it) => {
+        const tr = document.createElement("tr");
+        const cols = [
+          String(it.qty ?? 1),
+          String(it.ubi || "-"),
+          String(it.name || "Artículo ADG"),
+          String(it.L || "-"),
+          String(it.A || "-"),
+          String(it.F || "-"),
+          String(it.obs || "-"),
+          Number(it.freight) > 0 ? fmtMoney(it.freight) : "$0.00",
+          String(it.floor || "Por confirmar")
+        ];
+        cols.forEach((val, idx) => {
+          const td = document.createElement("td");
+          td.textContent = val;
+          if (idx === 7) td.className = "num-cell";
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    const fin = order.financials || {};
+    document.getElementById("subTotal").textContent = fmtMoney(fin.subtotal_items);
+    document.getElementById("freightTotal").textContent = fmtMoney(fin.freight_total);
+    document.getElementById("grandTotal").textContent = fmtMoney(fin.grand_total);
+    document.getElementById("depositPaid").textContent = fmtMoney(fin.deposit_paid);
+    document.getElementById("balanceDue").textContent = fmtMoney(fin.balance_due);
+
+    const notesParts = [];
+    if (order.notes) notesParts.push(order.notes);
+    if (fin.discount_note) notesParts.push("Descuento: " + fin.discount_note);
+    if (order.seller && order.seller !== "Por confirmar") notesParts.push("Atendió: " + order.seller);
+    document.getElementById("orderNotes").textContent = notesParts.length ? notesParts.join(" · ") : "Sin observaciones adicionales.";
+
+    document.getElementById("conformityText").textContent =
+      "YO EL C. " + clientName.toUpperCase() + " CONFIRMO LA RECEPCIÓN DE LOS MUEBLES AQUÍ SEÑALADOS Y RATIFICO QUE LOS RECIBO EN BUEN ESTADO Y SIN DESPERFECTOS.";
+
+    const banner = document.getElementById("auditBanner");
+    if (order.audit && order.audit.discrepancy_alert) {
+      banner.style.display = "block";
+      banner.textContent = "⚠️ ALERTA AUDITORÍA MATEMÁTICA: " + order.audit.discrepancy_alert;
+    } else {
+      banner.style.display = "none";
+    }
+
+    if (payload.id) {
+      activeOrderId = payload.id;
+      document.getElementById("btnSaveSigs").style.display = "inline-block";
+    }
+    if (payload.client_signature) drawSavedSignature("sigClient", payload.client_signature);
+    if (payload.driver_signature) drawSavedSignature("sigDriver", payload.driver_signature);
+    document.title = "Orden de Entrega Nota " + (order.folio || "0000") + " - A.D.G. Muebles";
+  }
+
+  async function saveSignaturesToErp() {
+    if (!activeOrderId) return;
+    const token = sessionStorage.getItem("adg_erp_token") || "";
+    const statusEl = document.getElementById("toolbarStatus");
+    const btn = document.getElementById("btnSaveSigs");
+    btn.disabled = true;
+    try {
+      const payload = {
+        client_signature: padDirty.sigClient ? document.getElementById("sigClient").toDataURL("image/png") : "",
+        driver_signature: padDirty.sigDriver ? document.getElementById("sigDriver").toDataURL("image/png") : ""
+      };
+      const r = await fetch("/api/orders/" + encodeURIComponent(activeOrderId) + "/signatures", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: "Bearer " + token } : {})
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await r.json();
+      if (!r.ok || !data.ok) throw new Error(data.error || "Error guardando firmas");
+      statusEl.textContent = "✅ Firmas guardadas en el ERP (" + activeOrderId + "). Ya puedes imprimir o guardar PDF.";
+    } catch (err) {
+      statusEl.textContent = "⚠️ No se pudieron guardar las firmas: " + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function loadInitialOrder() {
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get("orderId");
+    const eventId = params.get("eventId");
+    const token = sessionStorage.getItem("adg_erp_token") || "";
+    const statusEl = document.getElementById("toolbarStatus");
+
+    if (orderId || eventId) {
+      try {
+        const endpoint = orderId
+          ? "/api/orders/" + encodeURIComponent(orderId)
+          : "/api/orders/from-event/" + encodeURIComponent(eventId);
+        const r = await fetch(endpoint, {
+          headers: token ? { Authorization: "Bearer " + token } : {}
+        });
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || "HTTP " + r.status);
+        populateOrderSheet(data);
+        statusEl.textContent = "✅ Orden cargada desde ERP · Nota " + (data.order?.folio || "") + " (" + (data.order?.store_id || "MATRIZ") + ")";
+        return;
+      } catch (err) {
+        statusEl.textContent = "⚠️ Aviso al cargar desde ERP: " + err.message;
+      }
+    }
+
+    try {
+      const cached = sessionStorage.getItem("adg_last_delivery_order") || localStorage.getItem("adg_last_delivery_order");
+      if (cached) {
+        populateOrderSheet(JSON.parse(cached));
+        statusEl.textContent = "📄 Orden cargada desde la sesión actual.";
+      }
+    } catch (_) {}
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    initSignaturePad("sigClient");
+    initSignaturePad("sigDriver");
+    loadInitialOrder();
+  });
+</script>
+</body>
+</html>

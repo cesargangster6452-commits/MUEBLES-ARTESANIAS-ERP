@@ -19,6 +19,15 @@
       .replace(/'/g, '&#39;');
   }
 
+  function getTlaxcalaDateStr(offsetDays = 0) {
+    try {
+      const dt = new Date(Date.now() + offsetDays * 86400000);
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(dt);
+    } catch (_) {
+      return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
+    }
+  }
+
   function bridge() {
     return window.ADG_BRIDGE || null;
   }
@@ -334,9 +343,9 @@
       try {
         const res = await api(`/api/replenishments/${encodeURIComponent(btn.dataset.rid)}/send-order`, {
           method: 'POST',
-          body: JSON.stringify({})
+          body: JSON.stringify({ channel: 'whatsapp' })
         });
-        toast('✅ Pedido registrado/enviado a Taller MSF Tlaloc.', 'success');
+        toast('✅ Pedido enviado por WhatsApp y marcado como "Pedido a MSF".', 'success');
         if (res.whatsappUrl) window.open(res.whatsappUrl, '_blank', 'noopener');
         renderAdminExec();
       } catch (err) {
@@ -349,14 +358,27 @@
     const runAdminAgent = async (prompt) => {
       const out = document.getElementById('admx-agent-out');
       const btn = document.getElementById('admx-agent-submit');
-      if (out) out.textContent = '⏳ Analizando pendientes administrativos, Excel de entregas y Taller MSF...';
+      if (out) out.textContent = '⏳ Analizando...';
       if (btn) btn.disabled = true;
       try {
         const res = await api('/api/role-agents/agente_admin/run', {
           method: 'POST',
           body: JSON.stringify({ prompt })
         });
-        if (out) out.textContent = res.summary || 'Listo.';
+        if (out) {
+          const tasks = Array.isArray(res.tasks) ? res.tasks : [];
+          const tasksHtml = tasks.length
+            ? `<ul class="mt-3 pt-2.5 border-t border-white/10 space-y-1.5">${tasks.map((t, idx) => {
+                const prioCls = /alta|urgente/i.test(t.priority || '')
+                  ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                  : /media/i.test(t.priority || '')
+                  ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+                  : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40';
+                return `<li class="admx-task p-2 rounded-lg bg-slate-900/80 border border-white/10 flex items-start gap-2" data-task="${esc(t.action || idx)}"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${prioCls}">${esc(t.priority || 'Normal')}</span><div class="min-w-0"><div class="font-bold text-white">${esc(t.title || '')}</div>${t.detail ? `<div class="text-[11px] text-slate-400">${esc(t.detail)}</div>` : ''}</div></li>`;
+              }).join('')}</ul>`
+            : '';
+          out.innerHTML = `<p class="text-slate-100 leading-relaxed whitespace-pre-line">${esc(res.summary || 'Listo.')}</p>${tasksHtml}`;
+        }
       } catch (err) {
         if (out) out.textContent = `Error: ${err.message}`;
       } finally {
@@ -407,7 +429,7 @@
       setTxt('admx-kpi-del', String(k.pendingDeliveriesCount || 0));
       setTxt('admx-kpi-del-sub', `✅ ${k.confirmedByDriver || 0} confirmadas · ⏳ ${k.unconfirmedByDriver || 0} por confirmar`);
       setTxt('admx-kpi-msf', String(k.pendingReplenishmentsCount || 0));
-      setTxt('admx-kpi-msf-sub', `${k.unsentMsfEmailsCount || 0} correos sin enviar a Tlaloc`);
+      setTxt('admx-kpi-msf-sub', `${k.unsentMsfEmailsCount || 0} sin enviar a Tlaloc`);
       setTxt('admx-kpi-pay', mxn(k.payablesPendingTotal || 0));
       setTxt('admx-kpi-pay-sub', `${k.payablesPendingCount || 0} cuenta(s) pendiente(s)`);
       setTxt('admx-kpi-sales', mxn(k.todayGrossOperational || 0));
@@ -428,8 +450,8 @@
               </select>
             </td>
             <td class="p-2.5">
-              <button type="button" data-rid="${esc(r.id)}" class="admx-msf-send min-h-[34px] px-2.5 py-1 rounded-lg ${r.email_sent ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-200' : 'bg-amber-400 text-slate-950 font-extrabold'} text-xs cursor-pointer">
-                ${r.email_sent ? '✓ Reenviar MSF' : '📧 Pedir a MSF + WA'}
+              <button type="button" data-rid="${esc(r.id)}" class="admx-msf-send min-h-[34px] px-2.5 py-1 rounded-lg ${(r.email_sent || r.whatsapp_sent) ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-200' : 'bg-amber-400 text-slate-950 font-extrabold'} text-xs cursor-pointer">
+                ${(r.email_sent || r.whatsapp_sent) ? '✓ Reenviar MSF' : '📲 Pedir a MSF'}
               </button>
             </td>
           </tr>
@@ -461,7 +483,11 @@
               await api(`/api/owner/payables/${encodeURIComponent(btn.dataset.payId)}/pay`, { method: 'PUT', body: '{}' });
               toast('✅ Pago a taller registrado.', 'success');
               renderAdminExec();
-            } catch (err) { toast(err.message, 'error'); }
+            } catch (err) {
+              toast(err.message, 'error');
+            } finally {
+              btn.disabled = false;
+            }
           });
         });
       }
@@ -624,9 +650,9 @@
       try {
         const res = await api(`/api/replenishments/${encodeURIComponent(btn.dataset.rid)}/send-order`, {
           method: 'POST',
-          body: JSON.stringify({})
+          body: JSON.stringify({ channel: 'whatsapp' })
         });
-        toast('✅ Correo de pedido enviado y marcado como cumplido.', 'success');
+        toast(res.emailSent ? '✅ Correo enviado a Taller MSF y marcado como pedido.' : '✅ Pedido marcado vía WhatsApp (abre el enlace para confirmar al taller).', 'success');
         if (res.whatsappUrl) window.open(res.whatsappUrl, '_blank', 'noopener');
         renderMatrizCopilot();
       } catch (err) { toast(err.message, 'error'); }
@@ -648,6 +674,10 @@
         if (res.inventory?.length) {
           blocks.push(`<div class="font-bold text-cyan-300 mt-2">📦 Existencias en Tiendas y Bodegas (${res.inventory.length})</div>` +
             res.inventory.slice(0, 6).map((i) => `<div class="p-2 rounded-lg bg-slate-950 border border-white/10"><strong>${esc(i.sku)}</strong> ${esc(i.description)}<div class="text-slate-300">Matriz: <strong>${i.stock_matriz}</strong> · Sucursal: <strong>${i.stock_sucursal}</strong> · Bodega Atot.: <strong>${i.stock_bodega || 0}</strong> · Tlaloc: <strong>${i.stock_tlaloc || 0}</strong></div></div>`).join(''));
+        }
+        if (res.catalog?.length) {
+          blocks.push(`<div class="font-bold text-emerald-300 mt-2">📸 Catálogo Fotográfico (${res.catalog.length})</div>` +
+            res.catalog.slice(0, 5).map((c) => `<div class="p-2 rounded-lg bg-slate-950 border border-white/10 flex justify-between gap-2"><span><strong>${esc(c.title)}</strong> [${esc(c.folder_status)}] · M:${c.stock_matriz || 0} S:${c.stock_sucursal || 0} B:${c.stock_bodega || 0} T:${c.stock_tlaloc || 0}</span><strong class="text-emerald-300 shrink-0">${Number(c.price) > 0 ? esc(mxn(c.price)) : 'Cotizar'}</strong></div>`).join(''));
         }
         if (res.vidrios?.length) {
           blocks.push(`<div class="font-bold text-purple-300 mt-2">🪞 Vidrios en Existencia (${res.vidrios.length})</div>` +
@@ -758,18 +788,23 @@
       const b = bridge();
       if (b && b.populateOCRForm) {
         b.populateOCRForm({
-          unit: 'Matriz',
+          location_unit: 'Matriz',
+          movement_type: lastOrganizedNote.movement_type || 'Venta',
+          payment_method: lastOrganizedNote.payment_method || 'Efectivo',
           client: lastOrganizedNote.client || 'Cliente Matriz',
-          movementType: lastOrganizedNote.movement_type || 'Venta',
-          paymentMethod: lastOrganizedNote.payment_method || 'Efectivo',
-          deliveryDate: lastOrganizedNote.delivery_date || '',
-          deliveryAddress: lastOrganizedNote.delivery_address || '',
-          requiresDelivery: Boolean(lastOrganizedNote.delivery_address),
+          client_phone: lastOrganizedNote.client_phone || '',
+          deposit_amount: Number(lastOrganizedNote.deposit_amount) || 0,
+          scheduling: {
+            requires_delivery: Boolean(lastOrganizedNote.delivery_address || lastOrganizedNote.delivery_date),
+            delivery_date: lastOrganizedNote.delivery_date || '',
+            delivery_address: lastOrganizedNote.delivery_address || ''
+          },
           items: (lastOrganizedNote.items || []).map((i) => ({
             category: 'Muebles',
-            description: `${i.sku ? i.sku + ' ' : ''}${i.description}`,
-            quantity: i.quantity || 1,
-            unitPrice: i.official_price || i.unit_price || 0
+            sku: i.matched_sku || i.sku || '',
+            description: `${(i.matched_sku || i.sku) ? (i.matched_sku || i.sku) + ' ' : ''}${i.description || ''}`.trim(),
+            quantity: Number(i.quantity) || 1,
+            unit_price: Number(i.official_price) || Number(i.unit_price) || 0
           }))
         }, lastOrganizedNote.notes || '');
         b.switchTab?.('ocr');
@@ -958,7 +993,7 @@
       const inp = document.getElementById('drv-date-input');
       if (e.target.value === 'custom') {
         inp?.classList.remove('hidden');
-        if (inp && !inp.value) inp.value = new Date().toISOString().slice(0, 10);
+        if (inp && !inp.value) inp.value = getTlaxcalaDateStr();
         activeDriverDate = inp?.value || '';
       } else {
         inp?.classList.add('hidden');
@@ -1095,6 +1130,7 @@
                 <button type="button" data-ev-id="${esc(d.id)}" data-status="Confirmado" class="drv-avail-btn flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer">✅ Sí puedo ese día</button>
                 <button type="button" data-ev-id="${esc(d.id)}" data-status="Propuesta_Alternativa" class="drv-avail-btn min-h-[40px] px-3 py-1.5 rounded-lg bg-amber-500/25 border border-amber-400/50 text-amber-200 font-bold cursor-pointer">⚠️ Proponer otro</button>
                 <button type="button" data-ev-id="${esc(d.id)}" data-status="No_Disponible" class="drv-avail-btn min-h-[40px] px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-200 font-bold cursor-pointer">🚫 No puedo</button>
+                <a href="/delivery_order_a4.html?eventId=${encodeURIComponent(d.id)}" target="_blank" class="inline-flex items-center justify-center min-h-[40px] px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-bold hover:bg-cyan-500/30">📄 Orden A4</a>
               </div>
             </div>
           `;
@@ -1137,7 +1173,7 @@
           { title: '⬇️ Hasta atrás (Fondo / Cabina)', sub: 'Cargar PRIMERO: muebles pesados y últimas paradas', cls: 'border-indigo-400/40 bg-indigo-500/10', list: lp.fondo || [] },
           { title: '📦 Centro de Caja', sub: 'Paradas intermedias sujetas con eslingas', cls: 'border-cyan-400/40 bg-cyan-500/10', list: lp.centro || [] },
           { title: '🚪 Hasta enfrente (Puerta Trasera)', sub: 'Cargar AL FINAL: primera parada (descarga rápida)', cls: 'border-emerald-400/40 bg-emerald-500/10', list: lp.frentePuerta || [] },
-          { title: '⬆️ Copete Superior (0.50 × 0.40m)', sub: 'Piezas ligeras, espejos y cojines con cobija', cls: 'border-amber-400/40 bg-amber-500/10', list: lp.copete || [] }
+          { title: '⬆️ Copete Superior (0.50 × 0.40m)', sub: 'Piezas ligeras, cojines y accesorios con cobija (SIN vidrios ni espejos)', cls: 'border-amber-400/40 bg-amber-500/10', list: lp.copete || [] }
         ];
         zonesEl.innerHTML = zoneDefs.map((z) => `
           <div class="p-3 rounded-xl border ${z.cls} space-y-1.5">
