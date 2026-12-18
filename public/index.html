@@ -3928,7 +3928,7 @@
           const gcalSynced = !!res.gcalSync?.synced;
           const gcalDate = String(payload.date || TODAY_STR).replace(/-/g, '');
           const manualGcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&src=${encodeURIComponent(res.calendarId || 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com')}&text=${encodeURIComponent(`[${payload.unit} - ${payload.event_type}] ${payload.title}`)}&dates=${gcalDate}/${gcalDate}&details=${encodeURIComponent(`${res.protocolMessage || ''}\nCliente: ${payload.client}\nDirección: ${payload.address}`)}`;
-          const emailOk = res.emailStatus === 'enviado' || res.emailStatus === 'enviado_sendgrid';
+          const emailOk = String(res.emailStatus || '').startsWith('enviado');
           resultCard.innerHTML = `
             <p class="font-extrabold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-3 py-2">
               ⚠️ ${escapeHtml(res.protocolMessage || 'SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.')}

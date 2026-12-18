@@ -1322,18 +1322,90 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
   const recipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
   if (!recipients.length) return 'sin_destinatario';
 
-  let sendgridErr = '';
-  // 1. SendGrid REST API (si SENDGRID_API_KEY está configurado)
+  const ccList = cc
+    ? (Array.isArray(cc) ? cc : [cc]).filter((e) => e && !recipients.includes(e))
+    : [];
+  const errors = [];
+
+  // 1. Google Apps Script Web App Webhook (100% gratis por HTTPS 443 usando tu Gmail; funciona en Render Free)
+  const scriptUrl = String(process.env.GMAIL_SCRIPT_URL || '').trim();
+  if (scriptUrl && /^https:\/\/script\.google\.com\/macros\/s\//i.test(scriptUrl)) {
+    try {
+      const resp = await fetch(scriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'follow',
+        body: JSON.stringify({
+          to: recipients,
+          cc: ccList,
+          subject,
+          text: text || '',
+          html: html || '',
+          secret: String(process.env.GMAIL_SCRIPT_SECRET || '').trim()
+        }),
+        signal: AbortSignal.timeout(12000)
+      });
+      const rawTxt = await resp.text().catch(() => '');
+      const hitLogin = /accounts\.google\.com|ServiceLogin/i.test(resp.url || '');
+      if (resp.ok && !hitLogin) {
+        let parsed = null;
+        try { parsed = JSON.parse(rawTxt); } catch (_) {}
+        if (parsed && parsed.ok === false) {
+          throw new Error(parsed.error || 'Apps Script rechazó la solicitud');
+        }
+        if ((parsed && parsed.ok === true) || !/<!DOCTYPE html/i.test(rawTxt)) {
+          return 'enviado_apps_script';
+        }
+        throw new Error('La URL de Apps Script no devolvió JSON (verifica "Acceso: Cualquier persona")');
+      }
+      throw new Error(hitLogin ? 'Apps Script requiere acceso público ("Anyone")' : `HTTP ${resp.status}: ${rawTxt.slice(0, 120)}`);
+    } catch (err) {
+      errors.push(`apps_script: ${err.message}`);
+      console.error('[Apps Script Email] Error:', err.message);
+    }
+  }
+
+  // 2. Brevo REST API (HTTPS 443 — 300 correos gratis/día con Gmail verificado)
+  const brevoKey = String(process.env.BREVO_API_KEY || '').trim();
+  if (brevoKey && !brevoKey.startsWith('TU_')) {
+    try {
+      const fromEmail = (process.env.BREVO_FROM || process.env.SENDGRID_FROM || process.env.SMTP_USER || REPORT_COPY_EMAIL || 'orders@adgmuebles.com').trim();
+      const body = {
+        sender: { name: 'A.D.G. Muebles & Artesanías ERP', email: fromEmail },
+        to: recipients.map((email) => ({ email })),
+        subject: subject || 'Notificación A.D.G. ERP',
+        ...(text ? { textContent: text } : {}),
+        ...(html ? { htmlContent: html } : {})
+      };
+      if (ccList.length) body.cc = ccList.map((email) => ({ email }));
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (resp.ok || resp.status === 201 || resp.status === 202) return 'enviado_brevo';
+      const errTxt = await resp.text().catch(() => '');
+      errors.push(`brevo HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
+      console.error('[Brevo] Error HTTP:', resp.status, errTxt.slice(0, 200));
+    } catch (err) {
+      errors.push(`brevo: ${err.message}`);
+      console.error('[Brevo] Error enviando correo:', err.message);
+    }
+  }
+
+  // 3. SendGrid REST API (si SENDGRID_API_KEY está configurado)
   if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
     try {
       const fromEmail = process.env.SENDGRID_FROM || process.env.SMTP_USER || REPORT_COPY_EMAIL || 'orders@adgmuebles.com';
       const personalization = {
         to: recipients.map((email) => ({ email }))
       };
-      if (cc) {
-        const ccList = (Array.isArray(cc) ? cc : [cc]).filter((e) => e && !recipients.includes(e));
-        if (ccList.length) personalization.cc = ccList.map((email) => ({ email }));
-      }
+      if (ccList.length) personalization.cc = ccList.map((email) => ({ email }));
       const content = [];
       if (text) content.push({ type: 'text/plain', value: text });
       if (html) content.push({ type: 'text/html', value: html });
@@ -1355,23 +1427,23 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
       });
       if (resp.ok || resp.status === 202) return 'enviado_sendgrid';
       const errTxt = await resp.text().catch(() => '');
-      sendgridErr = `HTTP ${resp.status}: ${errTxt.slice(0, 140)}`;
+      errors.push(`sendgrid HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
       console.error('[SendGrid] Error HTTP:', resp.status, errTxt.slice(0, 200));
     } catch (err) {
-      sendgridErr = err.message;
+      errors.push(`sendgrid: ${err.message}`);
       console.error('[SendGrid] Error enviando correo:', err.message);
     }
   }
 
-  // 2. Fallback a SMTP Nodemailer (Gmail / SMTP estándar)
+  // 4. Fallback a SMTP Nodemailer (Gmail / SMTP estándar)
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    return sendgridErr ? `error_sendgrid: ${sendgridErr}` : 'sin_smtp';
+    return errors.length ? `error_email: ${errors.join(' | ')}` : 'sin_smtp';
   }
   try {
     await mailTransporter.sendMail({
       from: `"A.D.G. Muebles & Artesanías ERP" <${process.env.SMTP_USER}>`,
       to: recipients.join(', '),
-      cc,
+      cc: ccList.length ? ccList.join(', ') : undefined,
       subject,
       text,
       html
@@ -1379,7 +1451,7 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
     return 'enviado';
   } catch (err) {
     console.error('[SMTP] Error enviando correo:', err.message);
-    return `error_smtp: ${err.message}`;
+    return errors.length ? `error_email: ${errors.join(' | ')} | smtp: ${err.message}` : `error_smtp: ${err.message}`;
   }
 }
 
@@ -1743,6 +1815,8 @@ function getPublicIntegrationStatus() {
     visionConfigured: !!(process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')),
     smtpConfigured: !!(process.env.SMTP_USER && process.env.SMTP_PASS),
     sendgridConfigured: !!(process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')),
+    gmailScriptConfigured: /^https:\/\/script\.google\.com\/macros\/s\//i.test(String(process.env.GMAIL_SCRIPT_URL || '').trim()),
+    brevoConfigured: !!(process.env.BREVO_API_KEY && !process.env.BREVO_API_KEY.startsWith('TU_')),
     pushConfigured: !!(VAPID_CONFIG && VAPID_CONFIG.publicKey)
   };
 }
@@ -2401,7 +2475,29 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
     checks.visionOcr = { ok: false, detail: 'Sin VISION_API_KEY en .env (OCR en modo captura manual/asistida)' };
   }
 
-  if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
+  const scriptUrlDiag = String(process.env.GMAIL_SCRIPT_URL || '').trim();
+  const brevoKeyDiag = String(process.env.BREVO_API_KEY || '').trim();
+  if (scriptUrlDiag && /^https:\/\/script\.google\.com\/macros\/s\//i.test(scriptUrlDiag)) {
+    checks.smtpEmail = {
+      ok: true,
+      detail: `Google Apps Script Webhook configurado por HTTPS (envía directo vía Gmail → copias a ${CAPTURA_COPY_EMAIL})`
+    };
+  } else if (brevoKeyDiag && !brevoKeyDiag.startsWith('TU_')) {
+    try {
+      const br = await fetch('https://api.brevo.com/v3/account', {
+        headers: { 'api-key': brevoKeyDiag, Accept: 'application/json' },
+        signal: AbortSignal.timeout(6000)
+      });
+      if (br.ok) {
+        checks.smtpEmail = { ok: true, detail: `Brevo API conectado por HTTPS (from: ${process.env.BREVO_FROM || REPORT_COPY_EMAIL})` };
+      } else {
+        const txt = await br.text().catch(() => '');
+        checks.smtpEmail = { ok: false, detail: `Brevo HTTP ${br.status}: ${txt.slice(0, 120)}` };
+      }
+    } catch (e) {
+      checks.smtpEmail = { ok: false, detail: `Brevo timeout/error: ${e.message}` };
+    }
+  } else if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
     try {
       const sg = await fetch('https://api.sendgrid.com/v3/user/profile', {
         headers: { Authorization: `Bearer ${process.env.SENDGRID_API_KEY.trim()}` },
@@ -2425,12 +2521,12 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
       checks.smtpEmail = {
         ok: false,
         detail: isTimeout
-          ? `SMTP bloqueado por timeout (${e.message}). Nota: Render Free bloquea puertos SMTP 465/587; configura SENDGRID_API_KEY + SENDGRID_FROM (HTTPS) para envíos automáticos a mueblesadgoficial@gmail.com.`
+          ? `SMTP bloqueado por timeout (${e.message}). Nota: Render Free bloquea puertos SMTP 465/587; configura GMAIL_SCRIPT_URL (gratis vía Gmail), BREVO_API_KEY o SENDGRID_API_KEY + SENDGRID_FROM (HTTPS).`
           : `Gmail rechazó login SMTP: usa una Contraseña de Aplicación de 16 letras (${e.message})`
       };
     }
   } else {
-    checks.smtpEmail = { ok: false, detail: 'Falta SENDGRID_API_KEY o SMTP_USER/SMTP_PASS en .env' };
+    checks.smtpEmail = { ok: false, detail: 'Falta GMAIL_SCRIPT_URL, BREVO_API_KEY, SENDGRID_API_KEY o SMTP_USER/SMTP_PASS en .env' };
   }
 
   res.json({ ok: true, checks });
