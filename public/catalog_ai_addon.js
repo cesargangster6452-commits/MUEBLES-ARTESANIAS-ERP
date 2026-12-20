@@ -87,8 +87,8 @@
     const fab = document.createElement('button');
     fab.id = 'adg-ai-fab';
     fab.type = 'button';
-    fab.className = 'fixed bottom-5 right-5 z-[9550] min-h-[44px] px-4 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 font-extrabold text-xs shadow-2xl hover:scale-105 transition cursor-pointer';
-    fab.textContent = '💬 Vendedor IA + Pruébalo en tu Sala';
+    fab.className = 'fixed bottom-4 right-4 z-[9550] min-h-[44px] px-4 py-2.5 rounded-full bg-[#1b1714] text-[#f3dfb4] border border-[#c9a66b]/60 font-bold text-xs shadow-2xl hover:bg-[#2a231d] transition cursor-pointer flex items-center gap-1.5';
+    fab.innerHTML = '<span>💬</span><span class="hidden sm:inline">Asesor IA · Pruébalo en tu Sala</span><span class="sm:hidden">Asesor IA</span>';
     document.body.appendChild(fab);
 
     const modal = document.createElement('div');

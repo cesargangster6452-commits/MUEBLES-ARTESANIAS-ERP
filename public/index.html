@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Muebles &amp; Artesanías — Sistema Operativo Integral</title>
+  <title>A.D.G. Muebles — Catálogo Digital y Sistema Operativo</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#0a0e17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -312,7 +312,7 @@
           <img src="logo-original.jpg" alt="A.D.G. Muebles &amp; Artesanías" style="height: 62px; width: auto; object-fit: contain;" />
         </div>
         <div>
-          <h1 class="text-lg font-bold tracking-wider text-white">A.D.G. MUEBLES &amp; ARTESANÍAS</h1>
+          <h1 class="text-lg font-bold tracking-wider text-white">A.D.G. MUEBLES</h1>
           <p class="text-xs text-slate-400 mt-0.5">Sistema Operativo Integral · Acceso Restringido</p>
         </div>
       </div>
@@ -320,7 +320,7 @@
       <form id="login-form" class="space-y-4">
         <div>
           <label for="login-username" class="block text-xs font-semibold text-slate-300 mb-1.5">Usuario</label>
-          <input id="login-username" type="text" required autocomplete="username" placeholder="Ej. admin, matriz1, sucursal1, conductor1" class="w-full px-3.5 py-2.5 text-sm" />
+          <input id="login-username" type="text" required autocomplete="username" placeholder="Ej. admin, administradora, vendedora, conductor1" class="w-full px-3.5 py-2.5 text-sm" />
         </div>
         <div>
           <label for="login-password" class="block text-xs font-semibold text-slate-300 mb-1.5">Contraseña</label>
@@ -344,9 +344,8 @@
         </button>
       </div>
 
-      <div class="pt-3 border-t border-white/10 text-[11px] text-slate-400 space-y-1">
-        <p class="font-semibold text-slate-300">Usuarios registrados (9 cuentas):</p>
-        <p class="font-mono text-[10px] leading-relaxed text-cyan-300/90">desarrollador · admin · administradora · matriz1 · matriz2 · sucursal1 · sucursal2 · conductor1 · conductor2</p>
+      <div class="pt-3 border-t border-white/10 text-[11px] text-slate-400 text-center">
+        <p>Acceso exclusivo para personal autorizado de A.D.G. Muebles.</p>
       </div>
     </div>
   </div>
@@ -357,12 +356,12 @@
       <div class="flex flex-wrap items-center justify-between gap-3 py-2.5">
         <!-- Brand & Logo Original -->
         <div class="flex items-center gap-3">
-          <div class="logo-original-wrap">
-            <img src="logo-original.jpg" alt="Logo A.D.G. Muebles &amp; Artesanías" class="logo-original-img" />
+          <div class="logo-original-wrap" style="width:52px;height:52px;">
+            <img src="logo-original.jpg" alt="Logo A.D.G. Muebles" class="logo-original-img" />
           </div>
           <div>
             <div class="flex items-center gap-2 flex-wrap">
-              <h1 class="text-sm sm:text-base font-bold tracking-wider text-white leading-tight">MUEBLES &amp; ARTESANÍAS</h1>
+              <h1 class="text-sm sm:text-base font-bold tracking-wider text-white leading-tight">A.D.G. MUEBLES</h1>
               <span id="header-branch-badge" class="badge-branch">MATRIZ</span>
               <select id="global-unit-switcher" class="hidden text-[11px] font-bold px-2.5 py-0.5 rounded-full cursor-pointer" title="Abrir vista de Matriz, Sucursal o Ambas">
                 <option value="Ambas">🌐 Ambas Tiendas</option>
@@ -960,10 +959,15 @@
             <!-- Submit -->
             <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
               <p class="text-xs text-stone-500">Solo se agenda en el calendario correspondiente cuando los costos y datos están 100% confirmados.</p>
-              <button type="submit" id="btn-ocr-submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold shadow-sm transition">
-                <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-400"></i>
-                Confirmar y Agendar Movimiento
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btn-generate-orden-entrega" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-900 hover:bg-rose-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer">
+                  🖨️ Orden de Entrega ADG (Logo / PDF)
+                </button>
+                <button type="submit" id="btn-ocr-submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold shadow-sm transition">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-400"></i>
+                  Confirmar y Agendar Movimiento
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -1021,6 +1025,30 @@
             <p class="text-stone-400 text-[10px] uppercase font-semibold">Restricciones Activas</p>
             <p class="text-[11px] font-medium text-stone-300 mt-0.5">Sin acceso a Caja, OCR, Catálogo ni Finanzas</p>
           </div>
+        </div>
+      </div>
+
+      <!-- Live Embedded Google Calendar: AGENDA ADG (Visible inside the app!) -->
+      <div class="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+              📅 Google Calendar en Vivo · AGENDA ADG
+            </span>
+            <h3 class="text-base font-bold text-stone-900 mt-1">Agenda Oficial A.D.G. (mueblesadgoficial@gmail.com)</h3>
+            <p class="text-xs text-stone-500">Cada nota capturada en el Módulo 1 (OCR) y confirmada aparece reflejada aquí automáticamente.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="const f=document.getElementById('adg-gcal-iframe'); if(f) f.src=f.src;" class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer">
+              🔄 Actualizar Agenda
+            </button>
+            <a href="https://calendar.google.com/calendar/embed?src=mueblesadgoficial%40gmail.com&ctz=America%2FMexico_City" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800">
+              Abrir en pantalla completa ↗
+            </a>
+          </div>
+        </div>
+        <div class="w-full overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
+          <iframe id="adg-gcal-iframe" src="https://calendar.google.com/calendar/embed?src=mueblesadgoficial%40gmail.com&ctz=America%2FMexico_City" style="border:0" width="100%" height="520" frameborder="0" scrolling="no"></iframe>
         </div>
       </div>
 
@@ -1147,7 +1175,7 @@
 
       <div id="cash-restricted-banner" class="hidden rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 flex items-center gap-2">
         <i data-lucide="lock" class="w-4 h-4 text-amber-300 shrink-0"></i>
-        <span><strong>Caja restringida:</strong> La caja no se comparte entre tiendas. Solo Administrador, Desarrollador y Administradora pueden consultar y operar el Arqueo de Caja de Matriz y Sucursal.</span>
+        <span><strong>Caja restringida:</strong> La caja no se comparte entre tiendas. Solo Administrador y Administradora pueden consultar y operar el Arqueo de Caja de Matriz y Sucursal.</span>
       </div>
 
       <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -1981,9 +2009,9 @@
         <div>
           <h3 class="text-base font-bold text-white flex items-center gap-2">
             <i data-lucide="shield-check" class="w-5 h-5 text-cyan-400"></i>
-            Gestión de los 9 Usuarios y Contraseñas
+            Gestión de Usuarios y Contraseñas (4 Roles Básicos)
           </h3>
-          <p class="text-xs text-slate-400">Solo Administrador / Desarrollador puede cambiar contraseñas. Cada cambio se registra en bitácora y correo.</p>
+          <p class="text-xs text-slate-400">Solo el Administrador / Dueño puede crear usuarios o cambiar contraseñas. Cada cambio se registra en bitácora y correo.</p>
         </div>
         <button type="button" id="btn-close-users" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-400">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -1993,16 +2021,14 @@
       <form id="create-user-form" class="pt-4 border-t border-white/10 space-y-2.5">
         <p class="text-xs font-bold text-cyan-300">+ Agregar Nuevo Empleado / Usuario</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <input id="new-u-username" type="text" required placeholder="Usuario (ej. matriz3)" class="px-3 py-1.5 text-xs" />
+          <input id="new-u-username" type="text" required placeholder="Usuario (ej. vendedora2)" class="px-3 py-1.5 text-xs" />
           <input id="new-u-name" type="text" required placeholder="Nombre visible" class="px-3 py-1.5 text-xs" />
           <input id="new-u-pass" type="password" required placeholder="Contraseña inicial (mín 4)" class="px-3 py-1.5 text-xs" />
           <select id="new-u-role" class="px-3 py-1.5 text-xs">
-            <option value="TRABAJADORA_MATRIZ">Trabajadora Matriz</option>
-            <option value="TRABAJADORA_SUCURSAL">Trabajadora Sucursal</option>
-            <option value="TRABAJADORA_SIN_FOTOS">Trabajadora (Sin editar fotos)</option>
-            <option value="CHOFER_LOGISTICA">Conductor / Logística</option>
+            <option value="VENDEDORA">Vendedora / Tienda</option>
+            <option value="CHOFER_LOGISTICA">Chofer / Entregas</option>
             <option value="ADMINISTRADORA">Administradora</option>
-            <option value="ADMIN">Administrador / Dueño</option>
+            <option value="ADMIN">Dueño / Administrador</option>
           </select>
         </div>
         <button type="submit" class="btn-neon px-4 py-2 text-xs">Crear Usuario</button>
@@ -2318,7 +2344,7 @@
         claveAcceso: '1111',
         rol: 'CHOFER_LOGISTICA',
         permisos: {
-          verCatalogo: false,
+          verCatalogo: true,
           gestionarCaja: false,
           subirNotas: false,
           verReportesFinancieros: false,
@@ -5533,13 +5559,15 @@ Muebles & Artesanías`
                 <div class="space-y-1.5">
                   <div class="flex items-start justify-between gap-2">
                     <h3 class="text-sm font-bold text-white leading-snug">${escapeHtml(it.title)}</h3>
-                    <span class="text-sm font-bold text-cyan-300 whitespace-nowrap">${fmtMoney(it.price)}</span>
+                    <span class="text-sm font-bold text-cyan-300 whitespace-nowrap">${Number(it.price || 0) > 0 ? fmtMoney(it.price) : 'Cotizar'}</span>
                   </div>
                   <p class="text-[11px] text-slate-400">${escapeHtml(it.description || '')}</p>
-                  <div class="flex items-center gap-2 text-[11px] pt-1">
-                    <span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-white/10 text-slate-200">🏢 Matriz: <strong>${it.stock_matriz}</strong></span>
-                    <span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-white/10 text-slate-200">🏬 Sucursal: <strong>${it.stock_sucursal}</strong></span>
+                  <div class="flex flex-wrap items-center gap-1.5 text-[11px] pt-1">
+                    <span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-white/10 text-slate-200">🏢 Matriz: <strong>${it.stock_matriz || 0}</strong></span>
+                    <span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-white/10 text-slate-200">🏬 Sucursal: <strong>${it.stock_sucursal || 0}</strong></span>
+                    <span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-amber-400/30 text-amber-200">📦 Bodega: <strong>${it.stock_bodega || 0}</strong></span>
                   </div>
+                  ${(Number(it.stock_matriz || 0) <= 0 && Number(it.stock_sucursal || 0) <= 0 && (Number(it.stock_bodega || 0) > 0 || /bodega/i.test(it.pickup_location || it.description || ''))) ? '<p class="text-[10px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-lg px-2 py-1">⏱️ En Bodega: avisar al cliente entrega en 1 a 2 días hábiles.</p>' : ''}
                   ${layawayBox}
                 </div>
 
@@ -5879,7 +5907,7 @@ Muebles & Artesanías`
       document.getElementById('create-user-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const role = document.getElementById('new-u-role').value;
-        const unit = role.includes('SUCURSAL') ? 'Sucursal' : role.includes('MATRIZ') ? 'Matriz' : role === 'CHOFER_LOGISTICA' ? 'Logística' : 'Global';
+        const unit = role === 'CHOFER_LOGISTICA' ? 'Logística' : 'Global';
         try {
           await apiCall('/api/users', {
             method: 'POST',
@@ -7003,6 +7031,7 @@ Muebles & Artesanías`
     })();
   </script>
   <script src="intro_catalog_checkout.js"></script>
+  <script src="orden_entrega_adg.js"></script>
   <script src="owner_mode.js"></script>
   <script src="role_profiles.js"></script>
   <script src="catalog_ai_addon.js"></script>

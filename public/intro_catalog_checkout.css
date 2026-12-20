@@ -1,25 +1,304 @@
 /* ==========================================================================
-   A.D.G. MUEBLES & ARTESANÍAS — CLIENT DIGITAL CATALOG, LIGHTBOX & CHECKOUT
+   A.D.G. MUEBLES — EDITORIAL LUXURY GALLERY STOREFRONT & LIGHTBOX
+   Warm Alabaster (#F8F5F0) + Deep Espresso (#1B1714) + Champagne Gold (#B08D57)
    ========================================================================== */
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 #adg-client-catalog-view {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: #f8f5f0;
+  color: #1b1714;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 #adg-client-catalog-view.hidden {
   display: none !important;
 }
 
-.adg-client-header {
+.adg-serif {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+/* Luxury Editorial Header (override global dark-mode header & strong rules) */
+#adg-client-catalog-view .adg-client-header {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(10, 14, 23, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(0, 242, 254, 0.22);
+  background: rgba(255, 253, 249, 0.97) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid #e6ded2 !important;
+}
+
+#adg-client-catalog-view h1,
+#adg-client-catalog-view h3,
+#adg-product-lightbox strong,
+#adg-client-catalog-view strong {
+  color: #2b2520 !important;
+}
+
+#adg-client-catalog-view .adg-editorial-hero h2,
+#adg-client-catalog-view .adg-editorial-hero strong {
+  color: #faf6ef !important;
+}
+
+#btn-client-back-login {
+  background: #ffffff !important;
+  color: #2b2520 !important;
+  border-color: #d6cab8 !important;
+}
+
+.adg-brand-logo-lg {
+  height: 60px;
+  width: auto;
+  max-width: 90px;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid #dfd5c5;
+  background: #ffffff;
+  padding: 3px;
+  box-shadow: 0 4px 14px rgba(27, 23, 20, 0.08);
+}
+
+@media (min-width: 640px) {
+  .adg-brand-logo-lg {
+    height: 70px;
+    max-width: 105px;
+  }
+}
+
+.adg-gold-text {
+  color: #9e7b43;
+}
+
+/* Editorial Hero Strip */
+.adg-editorial-hero {
+  background: linear-gradient(135deg, #1d1916 0%, #2c241d 60%, #1a1613 100%);
+  color: #f9f6f0;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(198, 162, 101, 0.35);
+  box-shadow: 0 20px 50px rgba(27, 23, 20, 0.14);
+}
+
+.adg-gold-rule {
+  width: 48px;
+  height: 1.5px;
+  background: linear-gradient(90deg, #c9a66b, #e8d2a6);
+}
+
+/* Gallery Card */
+.adg-boutique-card {
+  background: #ffffff;
+  border: 1px solid #e8e1d5;
+  border-radius: 1rem;
+  box-shadow: 0 6px 24px rgba(27, 23, 20, 0.04);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.adg-boutique-card:hover {
+  transform: translateY(-4px);
+  border-color: #c9a66b;
+  box-shadow: 0 18px 40px rgba(27, 23, 20, 0.1);
+}
+
+/* Editorial 4:5 Photo Stage — keeps original photo backgrounds intact */
+.adg-photo-stage {
+  aspect-ratio: 4 / 5;
+  background: #f3efe8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0;
+  position: relative;
+}
+
+.adg-photo-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adg-boutique-card:hover .adg-photo-stage img {
+  transform: scale(1.035);
+}
+
+/* Official Repeated Actual A.D.G. Logo Watermark on Every Catalog Photo & Lightbox */
+.adg-watermark-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.adg-watermark-logo-tile {
+  position: absolute;
+  inset: -45%;
+  background-image: url('/logo-original.jpg');
+  background-repeat: repeat;
+  background-size: 96px 96px;
+  background-position: center;
+  transform: rotate(-22deg);
+  opacity: 0.08;
+  mix-blend-mode: multiply;
+  filter: grayscale(30%);
+  pointer-events: none;
+}
+
+.lb-image-stage .adg-watermark-logo-tile {
+  background-size: 118px 118px;
+  opacity: 0.09;
+  mix-blend-mode: multiply;
+}
+
+.adg-watermark-corner {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: rgba(255, 255, 255, 0.94);
+  padding: 0.22rem 0.55rem 0.22rem 0.3rem;
+  border-radius: 0.45rem;
+  border: 1px solid #dfd7cc;
+  box-shadow: 0 2px 8px rgba(27, 23, 20, 0.12);
+}
+
+.adg-watermark-corner img {
+  height: 26px !important;
+  width: auto !important;
+  max-width: 44px !important;
+  border-radius: 3px !important;
+  object-fit: contain !important;
+  background: #ffffff;
+  transform: none !important;
+}
+
+.adg-watermark-corner span {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #2b2520;
+  white-space: nowrap;
+}
+
+/* Search Input in Luxury Light Theme */
+#adg-client-search {
+  background: #ffffff !important;
+  color: #1b1714 !important;
+  border: 1px solid #d9cfc0 !important;
+  border-radius: 9999px !important;
+  padding: 0.6rem 1.15rem !important;
+  font-size: 0.8rem !important;
+  box-shadow: 0 2px 8px rgba(27, 23, 20, 0.04);
+}
+
+#adg-client-search::placeholder {
+  color: #8c8175 !important;
+}
+
+#adg-client-search:focus {
+  outline: none;
+  border-color: #b08d57 !important;
+  box-shadow: 0 0 0 3px rgba(176, 141, 87, 0.18) !important;
+}
+
+/* Horizontal scrollable category pills */
+.adg-cat-pills {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.2rem 0 0.45rem;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.adg-cat-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.adg-cat-pill {
+  flex: 0 0 auto;
+  padding: 0.48rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid #dfd6c7;
+  background: #ffffff;
+  color: #4a4036;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.adg-cat-pill:hover {
+  border-color: #b08d57;
+  color: #1b1714;
+}
+
+.adg-cat-pill.active {
+  background: #1b1714;
+  color: #f5e6c8 !important;
+  border-color: #1b1714;
+  box-shadow: 0 6px 16px rgba(27, 23, 20, 0.18);
+}
+
+.adg-btn-obsidian {
+  background: #2b2520;
+  color: #faf7f2 !important;
+  font-weight: 600;
+  border-radius: 0.6rem;
+  border: 1px solid #2b2520;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.adg-btn-obsidian:hover {
+  background: #3f3730;
+  border-color: #3f3730;
+}
+
+.adg-btn-taupe {
+  background: #ebe4da;
+  color: #2b2520 !important;
+  font-weight: 600;
+  border-radius: 0.6rem;
+  border: 1px solid #d7cdc0;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.adg-btn-taupe:hover {
+  background: #e1d7c9;
+  border-color: #bfb2a0;
+}
+
+.adg-btn-outline-luxury {
+  background: #ffffff;
+  color: #3f3730 !important;
+  font-weight: 600;
+  border-radius: 0.6rem;
+  border: 1px solid #d7cdc0;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.adg-btn-outline-luxury:hover {
+  border-color: #8c7a66;
+  background: #f7f3ed;
 }
 
 /* ==========================================================================
@@ -30,26 +309,17 @@
   cursor: zoom-in;
 }
 
-#catalog-grid .adg-zoomable-wrap img,
-#adg-client-catalog-grid .adg-zoomable-wrap img {
-  transition: transform 0.35s ease;
-}
-
-#catalog-grid .adg-zoomable-wrap:hover img,
-#adg-client-catalog-grid .adg-zoomable-wrap:hover img {
-  transform: scale(1.05);
-}
-
 .adg-zoom-pill {
   position: absolute;
-  bottom: 0.6rem;
+  bottom: 0.55rem;
   right: 0.6rem;
-  background: rgba(5, 11, 20, 0.78);
-  border: 1px solid rgba(0, 242, 254, 0.45);
-  color: #e0f2fe !important;
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 0.25rem 0.6rem;
+  z-index: 6;
+  background: rgba(27, 23, 20, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  color: #f8f1e5 !important;
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 0.22rem 0.6rem;
   border-radius: 9999px;
   backdrop-filter: blur(6px);
   pointer-events: none;
@@ -62,7 +332,7 @@
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: rgba(4, 7, 15, 0.88);
+  background: rgba(18, 15, 12, 0.84);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   display: flex;
@@ -79,71 +349,98 @@
 
 .lb-dialog {
   width: 100%;
-  max-width: 920px;
+  max-width: 820px;
   max-height: 94vh;
   overflow-y: auto;
-  border-radius: 1.5rem;
-  background: rgba(15, 23, 42, 0.96);
-  border: 1px solid rgba(0, 242, 254, 0.28);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+  border-radius: 1.15rem;
+  background: #ffffff;
+  border: 1px solid #e5ddd1;
+  box-shadow: 0 28px 80px rgba(27, 23, 20, 0.35);
+  color: #2b2520;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+/* Pure white around enlarged image; watermark stays strictly inside .lb-img-frame */
 .lb-image-stage {
-  background: #050811;
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 300px;
-  max-height: 62vh;
-  padding: 0.75rem;
+  min-height: 260px;
+  max-height: 58vh;
+  padding: 1rem;
   position: relative;
+  border-radius: 0.85rem;
+  border: 1px solid #efe9e0;
 }
 
-.lb-image-stage img {
+.lb-img-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 0.65rem;
   max-width: 100%;
-  max-height: 58vh;
+  max-height: 54vh;
+  box-shadow: 0 8px 24px rgba(27, 23, 20, 0.1);
+}
+
+.lb-img-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 54vh;
+  width: auto;
+  height: auto;
   object-fit: contain;
-  border-radius: 0.9rem;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.lb-img-frame .adg-watermark-logo-tile {
+  background-size: 92px 92px;
+  opacity: 0.085;
+  mix-blend-mode: multiply;
 }
 
 .lb-option-card {
   width: 100%;
   text-align: left;
   padding: 1.15rem;
-  border-radius: 1rem;
-  background: rgba(30, 41, 59, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.85rem;
+  background: #faf8f5;
+  border: 1px solid #e3dacb;
+  color: #2b2520;
   cursor: pointer;
   transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
 .lb-option-card:hover {
   transform: translateY(-2px);
-  border-color: #00f2fe;
-  background: rgba(0, 242, 254, 0.1);
+  border-color: #8c7a66;
+  background: #f3ede4;
 }
 
+/* Neutral Luxury Primary Action (Warm Charcoal) */
 .lb-wa-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   width: 100%;
-  padding: 0.85rem 1.25rem;
-  border-radius: 0.85rem;
-  background: linear-gradient(135deg, #16a34a 0%, #22c55e 100%);
-  color: #ffffff !important;
-  font-weight: 800;
-  font-size: 0.9rem;
+  padding: 0.7rem 1rem;
+  border-radius: 0.6rem;
+  background: #2b2520;
+  border: 1px solid #2b2520;
+  color: #faf7f2 !important;
+  font-weight: 600;
+  font-size: 0.8rem;
   text-decoration: none;
-  box-shadow: 0 0 20px rgba(34, 197, 94, 0.35);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: all 0.2s ease;
 }
 
 .lb-wa-btn:hover {
+  background: #423932;
+  border-color: #423932;
   transform: translateY(-1px);
-  box-shadow: 0 0 28px rgba(34, 197, 94, 0.6);
 }
 
 @keyframes lbFadeIn {

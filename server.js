@@ -374,7 +374,7 @@ function hashPassword(plain) {
 }
 
 // =========================================================
-// 2. LOS 9 USUARIOS OFICIALES Y PERMISOS GRANULARES
+// 2. LOS 4 ROLES BÁSICOS Y PERMISOS GRANULARES
 // =========================================================
 const DRIVER_VEHICLE = {
   tipo: 'Nissan Pickup Caja Seca',
@@ -434,16 +434,16 @@ const ADMINISTRADORA_PERMS = {
   copilotoChofer: false
 };
 
-const MATRIZ_PERMS_STD = {
+const VENDEDORA_PERMS = {
   subirNotas: true,
   editarFotosNotas: true,
-  estudioFotografico: false, // Solo Desarrollador, Admin y Administradora
+  estudioFotografico: false, // Solo Admin y Administradora
   verCatalogo: true,
   editarCatalogoFotos: false,
   reportarDesdeCatalogo: true,
   liberarApartado: false,
   verInventarioAmbasTiendas: true,
-  gestionarCaja: false, // MÓDULO 3: Caja exclusiva de Admin, Desarrollador y Administradora
+  gestionarCaja: false, // MÓDULO 3: Caja exclusiva de Admin y Administradora
   verCalendarioOperativo: true,
   verRutaAsignadaGoogleMaps: true,
   confirmarEntrega: true,
@@ -459,24 +459,11 @@ const MATRIZ_PERMS_STD = {
   copilotoChofer: false
 };
 
-const MATRIZ_PERMS_NO_PHOTO_EDIT = {
-  ...MATRIZ_PERMS_STD,
-  editarFotosNotas: false,
-  editarCatalogoFotos: false,
-  estudioFotografico: false,
-  gestionarCaja: false
-};
-
-const SUCURSAL_PERMS_STD = {
-  ...MATRIZ_PERMS_STD,
-  copilotoMatriz: false
-};
-
 const DRIVER_PERMS = {
   subirNotas: false,
   editarFotosNotas: false,
   estudioFotografico: false,
-  verCatalogo: false,
+  verCatalogo: true,
   editarCatalogoFotos: false,
   reportarDesdeCatalogo: false,
   liberarApartado: false,
@@ -497,16 +484,12 @@ const DRIVER_PERMS = {
   copilotoChofer: true
 };
 
+// 4 Roles Básicos: ADMIN, ADMINISTRADORA, VENDEDORA, CHOFER_LOGISTICA
 const DEFAULT_USERS = [
-  { username: 'desarrollador', password: 'adg2026', display_name: 'Desarrollador', role: 'DESARROLLADOR', unit: 'Global', permissions: FULL_ADMIN_PERMS },
   { username: 'admin', password: 'adg2026', display_name: 'Dueño / Administrador', role: 'ADMIN', unit: 'Global', permissions: FULL_ADMIN_PERMS },
   { username: 'administradora', password: 'adg2026', display_name: 'Administradora', role: 'ADMINISTRADORA', unit: 'Global', permissions: ADMINISTRADORA_PERMS },
-  { username: 'matriz1', password: 'matriz123', display_name: 'Trabajadora Matriz 1', role: 'TRABAJADORA_MATRIZ', unit: 'Matriz', permissions: MATRIZ_PERMS_STD },
-  { username: 'matriz2', password: 'matriz123', display_name: 'Trabajadora Matriz 2 (Sin Edición Fotos)', role: 'TRABAJADORA_MATRIZ', unit: 'Matriz', permissions: MATRIZ_PERMS_NO_PHOTO_EDIT },
-  { username: 'sucursal1', password: 'sucursal123', display_name: 'Trabajadora Sucursal 1', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: SUCURSAL_PERMS_STD },
-  { username: 'sucursal2', password: 'sucursal123', display_name: 'Trabajadora Sucursal 2', role: 'TRABAJADORA_SUCURSAL', unit: 'Sucursal', permissions: SUCURSAL_PERMS_STD },
-  { username: 'conductor1', password: process.env.DRIVER_PIN || '1111', display_name: 'David Altamirano (Conductor 1)', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS },
-  { username: 'conductor2', password: '2222', display_name: 'Conductor 2', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS }
+  { username: 'vendedora', password: 'tienda123', display_name: 'Vendedora / Tienda', role: 'VENDEDORA', unit: 'Global', permissions: VENDEDORA_PERMS },
+  { username: 'conductor1', password: process.env.DRIVER_PIN || '1111', display_name: 'Chofer / Entregas', role: 'CHOFER_LOGISTICA', unit: 'Logística', permissions: DRIVER_PERMS }
 ];
 
 function ensureUsersSeeded() {
@@ -518,13 +501,13 @@ function ensureUsersSeeded() {
   for (const u of DEFAULT_USERS) {
     ins.run(u.username, hashPassword(u.password), u.display_name, u.role, u.unit, JSON.stringify(u.permissions), now);
   }
-  // Sincronizar permisos estrictos por rol (incluyendo los 5 flags explícitos v5-pro)
-  db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('desarrollador', 'admin')`).run(JSON.stringify(FULL_ADMIN_PERMS));
-  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'administradora'`).run(JSON.stringify(ADMINISTRADORA_PERMS));
-  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz1'`).run(JSON.stringify(MATRIZ_PERMS_STD));
-  db.prepare(`UPDATE users SET permissions_json = ? WHERE username = 'matriz2'`).run(JSON.stringify(MATRIZ_PERMS_NO_PHOTO_EDIT));
-  db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('sucursal1', 'sucursal2')`).run(JSON.stringify(SUCURSAL_PERMS_STD));
-  db.prepare(`UPDATE users SET permissions_json = ? WHERE username IN ('conductor1', 'conductor2')`).run(JSON.stringify(DRIVER_PERMS));
+  // Limpiar cuentas heredadas fuera de los 4 roles básicos
+  db.prepare(`DELETE FROM users WHERE username IN ('desarrollador', 'matriz1', 'matriz2', 'sucursal1', 'sucursal2', 'conductor2')`).run();
+  // Sincronizar permisos estrictos por rol (4 roles básicos)
+  db.prepare(`UPDATE users SET role = 'ADMIN', permissions_json = ? WHERE username = 'admin'`).run(JSON.stringify(FULL_ADMIN_PERMS));
+  db.prepare(`UPDATE users SET role = 'ADMINISTRADORA', permissions_json = ? WHERE username = 'administradora'`).run(JSON.stringify(ADMINISTRADORA_PERMS));
+  db.prepare(`UPDATE users SET role = 'VENDEDORA', permissions_json = ? WHERE username = 'vendedora'`).run(JSON.stringify(VENDEDORA_PERMS));
+  db.prepare(`UPDATE users SET role = 'CHOFER_LOGISTICA', permissions_json = ? WHERE username = 'conductor1'`).run(JSON.stringify(DRIVER_PERMS));
 }
 
 function makeCatalogSvgPlaceholder(title, subtitle, accentColor = '#00f2fe') {
@@ -592,8 +575,9 @@ function seedDemoData(forceReset = false) {
     const insCat = db.prepare(`
       INSERT INTO catalog_items (
         id, sku, title, category, description, price, stock_matriz, stock_sucursal,
+        stock_bodega, pickup_location,
         image_url, folder_status, layaway_note_no, layaway_client, layaway_decoracion, created_by, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', ?)
     `);
     const nowIso = new Date().toISOString();
     let realCat = [];
@@ -605,6 +589,7 @@ function seedDemoData(forceReset = false) {
       insCat.run(
         c.id, c.sku, c.title, c.category || 'Muebles', c.description || '',
         c.price || 0, c.stock_matriz || 0, c.stock_sucursal || 0,
+        c.stock_bodega || 0, c.pickup_location || '',
         c.image_url, c.folder_status || 'Disponible',
         c.layaway_note_no || null, c.layaway_client || null, c.layaway_decoracion || null,
         nowIso
@@ -778,10 +763,32 @@ async function uploadToGoogleDrive(filePath, fileName, mimeType, unit, toApartad
   }
 }
 
+let cachedAgendaAdgCalendarId = null;
+const DEFAULT_AGENDA_ADG_CALENDAR_ID = 'mueblesadgoficial@gmail.com';
+
+async function resolveAgendaAdgCalendarId() {
+  const configured = process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG
+    || process.env.GOOGLE_CALENDAR_ID
+    || DEFAULT_AGENDA_ADG_CALENDAR_ID;
+  if (configured && !configured.startsWith('ID_CALENDARIO')) return configured;
+  if (cachedAgendaAdgCalendarId) return cachedAgendaAdgCalendarId;
+  if (!googleAuthClient) return null;
+  try {
+    const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
+    const list = await calendar.calendarList.list();
+    const match = (list.data.items || []).find((c) => /agenda\s*adg/i.test(String(c.summary || '')));
+    if (match && match.id) {
+      cachedAgendaAdgCalendarId = match.id;
+      return match.id;
+    }
+  } catch (err) {
+    console.error('[Google Calendar] Error buscando AGENDA ADG:', err.message);
+  }
+  return null;
+}
+
 async function syncEventToGoogleCalendar(ev) {
-  const calendarId = ev.unit === 'Sucursal'
-    ? process.env.GOOGLE_CALENDAR_ID_SUCURSAL
-    : process.env.GOOGLE_CALENDAR_ID_MATRIZ;
+  const calendarId = await resolveAgendaAdgCalendarId();
 
   if (!googleAuthClient || !calendarId || calendarId.startsWith('ID_CALENDARIO')) {
     return { synced: false, reason: 'calendar_id_no_configurado' };
@@ -823,7 +830,13 @@ async function syncEventToGoogleCalendar(ev) {
 }
 
 async function callGeminiVisionWithFallback(apiKey, parts, { jsonMode = true } = {}) {
-  const models = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-3.8-flash'];
+  const models = [
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.8-flash'
+  ];
   let lastErr = 'Sin respuesta de Gemini Vision';
   for (const model of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -831,25 +844,37 @@ async function callGeminiVisionWithFallback(apiKey, parts, { jsonMode = true } =
     if (jsonMode) {
       payload.generationConfig = { responseMimeType: 'application/json', temperature: 0.1 };
     }
-    try {
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(15000)
-      });
-      if (resp.ok) {
-        const json = await resp.json();
-        return { json, model };
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(25000)
+        });
+        if (resp.ok) {
+          const json = await resp.json();
+          return { json, model };
+        }
+        const errBody = await resp.text().catch(() => '');
+        lastErr = `${model}: HTTP ${resp.status} ${errBody.slice(0, 120)}`;
+        if ((resp.status === 503 || resp.status === 429) && attempt === 1) {
+          await new Promise((r) => setTimeout(r, 1500));
+          continue;
+        }
+        if (![404, 429, 500, 503].includes(resp.status)) {
+          throw new Error(lastErr);
+        }
+        break;
+      } catch (err) {
+        lastErr = `${model}: ${err.message}`;
+        if (attempt === 1 && /timeout|503|429/i.test(lastErr)) {
+          await new Promise((r) => setTimeout(r, 1200));
+          continue;
+        }
+        if (model === models[models.length - 1] && attempt === 2) throw new Error(lastErr);
+        break;
       }
-      const errBody = await resp.text().catch(() => '');
-      lastErr = `${model}: HTTP ${resp.status} ${errBody.slice(0, 120)}`;
-      if (![404, 429, 500, 503].includes(resp.status)) {
-        throw new Error(lastErr);
-      }
-    } catch (err) {
-      lastErr = `${model}: ${err.message}`;
-      if (model === models[models.length - 1]) throw new Error(lastErr);
     }
   }
   throw new Error(lastErr);
@@ -1127,14 +1152,9 @@ function canUserSeeAction(user, action) {
     return DRIVER_ALLOWED_RE.test(act);
   }
 
-  if (role === 'TRABAJADORA_MATRIZ') {
+  if (role === 'VENDEDORA' || role === 'TRABAJADORA_MATRIZ' || role === 'TRABAJADORA_SUCURSAL') {
     if (MATRIZ_DENIED_RE.test(act)) return false;
     return MATRIZ_ALLOWED_RE.test(act);
-  }
-
-  if (role === 'TRABAJADORA_SUCURSAL') {
-    if (SUCURSAL_DENIED_RE.test(act)) return false;
-    return SUCURSAL_ALLOWED_RE.test(act);
   }
 
   return false;
@@ -1317,7 +1337,7 @@ function getIntegrationStatus() {
     googleProjectId: serviceAccountMeta.projectId,
     googleClientEmail: serviceAccountMeta.clientEmail,
     driveConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_DRIVE_FOLDER_MATRIZ || process.env.GOOGLE_DRIVE_FOLDER_SUCURSAL)),
-    calendarConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_CALENDAR_ID_MATRIZ || process.env.GOOGLE_CALENDAR_ID_SUCURSAL)),
+    calendarConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG || process.env.GOOGLE_CALENDAR_ID || process.env.GOOGLE_CALENDAR_ID_MATRIZ || process.env.GOOGLE_CALENDAR_ID_SUCURSAL || cachedAgendaAdgCalendarId)),
     visionConfigured: !!(process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')),
     smtpConfigured: !!(process.env.SMTP_USER && process.env.SMTP_PASS),
     sendgridConfigured: !!(process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')),
@@ -1609,19 +1629,17 @@ app.post('/api/users', requireAuth, requirePermission('gestionarUsuarios'), (req
   const exists = db.prepare('SELECT username FROM users WHERE LOWER(username) = ?').get(uname);
   if (exists) return res.status(409).json({ ok: false, error: `El usuario @${uname} ya existe.` });
 
-  const effectiveRole = role || (unit === 'Sucursal' ? 'TRABAJADORA_SUCURSAL' : 'TRABAJADORA_MATRIZ');
-  let perms = effectiveRole === 'TRABAJADORA_SUCURSAL' ? SUCURSAL_PERMS_STD : MATRIZ_PERMS_STD;
-  if (effectiveRole === 'DESARROLLADOR' || effectiveRole === 'ADMIN') perms = FULL_ADMIN_PERMS;
+  const effectiveRole = ['ADMIN', 'ADMINISTRADORA', 'VENDEDORA', 'CHOFER_LOGISTICA'].includes(role) ? role : 'VENDEDORA';
+  let perms = VENDEDORA_PERMS;
+  if (effectiveRole === 'ADMIN') perms = FULL_ADMIN_PERMS;
   else if (effectiveRole === 'ADMINISTRADORA') perms = ADMINISTRADORA_PERMS;
   else if (effectiveRole === 'CHOFER_LOGISTICA') perms = DRIVER_PERMS;
-  else if (effectiveRole === 'TRABAJADORA_SIN_FOTOS') perms = MATRIZ_PERMS_NO_PHOTO_EDIT;
-  else if (effectiveRole === 'TRABAJADORA_SUCURSAL') perms = SUCURSAL_PERMS_STD;
-  else if (effectiveRole === 'TRABAJADORA_MATRIZ') perms = MATRIZ_PERMS_STD;
 
+  const effectiveUnit = effectiveRole === 'CHOFER_LOGISTICA' ? 'Logística' : (unit || 'Global');
   db.prepare(`
     INSERT INTO users (username, password_hash, display_name, role, unit, permissions_json, active, created_at)
     VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-  `).run(uname, hashPassword(pass), displayName.trim(), role || 'TRABAJADORA_MATRIZ', unit || 'Matriz', JSON.stringify(perms), new Date().toISOString());
+  `).run(uname, hashPassword(pass), displayName.trim(), effectiveRole, effectiveUnit, JSON.stringify(perms), new Date().toISOString());
 
   recordActivityAndNotify(req.user, {
     unit: unit || 'Global',
@@ -1719,16 +1737,17 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
     checks.googleDrive = { ok: false, detail: 'Falta GOOGLE_DRIVE_FOLDER_MATRIZ en .env' };
   }
 
-  if (googleAuthClient && process.env.GOOGLE_CALENDAR_ID_MATRIZ) {
+  const agendaCalId = await resolveAgendaAdgCalendarId();
+  if (googleAuthClient && agendaCalId) {
     try {
       const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
-      const r = await calendar.calendars.get({ calendarId: process.env.GOOGLE_CALENDAR_ID_MATRIZ });
-      checks.googleCalendar = { ok: true, detail: `Conectado a calendario "${r.data.summary}"` };
+      const r = await calendar.calendars.get({ calendarId: agendaCalId });
+      checks.googleCalendar = { ok: true, detail: `Conectado a calendario "${r.data.summary}" (AGENDA ADG)` };
     } catch (e) {
-      checks.googleCalendar = { ok: false, detail: `Comparte el calendario con ${serviceAccountMeta.clientEmail} (${e.message})` };
+      checks.googleCalendar = { ok: false, detail: `Comparte el calendario "AGENDA ADG" con ${serviceAccountMeta.clientEmail} (${e.message})` };
     }
   } else {
-    checks.googleCalendar = { ok: false, detail: 'Falta GOOGLE_CALENDAR_ID_MATRIZ en .env' };
+    checks.googleCalendar = { ok: false, detail: 'Falta GOOGLE_CALENDAR_ID_AGENDA_ADG en .env (o compartir "AGENDA ADG" con la cuenta de servicio)' };
   }
 
   if (process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')) {
@@ -2181,7 +2200,7 @@ function detectPriceAnomalies(priceList = ADG_PRICE_LIST) {
 }
 
 function evaluateMatrizPriceLock(user, items) {
-  const isLockedRole = user?.role === 'TRABAJADORA_MATRIZ' && user?.permisos?.autorizarDescuentos !== true;
+  const isLockedRole = (user?.role === 'VENDEDORA' || user?.role === 'TRABAJADORA_MATRIZ') && user?.permisos?.autorizarDescuentos !== true;
   if (!isLockedRole) {
     return { locked: false, approvedAuthIds: [], verification: null, blockedItems: [] };
   }
