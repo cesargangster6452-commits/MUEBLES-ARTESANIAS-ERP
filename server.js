@@ -19,12 +19,54 @@ function nextEntityId(prefix) {
 }
 
 function getTlaxcalaDateStr(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Mexico_City',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
-  }).format(date instanceof Date ? date : new Date(date));
+  }).format(safe);
+}
+
+function getTlaxcalaTimestampStr(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(safe);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const hh = map.hour === '24' ? '00' : map.hour;
+  return `${map.year}-${map.month}-${map.day}T${hh}:${map.minute}:${map.second}`;
+}
+
+function parseYmdToUtcMs(ymd) {
+  const m = String(ymd || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function addDaysYmd(ymd, deltaDays) {
+  const ms = parseYmdToUtcMs(ymd);
+  if (ms === null) return ymd;
+  return new Date(ms + Number(deltaDays || 0) * 86400000).toISOString().slice(0, 10);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 const app = express();
@@ -37,7 +79,13 @@ if (!fs.existsSync(catalogUploadsDir)) fs.mkdirSync(catalogUploadsDir, { recursi
 
 app.use(cors());
 app.use(express.json({ limit: '15mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders: (res, filePath) => {
+    if (/\.(html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
 app.use('/uploads', express.static(uploadsDir));
 
 // =========================================================
@@ -325,17 +373,20 @@ ensureColumn('calendar_events', "pickup_location TEXT DEFAULT ''");
 ensureColumn('calendar_events', "route_zone TEXT DEFAULT ''");
 ensureColumn('calendar_events', "load_position TEXT DEFAULT ''");
 ensureColumn('calendar_events', 'load_priority INTEGER DEFAULT 0');
+ensureColumn('calendar_events', "external_source TEXT DEFAULT ''");
+ensureColumn('calendar_events', "external_uid TEXT DEFAULT ''");
+ensureColumn('calendar_events', "gcal_event_id TEXT DEFAULT ''");
 
 ensureColumn('owner_decisions', "status TEXT NOT NULL DEFAULT 'pending'");
 ensureColumn('owner_decisions', "rejection_reason TEXT DEFAULT ''");
 ensureColumn('owner_decisions', "agent_id TEXT DEFAULT ''");
 
-ensureColumn('agent_configs', "schedule_cron TEXT NOT NULL DEFAULT '30 8 * * *'");
+ensureColumn('agent_configs', "schedule_cron TEXT NOT NULL DEFAULT ''");
 ensureColumn('agent_configs', "timezone TEXT NOT NULL DEFAULT 'America/Mexico_City'");
 ensureColumn('agent_configs', "system_prompt TEXT DEFAULT ''");
-ensureColumn('agent_configs', "thresholds_json TEXT DEFAULT '{}'");
-ensureColumn('agent_configs', "channels_json TEXT DEFAULT '{\"push\":true,\"email\":false,\"decisions\":true,\"whatsapp\":false}'");
-ensureColumn('agent_configs', "data_scope TEXT DEFAULT 'global'");
+ensureColumn('agent_configs', "thresholds_json TEXT DEFAULT ''");
+ensureColumn('agent_configs', "channels_json TEXT DEFAULT ''");
+ensureColumn('agent_configs', "data_scope TEXT DEFAULT ''");
 ensureColumn('agent_configs', 'is_custom INTEGER NOT NULL DEFAULT 0');
 ensureColumn('agent_configs', 'ai_enabled INTEGER NOT NULL DEFAULT 1');
 ensureColumn('agent_configs', "created_at TEXT DEFAULT ''");
@@ -381,7 +432,7 @@ const DRIVER_VEHICLE = {
   dimensionesMaximas: { altoMetros: 2.10, largoMetros: 3.20, anchoMetros: 2.15 },
   copete: { anchoMetros: 0.50, altoMetros: 0.40 },
   capacidadVolumenMetrosCubicos: 14.5,
-  capacidadPesoKg: 1200
+  capacidadPesoKg: 1250
 };
 
 const FULL_ADMIN_PERMS = {
@@ -406,7 +457,8 @@ const FULL_ADMIN_PERMS = {
   autorizarDescuentos: true,
   panelAdministracion: true,
   copilotoMatriz: true,
-  copilotoChofer: true
+  copilotoChofer: true,
+  moduloCaptura: true
 };
 
 const ADMINISTRADORA_PERMS = {
@@ -431,7 +483,8 @@ const ADMINISTRADORA_PERMS = {
   autorizarDescuentos: false,
   panelAdministracion: true,
   copilotoMatriz: false,
-  copilotoChofer: false
+  copilotoChofer: false,
+  moduloCaptura: false
 };
 
 const VENDEDORA_PERMS = {
@@ -456,7 +509,8 @@ const VENDEDORA_PERMS = {
   autorizarDescuentos: false,
   panelAdministracion: false,
   copilotoMatriz: true,
-  copilotoChofer: false
+  copilotoChofer: false,
+  moduloCaptura: false
 };
 
 const DRIVER_PERMS = {
@@ -481,7 +535,34 @@ const DRIVER_PERMS = {
   autorizarDescuentos: false,
   panelAdministracion: false,
   copilotoMatriz: false,
-  copilotoChofer: true
+  copilotoChofer: true,
+  moduloCaptura: false
+};
+
+const CAPTURA_PERMS = {
+  subirNotas: false,
+  editarFotosNotas: false,
+  estudioFotografico: false,
+  verCatalogo: false,
+  editarCatalogoFotos: false,
+  reportarDesdeCatalogo: false,
+  liberarApartado: false,
+  verInventarioAmbasTiendas: false,
+  gestionarCaja: false,
+  verCalendarioOperativo: false,
+  verRutaAsignadaGoogleMaps: false,
+  confirmarEntrega: false,
+  verDetalleCargaDimensiones: false,
+  verReportesFinancieros: false,
+  verBitacora: false,
+  gestionarUsuarios: false,
+  devTools: false,
+  verModoDueno: false,
+  autorizarDescuentos: false,
+  panelAdministracion: false,
+  copilotoMatriz: false,
+  copilotoChofer: false,
+  moduloCaptura: true
 };
 
 // 4 Roles Básicos: ADMIN, ADMINISTRADORA, VENDEDORA, CHOFER_LOGISTICA
@@ -557,11 +638,18 @@ function seedDemoData(forceReset = false) {
       db.prepare('DELETE FROM order_notes').run();
       db.prepare('DELETE FROM cash_register_days').run();
       db.prepare('DELETE FROM webhook_logs').run();
+      db.prepare('DELETE FROM workshop_replenishments').run();
+      db.prepare('DELETE FROM discount_authorizations').run();
+      db.prepare('DELETE FROM expenses').run();
+      db.prepare('DELETE FROM payables').run();
+      db.prepare('DELETE FROM owner_decisions').run();
+      db.prepare('DELETE FROM jarvis_messages').run();
+      db.prepare('DELETE FROM agent_runs').run();
     }
 
     const insInv = db.prepare(`
-      INSERT INTO inventory (sku, description, category, stock_matriz, stock_sucursal, unit_price, min_stock)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO inventory (sku, description, category, stock_matriz, stock_sucursal, stock_bodega, stock_tlaloc, location_note, unit_price, min_stock)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     let realInv = [];
     try {
@@ -569,7 +657,18 @@ function seedDemoData(forceReset = false) {
       if (fs.existsSync(invFile)) realInv = JSON.parse(fs.readFileSync(invFile, 'utf8'));
     } catch (_) {}
     for (const row of realInv) {
-      insInv.run(row.sku, row.description, row.category || 'Muebles', row.stock_matriz || 0, row.stock_sucursal || 0, row.unit_price || 0, row.min_stock || 1);
+      insInv.run(
+        row.sku,
+        row.description,
+        row.category || 'Muebles',
+        Number(row.stock_matriz) || 0,
+        Number(row.stock_sucursal) || 0,
+        Number(row.stock_bodega) || 0,
+        Number(row.stock_tlaloc) || 0,
+        row.location_note || '',
+        Number(row.unit_price) || 0,
+        Number(row.min_stock) || 1
+      );
     }
 
     const insCat = db.prepare(`
@@ -694,6 +793,12 @@ function initGoogleAuth() {
       if (fs.existsSync(keyPath)) {
         credentials = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
       }
+    } else if (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_PRIVATE_KEY) {
+      credentials = {
+        client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+        private_key: String(process.env.GOOGLE_PRIVATE_KEY).replace(/\\n/g, '\n'),
+        project_id: process.env.GOOGLE_PROJECT_ID || 'adg-muebles'
+      };
     }
 
     if (credentials && credentials.client_email && credentials.private_key) {
@@ -790,8 +895,288 @@ async function resolveAgendaAdgCalendarId() {
 async function syncEventToGoogleCalendar(ev) {
   const calendarId = await resolveAgendaAdgCalendarId();
 
-  if (!googleAuthClient || !calendarId || calendarId.startsWith('ID_CALENDARIO')) {
-    return { synced: false, reason: 'calendar_id_no_configurado' };
+let lastGoogleCalendarSync = {
+  ok: false,
+  source: '',
+  syncedAt: '',
+  totalInFeed: 0,
+  imported: 0,
+  skippedDuplicates: 0,
+  calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+  icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  error: ''
+};
+
+function unescapeIcsText(val = '') {
+  return String(val || '')
+    .replace(/\\n/gi, '\n')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\\\/g, '\\')
+    .trim();
+}
+
+function parseIcsDateToIso(rawVal = '') {
+  const s = String(rawVal || '').trim();
+  const dateOnly = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (dateOnly) return `${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}`;
+
+  const utcDt = s.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+  if (utcDt) {
+    const dt = new Date(`${utcDt[1]}-${utcDt[2]}-${utcDt[3]}T${utcDt[4]}:${utcDt[5]}:${utcDt[6]}Z`);
+    if (!Number.isNaN(dt.getTime())) return getTlaxcalaDateStr(dt);
+  }
+
+  const localDt = s.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/);
+  if (localDt) return `${localDt[1]}-${localDt[2]}-${localDt[3]}`;
+
+  return '';
+}
+
+function normalizeExternalCalendarEvent({ uid, date, summary, description, location }) {
+  const safeSummary = String(summary || 'Evento Google Calendar').trim();
+  const safeDesc = String(description || '').trim();
+  const safeLoc = String(location || '').trim();
+  const combined = `${safeSummary}\n${safeDesc}\n${safeLoc}`;
+
+  let unit = 'Matriz';
+  if (/\bsucursal\b/i.test(combined) && !/\[matriz/i.test(safeSummary)) {
+    unit = 'Sucursal';
+  }
+
+  let type = 'Entrega';
+  if (/\bentrada\b/i.test(safeSummary)) type = 'Entrada';
+  else if (/\bsalida\b/i.test(safeSummary)) type = 'Salida';
+  else if (/\bapartado\b/i.test(safeSummary)) type = 'Apartado';
+
+  const clientMatch = safeDesc.match(/Cliente\s*:\s*([^\n]+)/i);
+  const amountMatch = safeDesc.match(/Total\s*:\s*\$?([\d,]+(?:\.\d+)?)/i);
+  const depositMatch = safeDesc.match(/Anticipo\s*:\s*\$?([\d,]+(?:\.\d+)?)/i);
+  const noteMatch = safeDesc.match(/Nota\s*:\s*([^\n]+)/i);
+
+  return {
+    uid: String(uid || `${date}-${safeSummary}`).trim(),
+    date,
+    unit,
+    type,
+    title: safeSummary,
+    client: clientMatch ? clientMatch[1].trim() : (safeSummary.slice(0, 80) || 'Google Calendar'),
+    address: safeLoc || 'Google Calendar (Agenda Unificada)',
+    description: safeDesc,
+    amount: amountMatch ? Number(String(amountMatch[1]).replace(/,/g, '')) || 0 : 0,
+    deposit_amount: depositMatch ? Number(String(depositMatch[1]).replace(/,/g, '')) || 0 : 0,
+    note_number: noteMatch ? noteMatch[1].trim() : ''
+  };
+}
+
+function parseIcsEvents(icsText = '') {
+  const unfolded = String(icsText || '').replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '');
+  const lines = unfolded.split('\n');
+  const parsed = [];
+  let current = null;
+
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') {
+      current = {};
+      continue;
+    }
+    if (line === 'END:VEVENT') {
+      if (current && current.date && String(current.status || '').toUpperCase() !== 'CANCELLED') {
+        parsed.push(normalizeExternalCalendarEvent(current));
+      }
+      current = null;
+      continue;
+    }
+    if (!current) continue;
+
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+    const rawKey = line.slice(0, colonIdx);
+    const value = line.slice(colonIdx + 1);
+    const key = rawKey.split(';')[0].toUpperCase();
+
+    if (key === 'UID') current.uid = value.trim();
+    else if (key === 'SUMMARY') current.summary = unescapeIcsText(value);
+    else if (key === 'DESCRIPTION') current.description = unescapeIcsText(value);
+    else if (key === 'LOCATION') current.location = unescapeIcsText(value);
+    else if (key === 'STATUS') current.status = value.trim();
+    else if (key === 'DTSTART' && !current.date) current.date = parseIcsDateToIso(value);
+  }
+
+  return parsed;
+}
+
+function applyImportedCalendarEvents(feedEvents) {
+  let imported = 0;
+  let skippedDuplicates = 0;
+
+  runTransaction(() => {
+    // Elimina eventos previamente importados de calendarios anteriores o borrados
+    db.prepare(`DELETE FROM calendar_events WHERE external_source IS NOT NULL AND external_source != ''`).run();
+
+    const localRows = db.prepare(`SELECT id, date, title, gcal_event_id FROM calendar_events WHERE external_source IS NULL OR external_source = ''`).all();
+    const existingGcalIds = new Set(localRows.map((r) => String(r.gcal_event_id || '').trim()).filter(Boolean));
+    const existingSignatures = new Set(localRows.map((r) => `${r.date}|${String(r.title || '').trim().toLowerCase()}`));
+
+    const ins = db.prepare(`
+      INSERT OR REPLACE INTO calendar_events (
+        id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+        decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin,
+        external_source, external_uid, gcal_event_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    for (const ev of feedEvents) {
+      const cleanTitle = ev.title.replace(/^\[(Matriz|Sucursal)\s*-\s*(Entrega|Entrada|Salida|Apartado)\]\s*/i, '').trim();
+      const sigRaw = `${ev.date}|${ev.title.trim().toLowerCase()}`;
+      const sigClean = `${ev.date}|${cleanTitle.toLowerCase()}`;
+      const uidBase = ev.uid.replace(/@google\.com$/i, '');
+
+      if (existingGcalIds.has(ev.uid) || existingGcalIds.has(uidBase) || existingSignatures.has(sigRaw) || existingSignatures.has(sigClean)) {
+        skippedDuplicates++;
+        continue;
+      }
+
+      const hash = crypto.createHash('sha1').update(`${ev.uid}|${ev.date}`).digest('hex').slice(0, 12);
+      const evId = `GCAL-${hash}`;
+      ins.run(
+        evId,
+        ev.unit,
+        ev.type,
+        ev.date,
+        ev.title,
+        ev.client,
+        ev.address,
+        ev.amount,
+        ev.deposit_amount,
+        ev.note_number,
+        ev.description.slice(0, 600),
+        UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+        '',
+        ev.unit === 'Sucursal' ? 'Sucursal Apizaco' : 'Sucursal Matriz',
+        UNIFIED_GOOGLE_CALENDAR_ID,
+        ev.uid,
+        ev.uid
+      );
+      imported++;
+    }
+  });
+
+  return { imported, skippedDuplicates };
+}
+
+async function fetchEventsFromGoogleCalendarApi() {
+  if (!googleAuthClient) {
+    throw new Error('Google Service Account no configurada');
+  }
+  const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
+  const timeMin = new Date(Date.now() - 180 * 86400000).toISOString();
+  const resp = await calendar.events.list({
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    singleEvents: true,
+    orderBy: 'startTime',
+    maxResults: 250,
+    timeMin
+  }, { timeout: 10000 });
+  const items = Array.isArray(resp.data?.items) ? resp.data.items : [];
+  return items
+    .filter((it) => String(it.status || '').toLowerCase() !== 'cancelled')
+    .map((it) => {
+      const startDate = it.start?.date
+        || (it.start?.dateTime ? getTlaxcalaDateStr(new Date(it.start.dateTime)) : '');
+      if (!startDate) return null;
+      return normalizeExternalCalendarEvent({
+        uid: it.id || it.iCalUID || `${startDate}-${it.summary || 'evento'}`,
+        date: startDate,
+        summary: it.summary || 'Evento Google Calendar',
+        description: it.description || '',
+        location: it.location || ''
+      });
+    })
+    .filter(Boolean);
+}
+
+async function syncFromUnifiedGoogleCalendarIcs() {
+  const syncedAt = new Date().toISOString();
+  let icsErr = '';
+
+  // 1. Intenta primero el feed público .ics
+  try {
+    const resp = await fetch(UNIFIED_GOOGLE_CALENDAR_ICS_URL, {
+      headers: { Accept: 'text/calendar, text/plain, */*' },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} al descargar calendario .ics`);
+    }
+    const icsText = await resp.text();
+    if (!icsText.includes('BEGIN:VCALENDAR')) {
+      throw new Error('La respuesta del enlace .ics no es un calendario iCal válido');
+    }
+    const feedEvents = parseIcsEvents(icsText);
+    const { imported, skippedDuplicates } = applyImportedCalendarEvents(feedEvents);
+    lastGoogleCalendarSync = {
+      ok: true,
+      source: 'ics',
+      syncedAt,
+      totalInFeed: feedEvents.length,
+      imported,
+      skippedDuplicates,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+      error: ''
+    };
+    return lastGoogleCalendarSync;
+  } catch (err) {
+    icsErr = err.message;
+  }
+
+  // 2. Respaldo automático: si el calendario es privado (HTTP 404 en .ics), leer vía Google Calendar API v3
+  if (googleAuthClient) {
+    try {
+      const apiEvents = await fetchEventsFromGoogleCalendarApi();
+      const { imported, skippedDuplicates } = applyImportedCalendarEvents(apiEvents);
+      lastGoogleCalendarSync = {
+        ok: true,
+        source: 'google_api',
+        syncedAt,
+        totalInFeed: apiEvents.length,
+        imported,
+        skippedDuplicates,
+        calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+        icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+        error: ''
+      };
+      return lastGoogleCalendarSync;
+    } catch (apiErr) {
+      icsErr = `Feed .ics: ${icsErr} | API Cuenta de Servicio (${serviceAccountMeta.clientEmail || 'service account'}): ${apiErr.message}`;
+    }
+  }
+
+  lastGoogleCalendarSync = {
+    ok: false,
+    source: '',
+    syncedAt,
+    totalInFeed: 0,
+    imported: 0,
+    skippedDuplicates: 0,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    error: icsErr
+  };
+  console.error('[Google Calendar] Error al sincronizar agenda unificada:', icsErr);
+  return lastGoogleCalendarSync;
+}
+
+async function syncEventToGoogleCalendar(ev) {
+  const calendarId = UNIFIED_GOOGLE_CALENDAR_ID;
+
+  if (ev.gcal_event_id) {
+    return { synced: true, alreadySynced: true, eventId: ev.gcal_event_id, calendarId };
+  }
+
+  if (!googleAuthClient || !calendarId || /^(ID_CALENDARIO|id_calendario)/i.test(calendarId)) {
+    return { synced: false, reason: 'google_service_account_no_configurada', calendarId };
   }
 
   try {
@@ -822,10 +1207,15 @@ async function syncEventToGoogleCalendar(ev) {
         end: { date: endDate }
       }
     }, { timeout: 8000 });
-    return { synced: true, htmlLink: created.data.htmlLink, eventId: created.data.id };
+    if (ev.id && created.data?.id) {
+      try {
+        db.prepare(`UPDATE calendar_events SET gcal_event_id = ? WHERE id = ?`).run(created.data.id, ev.id);
+      } catch (_) {}
+    }
+    return { synced: true, htmlLink: created.data.htmlLink, eventId: created.data.id, calendarId };
   } catch (err) {
     console.error('[Google Calendar] Error al sincronizar evento:', err.message);
-    return { synced: false, error: err.message };
+    return { synced: false, error: err.message, calendarId };
   }
 }
 
@@ -877,25 +1267,22 @@ async function callGeminiVisionWithFallback(apiKey, parts, { jsonMode = true } =
       }
     }
   }
-  throw new Error(lastErr);
+
+  return {
+    pull,
+    pushed,
+    pushErrors,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    embedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL
+  };
 }
 
-function parseJsonFromGeminiResponse(json) {
-  const parts = json?.candidates?.[0]?.content?.parts || [];
-  const text = parts.map((p) => p.text || '').join('\n').trim();
-  if (!text) throw new Error('Gemini devolvió respuesta vacía');
-  const cleaned = text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
-  const firstBrace = cleaned.indexOf('{');
-  const lastBrace = cleaned.lastIndexOf('}');
-  const jsonSlice = (firstBrace !== -1 && lastBrace > firstBrace) ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned;
-  return JSON.parse(jsonSlice);
-}
+const callGeminiVisionWithFallback = aiClient.callGeminiVisionWithFallback;
 
 async function runGeminiVisionOCR(filePath, mimeType) {
   const apiKey = process.env.VISION_API_KEY;
-  if (!apiKey || apiKey.startsWith('TU_API_KEY')) {
-    return { data: null, model: null, error: 'VISION_API_KEY no configurada en el servidor.' };
-  }
+  if (!apiKey || apiKey.startsWith('TU_API_KEY')) return null;
 
   try {
     const base64Data = fs.readFileSync(filePath).toString('base64');
@@ -905,9 +1292,8 @@ REGLAS ESTRICTAS DE INTERPRETACIÓN A.D.G. 2026:
 2. REGLA "COMEDOR CON N SILLAS": Cuando una nota venda un comedor completo (ej. Mesa Onix 160*76*100 con 6 sillas Roma, o Comedor con 4/6/8 sillas), escribe el artículo combinado como "COMEDOR [MODELO/MEDIDAS] [VARIANTE CUBO NORMAL/HUECO si aplica] CON [N] SILLAS [MODELO DE SILLA]" (ej. "COMEDOR ONIX 160*76*100 CUBO NORMAL CON 6 SILLAS ROMA") para validarlo contra la tabla oficial PRECIOS DE COMEDORES 2026.
 3. DISTINCIÓN DE MODELO Y VARIANTES: Distingue exactamente variante (ej. CUBO NORMAL vs CUBO HUECO, MELAMINA vs CHOCOLATE vs BLANCO, 3-2-1 vs ESCUADRA vs RECLINABLE, P.Z por pieza vs juego completo, INCLUYE DECORACIÓN).
 4. Si la nota menciona "Bodega", "Atotonilco", "Tlaloc", "Taller MSF" o "Domingo Arenas", inclúyelo tal cual en raw_text y decoracion_detalle.
-5. Lee letra manuscrita o impresa con cuidado. Extrae SIEMPRE cada renglón/partida en "items" con su cantidad y precio unitario numérico.
 
-Devuelve EXCLUSIVAMENTE un JSON válido:
+Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
 {
   "raw_text": "texto completo legible de la nota",
   "note_number": "número de nota ej. Nota 1",
@@ -929,15 +1315,18 @@ Devuelve EXCLUSIVAMENTE un JSON válido:
   ]
 }`;
 
-    const { json, model } = await callGeminiVisionWithFallback(apiKey, [
+    const aiRes = await callGeminiVisionWithFallback(apiKey, [
       { text: prompt },
       { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Data } }
-    ], { jsonMode: true });
-    const parsed = parseJsonFromGeminiResponse(json);
-    return { data: parsed, model, error: null };
+    ]);
+    if (!aiRes.ok) throw new Error(aiRes.error || 'Gemini Vision error');
+    const text = aiRes.text || aiRes.raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = aiClient.tryParseJson(text);
+    if (!parsed || typeof parsed !== 'object') throw new Error('Respuesta OCR no contiene JSON válido');
+    return parsed;
   } catch (err) {
-    console.error('[Gemini Vision OCR] Error:', err.message);
-    return { data: null, model: null, error: err.message };
+    console.error('[Gemini Vision OCR] Fallback a extracción manual:', err.message);
+    return null;
   }
 }
 
@@ -945,10 +1334,11 @@ Devuelve EXCLUSIVAMENTE un JSON válido:
 // 4. CORREO SMTP AUTOMÁTICO + COPIA A CESAR + BITÁCORA TOTAL
 // =========================================================
 const REPORT_COPY_EMAIL = process.env.REPORT_COPY_EMAIL || 'cesar6452gangster@gmail.com';
+const SMTP_PORT_NUM = Number(process.env.SMTP_PORT || 465);
 const mailTransporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: Number(process.env.SMTP_PORT || 465),
-  secure: true,
+  port: SMTP_PORT_NUM,
+  secure: SMTP_PORT_NUM === 465,
   connectionTimeout: 8000,
   greetingTimeout: 8000,
   socketTimeout: 8000,
@@ -962,18 +1352,90 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
   const recipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
   if (!recipients.length) return 'sin_destinatario';
 
-  let sendgridErr = '';
-  // 1. SendGrid REST API (si SENDGRID_API_KEY está configurado)
+  const ccList = cc
+    ? (Array.isArray(cc) ? cc : [cc]).filter((e) => e && !recipients.includes(e))
+    : [];
+  const errors = [];
+
+  // 1. Google Apps Script Web App Webhook (100% gratis por HTTPS 443 usando tu Gmail; funciona en Render Free)
+  const scriptUrl = String(process.env.GMAIL_SCRIPT_URL || '').trim();
+  if (scriptUrl && /^https:\/\/script\.google\.com\/macros\/s\//i.test(scriptUrl)) {
+    try {
+      const resp = await fetch(scriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'follow',
+        body: JSON.stringify({
+          to: recipients,
+          cc: ccList,
+          subject,
+          text: text || '',
+          html: html || '',
+          secret: String(process.env.GMAIL_SCRIPT_SECRET || '').trim()
+        }),
+        signal: AbortSignal.timeout(12000)
+      });
+      const rawTxt = await resp.text().catch(() => '');
+      const hitLogin = /accounts\.google\.com|ServiceLogin/i.test(resp.url || '');
+      if (resp.ok && !hitLogin) {
+        let parsed = null;
+        try { parsed = JSON.parse(rawTxt); } catch (_) {}
+        if (parsed && parsed.ok === false) {
+          throw new Error(parsed.error || 'Apps Script rechazó la solicitud');
+        }
+        if ((parsed && parsed.ok === true) || !/<!DOCTYPE html/i.test(rawTxt)) {
+          return 'enviado_apps_script';
+        }
+        throw new Error('La URL de Apps Script no devolvió JSON (verifica "Acceso: Cualquier persona")');
+      }
+      throw new Error(hitLogin ? 'Apps Script requiere acceso público ("Anyone")' : `HTTP ${resp.status}: ${rawTxt.slice(0, 120)}`);
+    } catch (err) {
+      errors.push(`apps_script: ${err.message}`);
+      console.error('[Apps Script Email] Error:', err.message);
+    }
+  }
+
+  // 2. Brevo REST API (HTTPS 443 — 300 correos gratis/día con Gmail verificado)
+  const brevoKey = String(process.env.BREVO_API_KEY || '').trim();
+  if (brevoKey && !brevoKey.startsWith('TU_')) {
+    try {
+      const fromEmail = (process.env.BREVO_FROM || process.env.SENDGRID_FROM || process.env.SMTP_USER || REPORT_COPY_EMAIL || 'orders@adgmuebles.com').trim();
+      const body = {
+        sender: { name: 'A.D.G. Muebles & Artesanías ERP', email: fromEmail },
+        to: recipients.map((email) => ({ email })),
+        subject: subject || 'Notificación A.D.G. ERP',
+        ...(text ? { textContent: text } : {}),
+        ...(html ? { htmlContent: html } : {})
+      };
+      if (ccList.length) body.cc = ccList.map((email) => ({ email }));
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (resp.ok || resp.status === 201 || resp.status === 202) return 'enviado_brevo';
+      const errTxt = await resp.text().catch(() => '');
+      errors.push(`brevo HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
+      console.error('[Brevo] Error HTTP:', resp.status, errTxt.slice(0, 200));
+    } catch (err) {
+      errors.push(`brevo: ${err.message}`);
+      console.error('[Brevo] Error enviando correo:', err.message);
+    }
+  }
+
+  // 3. SendGrid REST API (si SENDGRID_API_KEY está configurado)
   if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
     try {
       const fromEmail = process.env.SENDGRID_FROM || process.env.SMTP_USER || REPORT_COPY_EMAIL || 'orders@adgmuebles.com';
       const personalization = {
         to: recipients.map((email) => ({ email }))
       };
-      if (cc) {
-        const ccList = (Array.isArray(cc) ? cc : [cc]).filter((e) => e && !recipients.includes(e));
-        if (ccList.length) personalization.cc = ccList.map((email) => ({ email }));
-      }
+      if (ccList.length) personalization.cc = ccList.map((email) => ({ email }));
       const content = [];
       if (text) content.push({ type: 'text/plain', value: text });
       if (html) content.push({ type: 'text/html', value: html });
@@ -995,23 +1457,23 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
       });
       if (resp.ok || resp.status === 202) return 'enviado_sendgrid';
       const errTxt = await resp.text().catch(() => '');
-      sendgridErr = `HTTP ${resp.status}: ${errTxt.slice(0, 140)}`;
+      errors.push(`sendgrid HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
       console.error('[SendGrid] Error HTTP:', resp.status, errTxt.slice(0, 200));
     } catch (err) {
-      sendgridErr = err.message;
+      errors.push(`sendgrid: ${err.message}`);
       console.error('[SendGrid] Error enviando correo:', err.message);
     }
   }
 
-  // 2. Fallback a SMTP Nodemailer (Gmail / SMTP estándar)
+  // 4. Fallback a SMTP Nodemailer (Gmail / SMTP estándar)
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    return sendgridErr ? `error_sendgrid: ${sendgridErr}` : 'sin_smtp';
+    return errors.length ? `error_email: ${errors.join(' | ')}` : 'sin_smtp';
   }
   try {
     await mailTransporter.sendMail({
       from: `"A.D.G. Muebles & Artesanías ERP" <${process.env.SMTP_USER}>`,
       to: recipients.join(', '),
-      cc,
+      cc: ccList.length ? ccList.join(', ') : undefined,
       subject,
       text,
       html
@@ -1019,7 +1481,7 @@ async function sendNotificationEmail({ to, cc, subject, html, text }) {
     return 'enviado';
   } catch (err) {
     console.error('[SMTP] Error enviando correo:', err.message);
-    return `error_smtp: ${err.message}`;
+    return errors.length ? `error_email: ${errors.join(' | ')} | smtp: ${err.message}` : `error_smtp: ${err.message}`;
   }
 }
 
@@ -1121,19 +1583,19 @@ async function sendWebPushToSubscription(sub, payloadObj) {
   return resp.ok;
 }
 
-const OWNER_ONLY_ACTION_RE = /^(owner\.|jarvis\.|agente\.(?!admin|matriz|chofer)|venta\.rapida|dev\.|usuario\.|sistema\.)/i;
-const ADMIN_EXEC_ALLOWED_RE = /^(agente\.admin|reposicion\.|payables\.|caja\.|estudio\.|apartados?\.|admin\.|movimiento\.|catalogo\.|inventario\.|entrega\.|traspaso\.|logistica\.|ocr\.|pedido\.|agenda\.)/i;
-const DRIVER_ALLOWED_RE = /^(entrega\.|traspaso\.|logistica\.|chofer\.|agente\.chofer|vidrio\.alerta)/i;
-const MATRIZ_ALLOWED_RE = /^(matriz\.|agente\.matriz|reposicion\.recordatorio|reposicion\.correo|entrega\.disponibilidad|movimiento\.|catalogo\.|inventario\.|entrega\.|traspaso\.|apartados?\.|ocr\.|pedido\.|agenda\.)/i;
-const MATRIZ_DENIED_RE = /^(caja\.|payables\.|estudio\.|agente\.admin|usuario\.|dev\.|chofer\.|agente\.chofer)/i;
+const OWNER_ONLY_ACTION_RE = /^(owner\.|jarvis\.|agente\.(?!(?:agente_)?(?:admin|matriz|chofer)(?:\.|$))|venta\.rapida|dev\.|usuario\.|sistema\.)/i;
+const ADMIN_EXEC_ALLOWED_RE = /^(agente\.(?:agente_)?admin|taller\.msf_|reposicion\.|payables\.|caja\.|estudio\.|apartados?\.|admin\.|movimiento\.|catalogo\.|inventario\.|entrega\.|traspaso\.|logistica\.|ocr\.|pedido\.|agenda\.)/i;
+const DRIVER_ALLOWED_RE = /^(entrega\.|traspaso\.|logistica\.|chofer\.|agente\.(?:agente_)?chofer|vidrio\.alerta)/i;
+const MATRIZ_ALLOWED_RE = /^(matriz\.|agente\.(?:agente_)?matriz|taller\.msf_|reposicion\.recordatorio|reposicion\.correo|entrega\.disponibilidad|movimiento\.|catalogo\.|inventario\.|entrega\.|traspaso\.|apartados?\.|ocr\.|pedido\.|agenda\.)/i;
+const MATRIZ_DENIED_RE = /^(caja\.|payables\.|estudio\.|agente\.(?:agente_)?(?:admin|chofer)|usuario\.|dev\.|chofer\.|movimiento\.gasto\b|ocr\.batch_commit\b)/i;
 const SUCURSAL_ALLOWED_RE = /^(movimiento\.|catalogo\.|inventario\.|entrega\.|traspaso\.|apartados?\.|ocr\.|pedido\.|agenda\.)/i;
-const SUCURSAL_DENIED_RE = /^(caja\.|payables\.|estudio\.|agente\.|usuario\.|dev\.|matriz\.|chofer\.|admin\.|reposicion\.)/i;
+const SUCURSAL_DENIED_RE = /^(caja\.|payables\.|estudio\.|agente\.|usuario\.|dev\.|matriz\.|chofer\.|admin\.|reposicion\.|taller\.|movimiento\.gasto\b|ocr\.batch_commit\b)/i;
 
 function canUserSeeAction(user, action) {
   if (!user) return false;
   const act = String(action || '').trim();
   const role = String(user.role || '').toUpperCase();
-  const perms = user.permisos || {};
+  const perms = user.permisos || user.permissions || {};
 
   if (role === 'ADMIN' || role === 'DESARROLLADOR' || perms.verModoDueno === true) {
     return true;
@@ -1144,7 +1606,7 @@ function canUserSeeAction(user, action) {
   }
 
   if (role === 'ADMINISTRADORA') {
-    if (/^(agente\.(matriz|chofer)|matriz\.|chofer\.)/i.test(act)) return false;
+    if (/^(agente\.(?:agente_)?(?:matriz|chofer)|matriz\.|chofer\.)/i.test(act)) return false;
     return ADMIN_EXEC_ALLOWED_RE.test(act);
   }
 
@@ -1162,10 +1624,10 @@ function canUserSeeAction(user, action) {
 
 function resolveNotificationUrl(action) {
   const act = String(action || '').trim();
-  if (/^(owner\.|jarvis\.|agente\.(?!admin|matriz|chofer)|venta\.rapida)/i.test(act)) return '/#owner-agents';
-  if (/^(agente\.admin|reposicion\.|payables\.|admin\.)/i.test(act)) return '/#admin-exec';
-  if (/^(matriz\.|agente\.matriz)/i.test(act)) return '/#ocr';
-  if (/^(entrega\.|traspaso\.|logistica\.|chofer\.|agente\.chofer|vidrio\.)/i.test(act)) return '/#deliveries';
+  if (/^(owner\.|jarvis\.|agente\.(?!(?:agente_)?(?:admin|matriz|chofer)(?:\.|$))|venta\.rapida)/i.test(act)) return '/#owner-agents';
+  if (/^(agente\.(?:agente_)?admin|taller\.msf_|reposicion\.|payables\.|admin\.)/i.test(act)) return '/#admin-exec';
+  if (/^(matriz\.|agente\.(?:agente_)?matriz)/i.test(act)) return '/#matriz-copilot';
+  if (/^(entrega\.|traspaso\.|logistica\.|chofer\.|agente\.(?:agente_)?chofer|vidrio\.)/i.test(act)) return '/#driver-copilot';
   return '/';
 }
 
@@ -1205,8 +1667,32 @@ async function dispatchWebPushForEvent({ unit, action, title, body, actorUsernam
   }
 }
 
-function recordActivityAndNotify(user, { unit, action, entityType, entityId, detail, emailSubject, emailHtml, sendEmail = true }) {
-  const now = new Date().toISOString();
+function recordActivityAndNotify(user, secondArg, targetArg, detailsArg, extraOpts) {
+  let opts;
+  if (typeof secondArg === 'string') {
+    opts = {
+      ...(extraOpts && typeof extraOpts === 'object' ? extraOpts : {}),
+      action: secondArg,
+      entityId: targetArg || '',
+      detail: detailsArg || ''
+    };
+  } else {
+    opts = secondArg && typeof secondArg === 'object' ? secondArg : {};
+  }
+
+  const {
+    unit,
+    action,
+    entityType = 'system',
+    entityId = '',
+    detail = '',
+    emailSubject,
+    emailHtml,
+    sendEmail = true,
+    sendPush = true
+  } = opts;
+
+  const now = getTlaxcalaTimestampStr();
   const uname = user ? user.username : 'sistema';
   const udisplay = user ? user.display_name : 'Sistema';
   const urole = user ? user.role : 'SYSTEM';
@@ -1219,7 +1705,7 @@ function recordActivityAndNotify(user, { unit, action, entityType, entityId, det
 
   const logId = inserted.lastInsertRowid;
 
-  if (!/^auth\.|^dev\.backup\./i.test(action || '')) {
+  if (sendPush !== false && !/^auth\.|^dev\.backup\./i.test(action || '')) {
     dispatchWebPushForEvent({
       unit: uunit,
       action,
@@ -1234,11 +1720,11 @@ function recordActivityAndNotify(user, { unit, action, entityType, entityId, det
     const bodyHtml = emailHtml || `
       <div style="font-family:sans-serif;max-width:620px;border:1px solid #e2e8f0;border-radius:12px;padding:20px;">
         <h2 style="margin-top:0;color:#0f172a;">A.D.G. Muebles &amp; Artesanías — Reporte Automático</h2>
-        <p><strong>Usuario:</strong> ${udisplay} (<code>${uname}</code> · ${urole})</p>
-        <p><strong>Unidad:</strong> ${uunit}</p>
-        <p><strong>Acción:</strong> ${action}</p>
-        <p><strong>Fecha/Hora:</strong> ${now}</p>
-        <div style="background:#f8fafc;border-left:4px solid #0284c7;padding:12px;margin-top:12px;">${detail}</div>
+        <p><strong>Usuario:</strong> ${escapeHtml(udisplay)} (<code>${escapeHtml(uname)}</code> · ${escapeHtml(urole)})</p>
+        <p><strong>Unidad:</strong> ${escapeHtml(uunit)}</p>
+        <p><strong>Acción:</strong> ${escapeHtml(action)}</p>
+        <p><strong>Fecha/Hora:</strong> ${escapeHtml(now)}</p>
+        <div style="background:#f8fafc;border-left:4px solid #0284c7;padding:12px;margin-top:12px;">${escapeHtml(detail)}</div>
       </div>
     `;
     sendNotificationEmail({ to: REPORT_COPY_EMAIL, subject: subj, html: bodyHtml })
@@ -1330,86 +1816,250 @@ function extraerDatosLogisticosOCR(textoCompletoImagen) {
   return datosLogistica;
 }
 
-function getIntegrationStatus() {
+function getPublicIntegrationStatus() {
   return {
     sqlite: true,
     googleServiceAccount: serviceAccountMeta.loaded,
-    googleProjectId: serviceAccountMeta.projectId,
-    googleClientEmail: serviceAccountMeta.clientEmail,
     driveConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_DRIVE_FOLDER_MATRIZ || process.env.GOOGLE_DRIVE_FOLDER_SUCURSAL)),
     calendarConfigured: !!(serviceAccountMeta.loaded && (process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG || process.env.GOOGLE_CALENDAR_ID || process.env.GOOGLE_CALENDAR_ID_MATRIZ || process.env.GOOGLE_CALENDAR_ID_SUCURSAL || cachedAgendaAdgCalendarId)),
     visionConfigured: !!(process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')),
     smtpConfigured: !!(process.env.SMTP_USER && process.env.SMTP_PASS),
     sendgridConfigured: !!(process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')),
-    pushConfigured: !!(VAPID_CONFIG && VAPID_CONFIG.publicKey),
+    gmailScriptConfigured: /^https:\/\/script\.google\.com\/macros\/s\//i.test(String(process.env.GMAIL_SCRIPT_URL || '').trim()),
+    brevoConfigured: !!(process.env.BREVO_API_KEY && !process.env.BREVO_API_KEY.startsWith('TU_')),
+    pushConfigured: !!(VAPID_CONFIG && VAPID_CONFIG.publicKey)
+  };
+}
+
+function getIntegrationStatus() {
+  return {
+    ...getPublicIntegrationStatus(),
+    googleProjectId: serviceAccountMeta.projectId,
+    googleClientEmail: serviceAccountMeta.clientEmail,
     reportCopyEmail: REPORT_COPY_EMAIL
   };
 }
 
-function getExpiringLayaways() {
-  const today = new Date();
-  const limit = getTlaxcalaDateStr(new Date(today.getTime() + 3 * 86400000));
+function resolveOptionalAuthUser(req) {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : (req.query?.token || '');
+    if (!token) return null;
+    const sess = db.prepare(`
+      SELECT u.* FROM sessions s
+      JOIN users u ON u.username = s.username
+      WHERE s.token = ? AND u.active = 1
+    `).get(token);
+    return sess ? serializeUser(sess) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function normalizePickupLabel(rawLoc, fallbackUnit = 'Matriz') {
+  const s = String(rawLoc || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (s.includes('msf') || s.includes('san francisco') || s.includes('taller')) return 'Taller MSF (Tlaloc)';
+  if (s.includes('tlaloc')) return 'Bodega Tlaloc';
+  if (s.includes('bodega') || s.includes('atotonilco') || s.includes('domingo arenas') || s.includes('oficina')) return 'Bodega San Antonio Atotonilco';
+  if (s.includes('sucursal') && !s.includes('matriz')) return 'Sucursal Centro';
+  if (s.includes('centro') && !s.includes('matriz')) return 'Sucursal Centro';
+  if (s.includes('matriz')) return 'Sucursal Matriz';
+  const f = String(fallbackUnit || '').toLowerCase();
+  if (f.includes('msf') || f.includes('taller')) return 'Taller MSF (Tlaloc)';
+  if (f.includes('tlaloc')) return 'Bodega Tlaloc';
+  if (f.includes('bodega') || f.includes('atotonilco')) return 'Bodega San Antonio Atotonilco';
+  if (f.includes('sucursal')) return 'Sucursal Centro';
+  return 'Sucursal Matriz';
+}
+
+function resolvePickupLocation(itemDescOrSku, defaultUnit = 'Matriz') {
+  const isObj = itemDescOrSku && typeof itemDescOrSku === 'object';
+  const explicitPickup = isObj ? String(itemDescOrSku.pickup_location || '').trim() : '';
+  if (explicitPickup) return normalizePickupLabel(explicitPickup, defaultUnit);
+
+  const catalogId = isObj ? String(itemDescOrSku.catalog_item_id || itemDescOrSku.id || '').trim() : '';
+  const sku = isObj
+    ? String(itemDescOrSku.sku || itemDescOrSku.clave || '').trim()
+    : (/^[A-Za-z]{2,4}-[A-Za-z0-9.-]+$/i.test(String(itemDescOrSku || '').trim()) ? String(itemDescOrSku).trim() : '');
+  const desc = isObj
+    ? String(itemDescOrSku.description || itemDescOrSku.title || itemDescOrSku.nombre || '').trim()
+    : String(itemDescOrSku || '').trim();
+  const isGlassQuery = /^vid-/i.test(sku) || /\bvidrio\b|\bcristal\b/i.test(desc);
+
+  let catRow = null;
+  try {
+    if (catalogId) {
+      catRow = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(catalogId);
+    }
+    if (!catRow && sku) {
+      catRow = db.prepare('SELECT * FROM catalog_items WHERE UPPER(COALESCE(sku, \'\')) = UPPER(?) LIMIT 1').get(sku);
+    }
+    if (!catRow && desc) {
+      catRow = db.prepare('SELECT * FROM catalog_items WHERE LOWER(title) = LOWER(?) LIMIT 1').get(desc);
+    }
+  } catch (_) {}
+
+  if (catRow) {
+    if (String(catRow.pickup_location || '').trim()) {
+      return normalizePickupLabel(catRow.pickup_location, defaultUnit);
+    }
+    if (Number(catRow.stock_bodega) > 0) return 'Bodega San Antonio Atotonilco';
+    if (Number(catRow.stock_tlaloc) > 0) return 'Bodega Tlaloc';
+  }
+
+  let invRow = null;
+  try {
+    if (sku) {
+      invRow = db.prepare('SELECT * FROM inventory WHERE UPPER(sku) = UPPER(?) LIMIT 1').get(sku);
+    }
+    if (!invRow && desc) {
+      invRow = db.prepare('SELECT * FROM inventory WHERE LOWER(description) = LOWER(?) LIMIT 1').get(desc);
+    }
+    if (!invRow && desc) {
+      const descNorm = String(desc).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const allInv = db.prepare('SELECT * FROM inventory').all();
+      invRow = allInv.find((row) => {
+        if (!isGlassQuery && /^VID-/i.test(row.sku)) return false;
+        const rowNorm = String(row.description || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        return rowNorm && (rowNorm === descNorm || (descNorm.length >= 6 && rowNorm.includes(descNorm)));
+      }) || null;
+    }
+  } catch (_) {}
+
+  if (invRow) {
+    if (Number(invRow.stock_bodega) > 0) return 'Bodega San Antonio Atotonilco';
+    if (Number(invRow.stock_tlaloc) > 0) return 'Bodega Tlaloc';
+  }
+
+  // Check active workshop replenishments (Taller MSF Tlaloc)
+  try {
+    let repRow = null;
+    if (sku) {
+      repRow = db.prepare(`
+        SELECT id FROM workshop_replenishments
+        WHERE status IN ('Pendiente', 'Pedido a MSF', 'En Producción')
+          AND UPPER(COALESCE(sku, '')) = UPPER(?)
+        ORDER BY created_at DESC LIMIT 1
+      `).get(sku);
+    }
+    if (!repRow && desc) {
+      repRow = db.prepare(`
+        SELECT id FROM workshop_replenishments
+        WHERE status IN ('Pendiente', 'Pedido a MSF', 'En Producción')
+          AND LOWER(item_description) = LOWER(?)
+        ORDER BY created_at DESC LIMIT 1
+      `).get(desc);
+    }
+    if (repRow) return 'Taller MSF (Tlaloc)';
+  } catch (_) {}
+
+  // Check Matriz vs Sucursal stock on matched inventory/catalog row
+  const mQty = Number(invRow?.stock_matriz || 0) + Number(catRow?.stock_matriz || 0);
+  const sQty = Number(invRow?.stock_sucursal || 0) + Number(catRow?.stock_sucursal || 0);
+  const prefersSucursal = String(defaultUnit || '').toLowerCase().includes('sucursal');
+  if (prefersSucursal && sQty > 0) return 'Sucursal Centro';
+  if (mQty > 0) return 'Sucursal Matriz';
+  if (sQty > 0) return 'Sucursal Centro';
+
+  // Explicit text hints inside item description
+  const hint = desc.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/\b(taller\s*msf|msf|muebles\s+san\s+francisco)\b/.test(hint)) return 'Taller MSF (Tlaloc)';
+  if (/\btlaloc\b/.test(hint)) return 'Bodega Tlaloc';
+  if (/\b(bodega|atotonilco|domingo\s+arenas)\b/.test(hint)) return 'Bodega San Antonio Atotonilco';
+
+  return normalizePickupLabel('', defaultUnit);
+}
+
+function getExpiringLayaways(warnDays = 3) {
+  const daysLimit = Number.isFinite(Number(warnDays)) ? Math.max(0, Math.floor(Number(warnDays))) : 3;
+  const todayStr = getTlaxcalaDateStr();
+  const todayMs = parseYmdToUtcMs(todayStr);
   const rows = db.prepare(`
-    SELECT id, title, layaway_note_no, layaway_client, layaway_phone, layaway_due_date, price, layaway_deposit
+    SELECT id, sku, title, layaway_note_no, layaway_client, layaway_phone, layaway_due_date, price, layaway_deposit
     FROM catalog_items
-    WHERE folder_status = 'Apartado' AND layaway_due_date IS NOT NULL AND layaway_due_date <= ?
+    WHERE folder_status = 'Apartado'
+      AND TRIM(COALESCE(layaway_due_date, '')) != ''
     ORDER BY layaway_due_date ASC
-  `).all(limit);
-  const todayStr = getTlaxcalaDateStr(today);
-  return rows.map((r) => ({
-    ...r,
-    balance: Math.max(0, (r.price || 0) - (r.layaway_deposit || 0)),
-    overdue: r.layaway_due_date < todayStr
-  }));
+  `).all();
+
+  const result = [];
+  for (const r of rows) {
+    const dueMs = parseYmdToUtcMs(r.layaway_due_date);
+    if (dueMs === null || todayMs === null) continue;
+    const daysLeft = Math.round((dueMs - todayMs) / 86400000);
+    if (daysLeft > daysLimit) continue;
+    result.push({
+      ...r,
+      daysLeft,
+      balance: Math.max(0, Number(r.price || 0) - Number(r.layaway_deposit || 0)),
+      overdue: daysLeft < 0
+    });
+  }
+  return result;
 }
 
 function buildFrontendState(requestUser) {
-  const txRows = db.prepare('SELECT * FROM transactions ORDER BY timestamp DESC').all();
-  const itemRows = db.prepare('SELECT * FROM transaction_items ORDER BY id ASC').all();
-  const itemsByTx = new Map();
-  for (const it of itemRows) {
-    if (!itemsByTx.has(it.transaction_id)) itemsByTx.set(it.transaction_id, []);
-    itemsByTx.get(it.transaction_id).push({
-      category: it.category,
-      description: it.description,
-      quantity: it.quantity,
-      unit_price: it.unit_price
-    });
+  const isOwner = requestUser?.permisos?.verModoDueno === true;
+  const canSeeCash = requestUser?.permisos?.gestionarCaja === true;
+  const canSeeDevOrOwner = requestUser?.permisos?.devTools === true || isOwner;
+  const isDriver = String(requestUser?.role || '').toUpperCase() === 'CHOFER_LOGISTICA' && !isOwner;
+
+  let transactions = [];
+  if (!isDriver) {
+    const txRows = db.prepare('SELECT * FROM transactions ORDER BY timestamp DESC').all();
+    const itemRows = db.prepare('SELECT * FROM transaction_items ORDER BY id ASC').all();
+    const itemsByTx = new Map();
+    for (const it of itemRows) {
+      if (!itemsByTx.has(it.transaction_id)) itemsByTx.set(it.transaction_id, []);
+      itemsByTx.get(it.transaction_id).push({
+        category: it.category,
+        description: it.description,
+        quantity: it.quantity,
+        unit_price: it.unit_price
+      });
+    }
+
+    const filteredTxRows = (!isOwner && !canSeeCash)
+      ? txRows.filter((t) => {
+          if (t.movement_type === 'Gasto') return false;
+          if (/jarvis/i.test(String(t.client || ''))) return false;
+          return true;
+        })
+      : txRows;
+
+    transactions = filteredTxRows.map((t) => ({
+      id: t.id,
+      timestamp: t.timestamp,
+      receipt_image_url: t.receipt_image_url,
+      location_unit: t.location_unit,
+      client: t.client,
+      movement_type: t.movement_type,
+      payment_method: t.payment_method,
+      deposit_amount: t.deposit_amount || 0,
+      note_number: t.note_number || '',
+      layaway_date: t.layaway_date || '',
+      layaway_due_date: t.layaway_due_date || '',
+      decoracion_detalle: t.decoracion_detalle || '',
+      catalog_item_id: t.catalog_item_id || '',
+      catalog_image_url: t.catalog_image_url || '',
+      created_by: t.created_by || '',
+      items: itemsByTx.get(t.id) || [],
+      financial_summary: {
+        subtotal_muebles: t.subtotal_muebles,
+        subtotal_artesanias: t.subtotal_artesanias,
+        total_venta: t.total_venta
+      },
+      scheduling: {
+        requires_delivery: !!t.requires_delivery,
+        delivery_date: t.delivery_date || '',
+        delivery_address: t.delivery_address || '',
+        ubicacionOrigen: t.origin_location || 'Sucursal Matriz',
+        requiereDespachoEspecial: !!t.special_dispatch
+      }
+    }));
   }
 
-  const transactions = txRows.map((t) => ({
-    id: t.id,
-    timestamp: t.timestamp,
-    receipt_image_url: t.receipt_image_url,
-    location_unit: t.location_unit,
-    client: t.client,
-    movement_type: t.movement_type,
-    payment_method: t.payment_method,
-    deposit_amount: t.deposit_amount || 0,
-    note_number: t.note_number || '',
-    layaway_date: t.layaway_date || '',
-    layaway_due_date: t.layaway_due_date || '',
-    decoracion_detalle: t.decoracion_detalle || '',
-    catalog_item_id: t.catalog_item_id || '',
-    catalog_image_url: t.catalog_image_url || '',
-    created_by: t.created_by || '',
-    items: itemsByTx.get(t.id) || [],
-    financial_summary: {
-      subtotal_muebles: t.subtotal_muebles,
-      subtotal_artesanias: t.subtotal_artesanias,
-      total_venta: t.total_venta
-    },
-    scheduling: {
-      requires_delivery: !!t.requires_delivery,
-      delivery_date: t.delivery_date || '',
-      delivery_address: t.delivery_address || '',
-      ubicacionOrigen: t.origin_location || 'Sucursal Matriz',
-      requiereDespachoEspecial: !!t.special_dispatch
-    }
-  }));
-
-  const isOwner = requestUser?.permisos?.verModoDueno === true;
-  const inventory = db.prepare('SELECT * FROM inventory ORDER BY category, sku').all().map((row) => {
+  const inventory = isDriver ? [] : db.prepare('SELECT * FROM inventory ORDER BY category, sku').all().map((row) => {
     const out = {
       ...row,
       stock_bodega: Number(row.stock_bodega) || 0,
@@ -1424,19 +2074,22 @@ function buildFrontendState(requestUser) {
     return out;
   });
 
-  const paymentRows = db.prepare('SELECT * FROM layaway_payments ORDER BY id DESC').all();
-  const paymentsByItem = new Map();
-  for (const p of paymentRows) {
-    if (!paymentsByItem.has(p.catalog_item_id)) paymentsByItem.set(p.catalog_item_id, []);
-    paymentsByItem.get(p.catalog_item_id).push(p);
+  let catalogItems = [];
+  if (!isDriver) {
+    const paymentRows = db.prepare('SELECT * FROM layaway_payments ORDER BY id DESC').all();
+    const paymentsByItem = new Map();
+    for (const p of paymentRows) {
+      if (!paymentsByItem.has(p.catalog_item_id)) paymentsByItem.set(p.catalog_item_id, []);
+      paymentsByItem.get(p.catalog_item_id).push(p);
+    }
+    catalogItems = db.prepare('SELECT * FROM catalog_items ORDER BY updated_at DESC, id ASC').all().map((c) => ({
+      ...c,
+      stock_bodega: Number(c.stock_bodega) || 0,
+      stock_tlaloc: Number(c.stock_tlaloc) || 0,
+      pickup_location: c.pickup_location || '',
+      payments: paymentsByItem.get(c.id) || []
+    }));
   }
-  const catalogItems = db.prepare('SELECT * FROM catalog_items ORDER BY updated_at DESC, id ASC').all().map((c) => ({
-    ...c,
-    stock_bodega: Number(c.stock_bodega) || 0,
-    stock_tlaloc: Number(c.stock_tlaloc) || 0,
-    pickup_location: c.pickup_location || '',
-    payments: paymentsByItem.get(c.id) || []
-  }));
 
   const noteRows = db.prepare('SELECT * FROM order_notes ORDER BY id ASC').all();
   const notesByEvent = new Map();
@@ -1471,18 +2124,21 @@ function buildFrontendState(requestUser) {
       dispatch_origin_address: resolveOriginAddress(ev.pickup_location || ev.dispatch_origin),
       requiereDespachoEspecial: !!ev.special_dispatch,
       cargo: {
-        volumenM3: ev.cargo_volume_m3 || 3.5,
-        largoM: ev.cargo_length_m || 1.9,
-        altoM: ev.cargo_height_m || 1.0,
+        volumenM3: Number(ev.cargo_volume_m3) || 0,
+        largoM: Number(ev.cargo_length_m) || 0,
+        altoM: Number(ev.cargo_height_m) || 0,
         pesoKg: Number(ev.cargo_weight_kg) || 0
       },
       assignedDriver: ev.assigned_driver || 'conductor1',
       deliveryStatus: ev.delivered ? 'Entregado' : (ev.delivery_status || 'Pendiente'),
+      delivery_status: ev.delivered ? 'Entregado' : (ev.delivery_status || 'Pendiente'),
       clientPhone: ev.client_phone || '',
       clientConfirmedHome: !!ev.client_confirmed_home,
       checklist,
       balanceToCollect: Number(ev.balance_to_collect) || 0,
+      balance_to_collect: Number(ev.balance_to_collect) || 0,
       balanceCollected: !!ev.balance_collected,
+      balance_collected: !!ev.balance_collected,
       balancePaymentMethod: ev.balance_payment_method || '',
       deliveryPhotoUrl: ev.delivery_photo_url || '',
       incidentPhotoUrl: ev.incident_photo_url || '',
@@ -1506,11 +2162,13 @@ function buildFrontendState(requestUser) {
       pickup_location: ev.pickup_location || ev.dispatch_origin || 'Sucursal Matriz',
       route_zone: ev.route_zone || '',
       load_position: ev.load_position || '',
-      load_priority: Number(ev.load_priority) || 0
+      load_priority: Number(ev.load_priority) || 0,
+      externalSource: ev.external_source || '',
+      externalUid: ev.external_uid || '',
+      gcalEventId: ev.gcal_event_id || ''
     };
   });
 
-  const canSeeCash = requestUser?.permisos?.gestionarCaja === true;
   const cashM = canSeeCash ? db.prepare(`SELECT * FROM cash_register_days WHERE unit = 'Matriz' ORDER BY date DESC LIMIT 1`).get() : null;
   const cashS = canSeeCash ? db.prepare(`SELECT * FROM cash_register_days WHERE unit = 'Sucursal' ORDER BY date DESC LIMIT 1`).get() : null;
   const cashRegister = canSeeCash ? {
@@ -1524,8 +2182,7 @@ function buildFrontendState(requestUser) {
     }
   } : null;
 
-  const logRows = db.prepare('SELECT * FROM webhook_logs ORDER BY id DESC LIMIT 40').all();
-  const webhooks = logRows.map((w) => ({
+  const webhooks = isDriver ? [] : db.prepare('SELECT * FROM webhook_logs ORDER BY id DESC LIMIT 40').all().map((w) => ({
     time: String(w.created_at || '').slice(11, 19) || '00:00:00',
     unit: w.unit,
     event: w.event_name,
@@ -1534,7 +2191,7 @@ function buildFrontendState(requestUser) {
 
   const transfers = db.prepare('SELECT * FROM transfers ORDER BY updated_at DESC LIMIT 50').all();
   const fuelLogs = db.prepare('SELECT * FROM fuel_logs ORDER BY id DESC LIMIT 50').all();
-  const expiringLayaways = getExpiringLayaways();
+  const expiringLayaways = isDriver ? [] : getExpiringLayaways();
 
   const canSeeActivity = requestUser?.permisos?.verBitacora === true;
   const activityLogs = canSeeActivity
@@ -1542,6 +2199,24 @@ function buildFrontendState(requestUser) {
         .filter((row) => canUserSeeAction(requestUser, row.action))
         .slice(0, 150)
     : [];
+
+  if (requestUser && requestUser.role === 'CAPTURA_AGENDA') {
+    return {
+      transactions: [],
+      inventory: [],
+      catalogItems: [],
+      calendarEvents,
+      transfers: [],
+      fuelLogs: [],
+      expiringLayaways: [],
+      cashRegister: null,
+      webhooks: [],
+      activityLogs: [],
+      cierreLog: [],
+      branchLocations: BRANCH_LOCATIONS,
+      integrationStatus: getPublicIntegrationStatus()
+    };
+  }
 
   return {
     transactions,
@@ -1556,15 +2231,41 @@ function buildFrontendState(requestUser) {
     activityLogs,
     cierreLog: [],
     branchLocations: BRANCH_LOCATIONS,
-    integrationStatus: getIntegrationStatus()
+    integrationStatus: canSeeDevOrOwner ? getIntegrationStatus() : getPublicIntegrationStatus()
   };
 }
 
 // =========================================================
-// 6. ENDPOINTS PÚBLICOS: LOGIN & CONFIG STATUS
+// 6. ENDPOINTS PÚBLICOS: HEALTH, LOGIN & CONFIG STATUS
 // =========================================================
+app.get('/api/health', (_req, res) => {
+  try {
+    const row = db.prepare('SELECT 1 AS ok').get();
+    return res.json({
+      ok: true,
+      uptime: Math.floor(process.uptime()),
+      tz: 'America/Mexico_City',
+      db: row?.ok === 1
+    });
+  } catch (err) {
+    return res.status(503).json({
+      ok: false,
+      uptime: Math.floor(process.uptime()),
+      tz: 'America/Mexico_City',
+      db: false,
+      error: err.message
+    });
+  }
+});
+
 app.get('/api/config/status', (req, res) => {
-  res.json({ ok: true, status: getIntegrationStatus(), branchLocations: BRANCH_LOCATIONS });
+  const caller = resolveOptionalAuthUser(req);
+  const canSeeInfraMeta = !!(caller && (caller.permisos?.devTools === true || caller.permisos?.verModoDueno === true));
+  res.json({
+    ok: true,
+    status: canSeeInfraMeta ? getIntegrationStatus() : getPublicIntegrationStatus(),
+    branchLocations: BRANCH_LOCATIONS
+  });
 });
 
 app.post('/api/auth/login', (req, res) => {
@@ -1646,11 +2347,11 @@ app.post('/api/users', requireAuth, requirePermission('gestionarUsuarios'), (req
     action: 'usuario.creado',
     entityType: 'user',
     entityId: uname,
-    detail: `${req.user.display_name} creó el usuario "${displayName.trim()}" (@${uname} · ${role} · ${unit}).`,
+    detail: `${req.user.display_name} creó el usuario "${displayName.trim()}" (@${uname} · ${effectiveRole} · ${unit || 'Matriz'}).`,
     sendEmail: true
   });
 
-  res.json({ ok: true, username: uname });
+  res.json({ ok: true, username: uname, role: effectiveRole });
 });
 
 app.put('/api/users/:username/password', requireAuth, requirePermission('gestionarUsuarios'), (req, res) => {
@@ -1752,8 +2453,8 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
 
   if (process.env.VISION_API_KEY && !process.env.VISION_API_KEY.startsWith('TU_API_KEY')) {
     try {
-      const diagRes = await callGeminiVisionWithFallback(process.env.VISION_API_KEY, [{ text: 'OK' }]);
-      if (!diagRes.ok) throw new Error(diagRes.error || 'Gemini Vision error');
+      const diagRes = await callGeminiVisionWithFallback(process.env.VISION_API_KEY, [{ text: 'OK' }], { timeoutMs: 12000 });
+      if (!diagRes || !diagRes.ok) throw new Error((diagRes && diagRes.error) || 'Gemini Vision error');
       checks.visionOcr = { ok: true, detail: `Gemini Flash Vision OCR conectado y verificado en vivo (${diagRes.model || '3.5/3.8 fallback'})` };
     } catch (e) {
       checks.visionOcr = { ok: false, detail: `Error conexión Vision: ${e.message}` };
@@ -1762,7 +2463,29 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
     checks.visionOcr = { ok: false, detail: 'Sin VISION_API_KEY en .env (OCR en modo captura manual/asistida)' };
   }
 
-  if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
+  const scriptUrlDiag = String(process.env.GMAIL_SCRIPT_URL || '').trim();
+  const brevoKeyDiag = String(process.env.BREVO_API_KEY || '').trim();
+  if (scriptUrlDiag && /^https:\/\/script\.google\.com\/macros\/s\//i.test(scriptUrlDiag)) {
+    checks.smtpEmail = {
+      ok: true,
+      detail: `Google Apps Script Webhook configurado por HTTPS (envía directo vía Gmail → copias a ${CAPTURA_COPY_EMAIL})`
+    };
+  } else if (brevoKeyDiag && !brevoKeyDiag.startsWith('TU_')) {
+    try {
+      const br = await fetch('https://api.brevo.com/v3/account', {
+        headers: { 'api-key': brevoKeyDiag, Accept: 'application/json' },
+        signal: AbortSignal.timeout(6000)
+      });
+      if (br.ok) {
+        checks.smtpEmail = { ok: true, detail: `Brevo API conectado por HTTPS (from: ${process.env.BREVO_FROM || REPORT_COPY_EMAIL})` };
+      } else {
+        const txt = await br.text().catch(() => '');
+        checks.smtpEmail = { ok: false, detail: `Brevo HTTP ${br.status}: ${txt.slice(0, 120)}` };
+      }
+    } catch (e) {
+      checks.smtpEmail = { ok: false, detail: `Brevo timeout/error: ${e.message}` };
+    }
+  } else if (process.env.SENDGRID_API_KEY && !process.env.SENDGRID_API_KEY.startsWith('TU_')) {
     try {
       const sg = await fetch('https://api.sendgrid.com/v3/user/profile', {
         headers: { Authorization: `Bearer ${process.env.SENDGRID_API_KEY.trim()}` },
@@ -1782,10 +2505,16 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
       await mailTransporter.verify();
       checks.smtpEmail = { ok: true, detail: `SMTP conectado (${process.env.SMTP_USER} → copias a ${REPORT_COPY_EMAIL})` };
     } catch (e) {
-      checks.smtpEmail = { ok: false, detail: `Gmail rechazó login SMTP: usa una Contraseña de Aplicación de 16 letras (${e.message})` };
+      const isTimeout = /timeout|ETIMEDOUT|ECONNREFUSED/i.test(e.message || '');
+      checks.smtpEmail = {
+        ok: false,
+        detail: isTimeout
+          ? `SMTP bloqueado por timeout (${e.message}). Nota: Render Free bloquea puertos SMTP 465/587; configura GMAIL_SCRIPT_URL (gratis vía Gmail), BREVO_API_KEY o SENDGRID_API_KEY + SENDGRID_FROM (HTTPS).`
+          : `Gmail rechazó login SMTP: usa una Contraseña de Aplicación de 16 letras (${e.message})`
+      };
     }
   } else {
-    checks.smtpEmail = { ok: false, detail: 'Falta SENDGRID_API_KEY o SMTP_USER/SMTP_PASS en .env' };
+    checks.smtpEmail = { ok: false, detail: 'Falta GMAIL_SCRIPT_URL, BREVO_API_KEY, SENDGRID_API_KEY o SMTP_USER/SMTP_PASS en .env' };
   }
 
   res.json({ ok: true, checks });
@@ -1794,7 +2523,7 @@ app.post('/api/dev/diagnostics', requireAuth, requirePermission('devTools'), asy
 app.get('/api/dev/backup', requireAuth, requirePermission('devTools'), (req, res) => {
   const fullPath = path.resolve(__dirname, dbPath);
   if (!fs.existsSync(fullPath)) return res.status(404).json({ ok: false, error: 'Base de datos no encontrada.' });
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = getTlaxcalaDateStr();
   recordActivityAndNotify(req.user, {
     unit: 'Global',
     action: 'dev.backup.descargado',
@@ -1898,6 +2627,44 @@ app.post('/api/reset-demo', requireAuth, requirePermission('gestionarUsuarios'),
 // =========================================================
 // 10. SUBIDA DE FOTOS Y MOTOR OCR
 // =========================================================
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/heic',
+  'image/heif',
+  'image/bmp',
+  'image/avif'
+]);
+const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|bmp|avif)$/i;
+const FORBIDDEN_UPLOAD_EXT_RE = /\.(html?|svg|js|mjs|cjs|exe|sh|bat|cmd|php|xml|xhtml|dll|scr)$/i;
+
+function safeImageFileFilter(_req, file, cb) {
+  const mime = String(file?.mimetype || '').toLowerCase().trim();
+  const origName = String(file?.originalname || '').trim();
+  const ext = path.extname(origName).toLowerCase();
+
+  if (FORBIDDEN_UPLOAD_EXT_RE.test(origName) || mime === 'image/svg+xml' || mime.includes('html') || mime.includes('javascript')) {
+    const err = new Error('Tipo de archivo no permitido por seguridad. Solo se aceptan imágenes JPG, PNG, WEBP o GIF.');
+    err.status = 400;
+    err.code = 'INVALID_FILE_TYPE';
+    return cb(err);
+  }
+  const mimeOk = ALLOWED_IMAGE_MIMES.has(mime);
+  const extOk = !ext || ALLOWED_IMAGE_EXT_RE.test(origName);
+  if (!mimeOk || !extOk) {
+    const err = new Error('Archivo inválido: sube únicamente una imagen válida (JPG, PNG, WEBP, GIF, HEIC).');
+    err.status = 400;
+    err.code = 'INVALID_FILE_TYPE';
+    return cb(err);
+  }
+  return cb(null, true);
+}
+
+const UPLOAD_LIMITS = { fileSize: 10 * 1024 * 1024 };
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadsDir),
   filename: (req, file, cb) => {
@@ -1905,7 +2672,7 @@ const storage = multer.diskStorage({
     cb(null, `${Date.now()}_${safe}`);
   }
 });
-const upload = multer({ storage });
+const upload = multer({ storage, fileFilter: safeImageFileFilter, limits: UPLOAD_LIMITS });
 
 const catalogStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, catalogUploadsDir),
@@ -1914,9 +2681,91 @@ const catalogStorage = multer.diskStorage({
     cb(null, `cat_${Date.now()}_${safe}`);
   }
 });
-const uploadCatalog = multer({ storage: catalogStorage });
+const uploadCatalog = multer({ storage: catalogStorage, fileFilter: safeImageFileFilter, limits: UPLOAD_LIMITS });
 
-app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), upload.single('nota'), async (req, res) => {
+const CAPTURA_COPY_EMAIL = (process.env.CAPTURA_COPY_EMAIL || 'mueblesadgoficial@gmail.com')
+  .trim()
+  .replace(/^mueblesadgoficial@google\.com$/i, 'mueblesadgoficial@gmail.com');
+const CAPTURA_PROTOCOL_MESSAGE = 'SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.';
+
+app.get('/api/install/android.apk', (_req, res) => {
+  const apkPath = path.join(__dirname, 'public', 'downloads', 'ADG-Muebles-ERP.apk');
+  if (!fs.existsSync(apkPath)) {
+    return res.status(404).json({ ok: false, error: 'APK no disponible todavía en el servidor.' });
+  }
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.download(apkPath, 'ADG-Muebles-ERP.apk');
+});
+
+app.get('/api/install/ios.mobileconfig', (req, res) => {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'muebles-artesanias-erp.onrender.com').split(',')[0].trim();
+  const appUrl = `${forwardedProto}://${host}/`;
+  let iconBase64 = '';
+  try {
+    const iconApple = path.join(__dirname, 'public', 'apple-touch-icon.png');
+    const iconPng = path.join(__dirname, 'public', 'logo.png');
+    const iconFile = fs.existsSync(iconApple) ? iconApple : (fs.existsSync(iconPng) ? iconPng : null);
+    if (iconFile) iconBase64 = fs.readFileSync(iconFile).toString('base64');
+  } catch (_) {}
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>FullScreen</key>
+      <true/>
+      <key>IsRemovable</key>
+      <true/>
+      <key>Label</key>
+      <string>ADG Muebles ERP</string>
+      <key>PayloadDescription</key>
+      <string>Acceso directo pantalla completa para A.D.G. Muebles y Artesanias ERP</string>
+      <key>PayloadDisplayName</key>
+      <string>ADG Muebles ERP</string>
+      <key>PayloadIdentifier</key>
+      <string>com.adgmuebles.erp.webclip</string>
+      <key>PayloadType</key>
+      <string>com.apple.webClip.managed</string>
+      <key>PayloadUUID</key>
+      <string>6A4F89C2-3B1D-4D12-9F0E-112233445566</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>Precomposed</key>
+      <true/>
+      <key>URL</key>
+      <string>${escapeHtml(appUrl)}</string>
+      ${iconBase64 ? `<key>Icon</key><data>${iconBase64}</data>` : ''}
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Instala A.D.G. Muebles ERP en la pantalla de inicio de tu iPhone o iPad.</string>
+  <key>PayloadDisplayName</key>
+  <string>ADG Muebles ERP (iOS)</string>
+  <key>PayloadIdentifier</key>
+  <string>com.adgmuebles.erp.ios.profile</string>
+  <key>PayloadOrganization</key>
+  <string>A.D.G. Muebles y Artesanias</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>9E7C41B0-8A2F-4C91-B321-665544332211</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>`;
+
+  res.setHeader('Content-Type', 'application/x-apple-aspen-config; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="ADG-Muebles-ERP-iOS.mobileconfig"');
+  res.send(xml);
+});
+
+app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'moduloCaptura'), upload.single('nota'), async (req, res) => {
   try {
     const unit = req.body.location_unit || (req.user.unit === 'Sucursal' ? 'Sucursal' : 'Matriz');
     const fileName = req.file ? req.file.originalname : `IMG_${Date.now()}.jpg`;
@@ -1924,8 +2773,6 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
     let localUrl = null;
     let driveUploaded = false;
     let extracted = null;
-    let visionModel = null;
-    let visionError = null;
 
     if (req.file) {
       const [driveRes, ocrRes] = await Promise.all([
@@ -1935,14 +2782,12 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
       receiptUrl = driveRes.url;
       localUrl = driveRes.localUrl || `/uploads/${req.file.filename}`;
       driveUploaded = driveRes.uploaded;
-      extracted = ocrRes ? ocrRes.data : null;
-      visionModel = ocrRes ? ocrRes.model : null;
-      visionError = ocrRes ? ocrRes.error : null;
+      extracted = ocrRes;
     }
 
     const rawText = (extracted && extracted.raw_text)
       || req.body.textoSimulado
-      || `[NOTA SUBIDA: ${fileName}]\nUnidad: ${unit}\n${visionError ? 'Aviso Vision: ' + visionError + '\n' : ''}Verifica cliente, anticipo, fecha de apartado/vencimiento, entrega y decoración antes de confirmar.`;
+      || `[NOTA SUBIDA: ${fileName}]\nUnidad: ${unit}\nVerifica cliente, anticipo, fecha de apartado/vencimiento, entrega y decoración antes de confirmar.`;
     const datosLogistica = extraerDatosLogisticosOCR(rawText);
 
     recordActivityAndNotify(req.user, {
@@ -1960,11 +2805,172 @@ app.post('/api/ocr/procesar', requireAuth, requirePermission('subirNotas'), uplo
       local_image_url: localUrl,
       drive_uploaded: driveUploaded,
       vision_used: !!extracted,
-      vision_model: visionModel,
-      vision_error: visionError,
       extracted,
       logistics: datosLogistica,
       raw_text: rawText
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/captura/agendar', requireAuth, requireAnyPermission('moduloCaptura', 'subirNotas'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const unit = body.unit === 'Sucursal' ? 'Sucursal' : 'Matriz';
+    const validTypes = ['Entrega', 'Apartado', 'Entrada', 'Salida'];
+    const eventType = validTypes.includes(body.event_type) ? body.event_type : 'Entrega';
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '').trim())
+      ? String(body.date).trim()
+      : getTlaxcalaDateStr();
+    const client = String(body.client || '').trim();
+    const titleRaw = String(body.title || '').trim();
+    if (!client) return res.status(400).json({ ok: false, error: 'Ingresa el nombre del cliente para agendar.' });
+    if (!titleRaw) return res.status(400).json({ ok: false, error: 'Ingresa el concepto o mueble a agendar.' });
+
+    const noteNumber = String(body.note_number || '').trim();
+    const clientPhone = String(body.client_phone || '').trim();
+    const address = String(body.address || '').trim() || resolveOriginAddress(unit);
+    const amount = Math.max(0, Number(body.amount) || 0);
+    const depositAmount = Math.max(0, Number(body.deposit_amount) || 0);
+    const balanceDue = Math.max(0, amount - depositAmount);
+    const decoracionDetalle = String(body.decoracion_detalle || body.notes || '').trim();
+    const rawText = String(body.raw_text || '').trim();
+    const receiptImageUrl = String(body.receipt_image_url || '').trim() || UNIFIED_GOOGLE_CALENDAR_EMBED_URL;
+
+    const logistica = extraerDatosLogisticosOCR(`${titleRaw}\n${decoracionDetalle}\n${rawText}\n${address}`);
+    const dispatchOrigin = String(body.dispatch_origin || '').trim() || logistica.ubicacionOrigen || (unit === 'Sucursal' ? 'Sucursal Apizaco' : 'Sucursal Matriz');
+    const specialDispatch = logistica.requiereDespachoEspecial || /bodega|atotonilco/i.test(dispatchOrigin) ? 1 : 0;
+
+    const evId = nextEntityId('CAP');
+    const evTitle = `${eventType}${noteNumber ? ' (' + noteNumber + ')' : ''}: ${titleRaw}`;
+    const evObj = {
+      id: evId,
+      unit,
+      type: eventType,
+      date,
+      title: evTitle,
+      client,
+      address,
+      amount,
+      deposit_amount: depositAmount,
+      note_number: noteNumber,
+      decoracion_detalle: decoracionDetalle,
+      receipt_image_url: receiptImageUrl,
+      dispatch_origin: dispatchOrigin
+    };
+
+    db.prepare(`
+      INSERT INTO calendar_events (
+        id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+        decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, special_dispatch,
+        client_phone, checklist_json, balance_to_collect
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      evObj.id,
+      evObj.unit,
+      evObj.type,
+      evObj.date,
+      evObj.title,
+      evObj.client,
+      evObj.address,
+      evObj.amount,
+      evObj.deposit_amount,
+      evObj.note_number,
+      evObj.decoracion_detalle,
+      evObj.receipt_image_url,
+      '',
+      evObj.dispatch_origin,
+      specialDispatch,
+      clientPhone,
+      defaultChecklistForTitle(titleRaw, decoracionDetalle),
+      balanceDue
+    );
+
+    const gcalSync = await syncEventToGoogleCalendar(evObj);
+
+    const emailSubject = `[AGENDA DIGITAL ADG] ${eventType} · ${date} · ${client}${noteNumber ? ' (' + noteNumber + ')' : ''}`;
+    const emailText = [
+      CAPTURA_PROTOCOL_MESSAGE,
+      '',
+      `ID Agenda: ${evObj.id}`,
+      `Capturado por: ${req.user.display_name} (${req.user.username})`,
+      `Unidad: ${unit}`,
+      `Tipo: ${eventType}`,
+      `Fecha agendada: ${date}`,
+      noteNumber ? `Folio / Nota: ${noteNumber}` : '',
+      `Cliente: ${client}`,
+      clientPhone ? `Teléfono: ${clientPhone}` : '',
+      `Concepto / Muebles: ${titleRaw}`,
+      `Origen de despacho: ${dispatchOrigin}`,
+      `Dirección / Destino: ${address}`,
+      `Total: $${amount.toLocaleString('es-MX')} MXN`,
+      `Anticipo: $${depositAmount.toLocaleString('es-MX')} MXN | Saldo: $${balanceDue.toLocaleString('es-MX')} MXN`,
+      decoracionDetalle ? `Detalles / Observaciones: ${decoracionDetalle}` : '',
+      `Imagen / Respaldo nota: ${receiptImageUrl}`,
+      `Google Calendar (${UNIFIED_GOOGLE_CALENDAR_ID}): ${gcalSync.synced ? (gcalSync.htmlLink || 'Sincronizado') : (gcalSync.error || gcalSync.reason || 'Pendiente autorización Service Account')}`,
+      `Ver Agenda en vivo: ${UNIFIED_GOOGLE_CALENDAR_EMBED_URL}`
+    ].filter(Boolean).join('\n');
+
+    const emailHtml = `
+      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#1c1917;border:1px solid #e7e5e4;border-radius:14px;overflow:hidden;">
+        <div style="background:#0f172a;color:#f8fafc;padding:18px 20px;">
+          <p style="margin:0;font-size:12px;letter-spacing:1px;color:#38bdf8;font-weight:bold;">A.D.G. MUEBLES &amp; ARTESANÍAS · MÓDULO CAPTURA</p>
+          <h2 style="margin:6px 0 0;font-size:18px;">${escapeHtml(evObj.title)}</h2>
+        </div>
+        <div style="background:#fef3c7;border-bottom:1px solid #fcd34d;padding:12px 20px;color:#92400e;font-weight:bold;font-size:13px;">
+          ⚠️ ${escapeHtml(CAPTURA_PROTOCOL_MESSAGE)}
+        </div>
+        <div style="padding:18px 20px;font-size:13px;line-height:1.6;">
+          <p style="margin:0 0 8px;"><strong>Fecha agendada:</strong> ${escapeHtml(date)} &nbsp;|&nbsp; <strong>Unidad:</strong> ${escapeHtml(unit)} &nbsp;|&nbsp; <strong>Tipo:</strong> ${escapeHtml(eventType)}</p>
+          <p style="margin:0 0 8px;"><strong>Cliente:</strong> ${escapeHtml(client)}${clientPhone ? ` &nbsp;|&nbsp; <strong>Tel:</strong> ${escapeHtml(clientPhone)}` : ''}</p>
+          ${noteNumber ? `<p style="margin:0 0 8px;"><strong>Folio / Nota:</strong> ${escapeHtml(noteNumber)}</p>` : ''}
+          <p style="margin:0 0 8px;"><strong>Concepto / Muebles:</strong> ${escapeHtml(titleRaw)}</p>
+          <p style="margin:0 0 8px;"><strong>Origen de despacho:</strong> ${escapeHtml(dispatchOrigin)}</p>
+          <p style="margin:0 0 8px;"><strong>Dirección / Destino:</strong> ${escapeHtml(address)}</p>
+          <p style="margin:0 0 8px;"><strong>Total:</strong> $${amount.toLocaleString('es-MX')} MXN &nbsp;|&nbsp; <strong>Anticipo:</strong> $${depositAmount.toLocaleString('es-MX')} MXN &nbsp;|&nbsp; <strong>Saldo:</strong> $${balanceDue.toLocaleString('es-MX')} MXN</p>
+          ${decoracionDetalle ? `<p style="margin:0 0 8px;"><strong>Detalles / Observaciones:</strong> ${escapeHtml(decoracionDetalle)}</p>` : ''}
+          <p style="margin:12px 0 6px;"><strong>Imagen / Respaldo:</strong> <a href="${escapeHtml(receiptImageUrl)}">${escapeHtml(receiptImageUrl)}</a></p>
+          <p style="margin:0 0 6px;"><strong>Google Calendar:</strong> ${gcalSync.synced ? `<a href="${escapeHtml(gcalSync.htmlLink || UNIFIED_GOOGLE_CALENDAR_EMBED_URL)}">Ver evento sincronizado ↗</a>` : `Pendiente de escritura API (${escapeHtml(gcalSync.error || gcalSync.reason || 'configurar cuenta de servicio')}) · <a href="${escapeHtml(UNIFIED_GOOGLE_CALENDAR_EMBED_URL)}">Abrir agenda ↗</a>`}</p>
+          <p style="margin:12px 0 0;font-size:11px;color:#78716c;">Capturado por: ${escapeHtml(req.user.display_name)} (${escapeHtml(req.user.username)}) · Folio interno: ${escapeHtml(evObj.id)}</p>
+        </div>
+      </div>
+    `;
+
+    const emailStatus = await sendNotificationEmail({
+      to: CAPTURA_COPY_EMAIL,
+      subject: emailSubject,
+      text: emailText,
+      html: emailHtml
+    });
+
+    db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
+      getTlaxcalaTimestampStr(),
+      unit,
+      'captura.agenda.creada',
+      `${evObj.id} (${eventType} ${date}) · GCal: ${gcalSync.synced ? 'OK' : (gcalSync.reason || gcalSync.error || 'pendiente')} · Correo ${CAPTURA_COPY_EMAIL}: ${emailStatus}`
+    );
+
+    recordActivityAndNotify(req.user, {
+      unit,
+      action: 'captura.agenda.agendado',
+      entityType: 'calendar',
+      entityId: evObj.id,
+      detail: `CAPTURA agendó ${evObj.title} (${client}) para ${date}. GCal: ${gcalSync.synced ? 'OK' : 'pendiente'} · Correo: ${emailStatus}`,
+      sendEmail: false
+    });
+
+    res.json({
+      ok: true,
+      id: evObj.id,
+      event: evObj,
+      gcalSync,
+      emailStatus,
+      emailTo: CAPTURA_COPY_EMAIL,
+      protocolMessage: CAPTURA_PROTOCOL_MESSAGE,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      calendarEmbedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+      state: buildFrontendState(req.user)
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -1989,34 +2995,486 @@ function loadAdgPriceList() {
 loadAdgPriceList();
 
 function normalizeText(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeSkuCode(s) {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeMatchText(s) {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\bcomedor([a-z]{3,})/g, 'comedor $1')
+    .replace(/\bonix(\d)/g, 'onix $1')
+    .replace(/[^a-z0-9\s.-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const MATCH_STOP_WORDS = new Set([
+  'de', 'del', 'la', 'el', 'las', 'los', 'en', 'con', 'para', 'por',
+  'un', 'una', 'unos', 'unas', 'al', 'y', 'o', 'a', 'tono', 'color',
+  'estilo', 'tipo', 'pz', 'pza', 'pieza', 'piezas', 'mueble', 'muebles',
+  'nota', 'juego', 'precio', 'tienda', 'oficial', 'adg', 'cubierta', 'marco',
+  'silla', 'sillas', 'comedor', 'buffet', 'bufetera', 'comoda', 'cajonera',
+  'credenza', 'trinchador', 'buro', 'buros', 'cabecera', 'cabeceras',
+  'base', 'bases', 'closet', 'ropero', 'mesa', 'mesas', 'librero', 'libreros',
+  'tocador', 'tocadores', 'consola', 'consolas', 'banca', 'bancas', 'banco',
+  'bancos', 'vitrina', 'vitrinas', 'cantina', 'cantinas', 'bar', 'barra',
+  'escritorio', 'escritorios', 'pijamera', 'despencero', 'alacena', 'lateral', 'centro'
+]);
+
+const SPANISH_CATEGORY_SPECS = [
+  {
+    key: 'COMEDOR',
+    re: /\bcomedor(?:es)?\b/,
+    match: (p) => String(p.linea || '').toUpperCase() === 'COMEDORES' || p.source === 'PRECIOS DE COMEDORES 2026'
+  },
+  {
+    key: 'BUFFET_COMODA',
+    re: /\b(buffets?|bufeteras?|buferas?|credenzas?|trinchador(?:es)?|comodas?|cajoneras?)\b/,
+    match: (p, qNorm) => {
+      const tipo = String(p.tipo || '').toUpperCase();
+      const linea = String(p.linea || '').toUpperCase();
+      if (tipo === 'COM' && linea !== 'COMEDORES') return true;
+      if (/\bcomodas?\b/.test(qNorm) && tipo === 'TOC' && /comoda/i.test(String(p.observaciones || ''))) return true;
+      return false;
+    }
+  },
+  {
+    key: 'SILLA',
+    re: /\bsillas?\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'SIL'
+  },
+  {
+    key: 'BURO',
+    re: /\bburos?\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'BUR'
+  },
+  {
+    key: 'CABECERA',
+    re: /\b(cabeceras?|respaldos?)\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'CAB'
+  },
+  {
+    key: 'BASE',
+    re: /\b(bases?|box)\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'BAS'
+  },
+  {
+    key: 'CLOSET',
+    re: /\b(closets?|roperos?|guardarropas?)\b/,
+    match: (p) => {
+      const tipo = String(p.tipo || '').toUpperCase();
+      if (tipo === 'CLO') return true;
+      return tipo === 'COM' && /ropero/i.test(String(p.nombre || ''));
+    }
+  },
+  {
+    key: 'MESA_CENTRO',
+    re: /\bmesa\s+(?:de\s+)?centro\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'CEN'
+  },
+  {
+    key: 'MESA_LATERAL',
+    re: /\bmesa\s+lateral\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'LAT'
+  },
+  {
+    key: 'LIBRERO',
+    re: /\b(libreros?|chimeneas?|chim\b|esquiner[oa]s?)\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'LIB'
+  },
+  {
+    key: 'TOCADOR',
+    re: /\b(tocador(?:es)?|espejos?|lunas?)\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'TOC'
+  },
+  {
+    key: 'CONSOLA',
+    re: /\b(consolas?|recibidor(?:es)?)\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'CON'
+  },
+  {
+    key: 'BANCA',
+    re: /\b(bancas?|bancos?|pijameras?|baul(?:es)?)\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'BAN'
+  },
+  {
+    key: 'VITRINA',
+    re: /\b(vitrinas?|despenceros?|alacenas?)\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'VIT'
+  },
+  {
+    key: 'CANTINA',
+    re: /\b(cantinas?|barras?|\bbar\b)\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'BAR'
+  },
+  {
+    key: 'ESCRITORIO',
+    re: /\bescritorios?\b/,
+    match: (p) => String(p.tipo || '').toUpperCase() === 'ESC'
+  },
+  {
+    key: 'MESA',
+    re: /\bmesas?\b/,
+    match: (p) => ['CEN', 'LAT'].includes(String(p.tipo || '').toUpperCase()) || String(p.linea || '').toUpperCase() === 'COMEDORES'
+  }
+];
+
+function extractFinishSignals(textNorm) {
+  return {
+    blanco: /\bblanco\b|\bblc\b/.test(textNorm),
+    chocolate: /\bchocolate\b|\bcho\b/.test(textNorm),
+    melamina: /\bmelamina\b|\bmel\b/.test(textNorm),
+    onix: /\bonix\b/.test(textNorm),
+    tapiz: /\btapiz/.test(textNorm),
+    rustico: /\brustic[oa]\b|\brus\b/.test(textNorm)
+  };
+}
+
+function scoreVariantDisambiguation(row, contextTextNorm, unitPrice, tolerance = 0) {
+  const lineaUp = String(row.linea || '').toUpperCase();
+  const hay = normalizeMatchText(`${row.nombre || ''} ${row.linea || ''} ${row.medidas || ''} ${row.observaciones || ''}`);
+  const obsNorm = normalizeMatchText(row.observaciones || '');
+  const medNorm = normalizeMatchText(row.medidas || '');
+  const finish = extractFinishSignals(contextTextNorm);
+
+  let score = 150;
+
+  // 1. Finish / linea alignment (strongest disambiguator for BUR-02MAZ-70, BUR-12COR, etc.)
+  if (finish.blanco) score += lineaUp === 'BLANCO' ? 70 : -35;
+  if (finish.chocolate) score += (lineaUp === 'CHO' || hay.includes('chocolate')) ? 50 : -20;
+  if (finish.melamina) score += (lineaUp === 'MEL' || hay.includes('melamina')) ? 50 : -20;
+  if (finish.onix) score += (lineaUp === 'ONI' || hay.includes('onix')) ? 50 : -20;
+
+  // 2. Observaciones / variant cues (LEÑO, PATAS, ESPEJO vs COMPLETO, SANTO TOMAS vs ONIX)
+  if (/\bsin\s+leno\b/.test(contextTextNorm)) {
+    score += obsNorm.includes('sin leno') ? 65 : -30;
+  } else if (/\bcon\s+leno\b/.test(contextTextNorm) || /\bcold\b|\bhot\b/.test(contextTextNorm)) {
+    if (obsNorm.includes('con leno')) score += 45;
+    if (obsNorm.includes('sin leno')) score -= 35;
+    if (/\bcold\b/.test(contextTextNorm)) score += obsNorm.includes('cold') ? 55 : -25;
+    if (/\bhot\b/.test(contextTextNorm)) score += obsNorm.includes('hot') ? 55 : -25;
+  }
+
+  if (/\bsin\s+patas\b/.test(contextTextNorm)) {
+    score += !obsNorm.includes('patas') ? 55 : -30;
+  } else if (/\b(patas|plata|dorad[oa]s?)\b/.test(contextTextNorm)) {
+    score += obsNorm.includes('patas') ? 60 : -25;
+  }
+
+  if (/\bespejo\b/.test(contextTextNorm) && !/\bcompleto\b/.test(contextTextNorm)) {
+    score += obsNorm.includes('espejo') ? 60 : -25;
+  } else if (/\bcompleto\b/.test(contextTextNorm)) {
+    score += obsNorm.includes('completo') || obsNorm.includes('clompleto') ? 55 : -25;
+  }
+
+  if (/\bsanto\s*tomas\b/.test(contextTextNorm)) {
+    score += obsNorm.includes('santo tomas') ? 55 : -20;
+  }
+
+  // 3. Dimension matching (CEN-02GAR 90 vs 100, LIB-22ESQ 129 vs 169.5, TOC-01HOL 114.8 vs 120, TOC-01MHO 90 vs 110)
+  const medNumbers = [...new Set((medNorm.match(/\d+(?:\.\d+)?/g) || []))];
+  const ctxNumbers = new Set(contextTextNorm.match(/\d+(?:\.\d+)?/g) || []);
+  for (const num of medNumbers) {
+    if (ctxNumbers.has(num)) score += 30;
+  }
+
+  // 4. General distinctive token overlap
+  const ctxTokens = contextTextNorm.split(' ').filter((w) => (w.length >= 2 || /^\d+$/.test(w)) && !['de', 'la', 'el', 'en', 'con'].includes(w));
+  for (const tk of ctxTokens) {
+    if (hay.includes(tk)) score += 10;
+  }
+
+  // 5. Price proximity tie-breaker (lower weight than explicit finish/obs so wrong price on BLANCO still selects BLANCO)
+  const rowPrice = Number(row.precio) || 0;
+  if (Number.isFinite(unitPrice) && unitPrice > 0 && rowPrice > 0) {
+    const diff = Math.abs(rowPrice - unitPrice);
+    if (diff <= Math.max(0, tolerance)) score += 35;
+    else if (diff <= 50) score += 20;
+    else score += Math.max(0, Math.round(14 - (diff / Math.max(1, rowPrice)) * 20));
+  }
+
+  return score;
+}
+
+function getMatrizPriceTolerance() {
+  try {
+    const row = db.prepare("SELECT thresholds_json FROM agent_configs WHERE agent_id = 'agente_matriz'").get();
+    if (!row || !row.thresholds_json) return 0;
+    const parsed = JSON.parse(row.thresholds_json);
+    if (parsed && parsed.priceToleranceMxn !== undefined && parsed.priceToleranceMxn !== null && parsed.priceToleranceMxn !== '') {
+      const n = Number(parsed.priceToleranceMxn);
+      if (Number.isFinite(n) && n >= 0) return n;
+    }
+  } catch (_) {}
+  return 0;
+}
+
+function matchOfficialPriceItem(item, priceList = ADG_PRICE_LIST) {
+  const list = Array.isArray(priceList) ? priceList : ADG_PRICE_LIST;
+  if (!list.length || item === null || item === undefined) {
+    return { matched: false, item: null, officialPrice: 0, matchType: 'none', candidates: [] };
+  }
+
+  const isStr = typeof item === 'string';
+  const rawSku = isStr ? '' : String(item.sku || item.clave || '').trim();
+  const rawDesc = isStr
+    ? String(item).trim()
+    : String(item.description || item.name || item.nombre || '').trim();
+  const extraParts = isStr
+    ? ''
+    : [item.finish, item.medidas, item.linea, item.observaciones].filter(Boolean).join(' ');
+  const fullContext = `${rawDesc} ${extraParts}`.trim();
+  const unitPrice = isStr ? 0 : (Number(item.unit_price ?? item.price) || 0);
+  const tolerance = getMatrizPriceTolerance();
+
+  // Build quick lookup by normalized SKU
+  const bySkuMap = new Map();
+  for (const p of list) {
+    const k = normalizeSkuCode(p.clave);
+    if (!k) continue;
+    if (!bySkuMap.has(k)) bySkuMap.set(k, []);
+    bySkuMap.get(k).push(p);
+  }
+
+  // Step 1: Exact SKU lookup (from explicit sku/clave OR embedded SKU in string/description)
+  let candidateSkuKey = rawSku ? normalizeSkuCode(rawSku) : '';
+  if (!candidateSkuKey || !bySkuMap.has(candidateSkuKey)) {
+    const directStrKey = isStr ? normalizeSkuCode(rawDesc) : '';
+    if (directStrKey && bySkuMap.has(directStrKey)) {
+      candidateSkuKey = directStrKey;
+    } else if (fullContext) {
+      const codeMatches = fullContext.match(/\b([a-z]{2,4}-[a-z0-9]+(?:-[a-z0-9.]+)*(?:\s+esp)?)\b/gi) || [];
+      for (const cand of codeMatches) {
+        const k = normalizeSkuCode(cand);
+        if (bySkuMap.has(k)) {
+          candidateSkuKey = k;
+          break;
+        }
+      }
+    }
+  }
+
+  if (candidateSkuKey && bySkuMap.has(candidateSkuKey)) {
+    const skuHits = bySkuMap.get(candidateSkuKey);
+    if (skuHits.length === 1) {
+      const hit = skuHits[0];
+      return {
+        matched: true,
+        item: hit,
+        officialPrice: Number(hit.precio) || 0,
+        matchType: 'exact_sku',
+        candidates: [hit]
+      };
+    }
+    const ctxNorm = normalizeMatchText(fullContext);
+    const ranked = skuHits
+      .map((p, idx) => ({ item: p, score: scoreVariantDisambiguation(p, ctxNorm, unitPrice, tolerance), idx }))
+      .sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+    const best = ranked[0].item;
+    return {
+      matched: true,
+      item: best,
+      officialPrice: Number(best.precio) || 0,
+      matchType: 'sku_variant',
+      candidates: ranked.map((r) => r.item)
+    };
+  }
+
+  // Step 2: Category-aware name matching (NFD accents, 1-digit chair counts, tipo/linea mapping)
+  const qNorm = normalizeMatchText(fullContext);
+  if (!qNorm) {
+    return { matched: false, item: null, officialPrice: 0, matchType: 'none', candidates: [] };
+  }
+
+  const detectedCat = SPANISH_CATEGORY_SPECS.find((spec) => spec.re.test(qNorm)) || null;
+  const chairsMatch = qNorm.match(/\b(4|6|8|10)\s*sillas?\b/) || qNorm.match(/\bcon\s+(4|6|8|10)\b/);
+  const chairsWanted = chairsMatch ? chairsMatch[1] : null;
+  const finish = extractFinishSignals(qNorm);
+  const wantCuboHueco = /\bhueco\b/.test(qNorm);
+  const wantCuboNormal = /\bnormal\b/.test(qNorm);
+  const wantConLuz = /\bcon\s+luz\b|\bcubo\s+en\s+onix\b/.test(qNorm);
+  const sizeMatch = qNorm.match(/\b(kz|king\s*size|qz|queen\s*size|mat|matrimonial|ind|individual)\b/);
+  const sizeCode = sizeMatch
+    ? (/king|kz/.test(sizeMatch[1]) ? 'kz' : (/queen|qz/.test(sizeMatch[1]) ? 'qz' : (/mat/.test(sizeMatch[1]) ? 'mat' : 'ind')))
+    : null;
+
+  const allTokens = qNorm.split(' ').filter((w) => w.length >= 2 || /^\d+$/.test(w));
+  const distinctiveTokens = allTokens.filter((w) => !MATCH_STOP_WORDS.has(w) && !(chairsWanted && w === chairsWanted));
+
+  const pool = detectedCat ? list.filter((p) => detectedCat.match(p, qNorm)) : list;
+  const effectivePool = pool.length ? pool : list;
+
+  const scored = [];
+  for (let idx = 0; idx < effectivePool.length; idx++) {
+    const p = effectivePool[idx];
+    const claveNorm = normalizeMatchText(p.clave);
+    const nameNorm = normalizeMatchText(p.nombre);
+    const obsNorm = normalizeMatchText(p.observaciones || '');
+    const medNorm = normalizeMatchText(p.medidas || '');
+    const lineaNorm = normalizeMatchText(p.linea || '');
+    const lineaUp = String(p.linea || '').toUpperCase();
+    const hay = `${claveNorm} ${nameNorm} ${lineaNorm} ${medNorm} ${obsNorm}`.trim();
+    const nameWords = new Set(nameNorm.split(' ').filter(Boolean));
+    const hayWords = new Set(hay.split(' ').filter(Boolean));
+
+    let score = 0;
+    let modelMatches = 0;
+
+    if (claveNorm && (qNorm === claveNorm || qNorm.includes(claveNorm))) {
+      score += 120;
+      modelMatches++;
+    }
+    if (nameNorm && qNorm === nameNorm) {
+      score += 100;
+      modelMatches++;
+    }
+    if (nameNorm && nameNorm.length >= 4 && qNorm.includes(nameNorm)) {
+      score += 55;
+      modelMatches++;
+    }
+    if (qNorm.length >= 6 && nameNorm.includes(qNorm)) {
+      score += 45;
+      modelMatches++;
+    }
+
+    for (const tk of distinctiveTokens) {
+      if (claveNorm === tk) {
+        score += 45;
+        modelMatches++;
+      } else if (nameWords.has(tk)) {
+        score += 40;
+        modelMatches++;
+      } else if (hayWords.has(tk)) {
+        score += 24;
+        modelMatches++;
+      } else if (tk.length >= 4 && nameNorm.includes(tk)) {
+        score += 22;
+        modelMatches++;
+      } else if (tk.length >= 4 && hay.includes(tk)) {
+        score += 12;
+        modelMatches++;
+      }
+    }
+
+    // Require genuine distinctive token match (never match random item purely on category noun!)
+    if (distinctiveTokens.length > 0 && modelMatches === 0) continue;
+    if (distinctiveTokens.length === 0 && score < 40) continue;
+
+    if (modelMatches >= 2) score += modelMatches * 10;
+
+    // Comedor chair count exactness (huge weight so 8 sillas NEVER matches 6 sillas!)
+    if (chairsWanted) {
+      const hasRightChairs = new RegExp(`\\bcon\\s+${chairsWanted}\\s+sillas?\\b|\\b${chairsWanted}\\s+sillas?\\b`).test(nameNorm);
+      const otherChairM = nameNorm.match(/\b(4|6|8|10)\s+sillas?\b/);
+      if (hasRightChairs) score += 85;
+      else if (otherChairM && otherChairM[1] !== chairsWanted) score -= 70;
+    }
+
+    // Finish / linea signals
+    if (finish.blanco) score += lineaUp === 'BLANCO' ? 50 : -20;
+    if (finish.melamina) score += (lineaUp === 'MEL' || nameNorm.includes('melamina')) ? 40 : -15;
+    if (finish.chocolate) score += (lineaUp === 'CHO' || nameNorm.includes('chocolate')) ? 40 : -15;
+    if (finish.onix) score += (lineaUp === 'ONI' || nameNorm.includes('onix') || obsNorm.includes('onix')) ? 35 : -10;
+
+    // Comedor cubo variants
+    if (wantCuboHueco) score += (hay.includes('cubo hueco') || String(p.clave || '').startsWith('COM-H-')) ? 40 : -20;
+    if (wantCuboNormal) score += (hay.includes('cubo normal') || String(p.clave || '').startsWith('COM-N-')) ? 40 : -20;
+    if (wantConLuz) score += hay.includes('con luz') ? 40 : -15;
+
+    // Size code for bases/cabeceras (KZ/QZ/MAT/IND)
+    if (sizeCode) {
+      score += (nameWords.has(sizeCode) || claveNorm.includes(sizeCode)) ? 40 : -15;
+    }
+
+    // Duplicate-variant obs cues when searching by name (e.g. "Base Apolo KZ con patas", "Chimenea Keyla sin leño")
+    if (/\bsin\s+leno\b/.test(qNorm)) score += obsNorm.includes('sin leno') ? 45 : -25;
+    if (/\bcon\s+leno\b/.test(qNorm)) score += obsNorm.includes('con leno') ? 40 : -25;
+    if (/\bpatas\b|\bplata\b|\bdorad/.test(qNorm)) score += obsNorm.includes('patas') ? 45 : -20;
+    if (/\bespejo\b/.test(qNorm) && !/\bcompleto\b/.test(qNorm)) score += obsNorm.includes('espejo') ? 45 : -15;
+
+    // Modest price tie-breaker only among already-strong matches
+    if (Number.isFinite(unitPrice) && unitPrice > 0 && Number(p.precio) > 0) {
+      const diff = Math.abs(Number(p.precio) - unitPrice);
+      if (diff <= Math.max(0, tolerance)) score += 25;
+      else if (diff <= 50) score += 12;
+    }
+
+    if (score >= 30) {
+      scored.push({ item: p, score, idx });
+    }
+  }
+
+  if (!scored.length) {
+    return { matched: false, item: null, officialPrice: 0, matchType: 'none', candidates: [] };
+  }
+
+  scored.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+  const best = scored[0].item;
+  const candidates = scored.slice(0, 5).map((s) => ({ ...s.item, matchScore: s.score }));
+  return {
+    matched: true,
+    item: best,
+    officialPrice: Number(best.precio) || 0,
+    matchType: 'name_category',
+    candidates
+  };
 }
 
 function findBestPriceListMatches(query, limit = 5) {
-  const qNorm = normalizeText(query);
+  const qNorm = normalizeMatchText(query);
   if (!qNorm) return [];
+
+  const matched = matchOfficialPriceItem(String(query || ''), ADG_PRICE_LIST);
+  if (matched.matched && matched.candidates.length >= Math.min(limit, 1)) {
+    // If exact/variant SKU or strong category match, supplement up to limit if needed
+    const out = matched.candidates.map((c) => ({ ...c, matchScore: c.matchScore || 180 }));
+    if (out.length >= limit) return out.slice(0, limit);
+    const seen = new Set(out.map((c) => `${c.clave}|${c.linea}|${c.precio}|${c.medidas}`));
+    const tokens = qNorm.split(' ').filter((w) => w.length >= 2 || /^\d+$/.test(w));
+    const extra = [];
+    for (const item of ADG_PRICE_LIST) {
+      const sig = `${item.clave}|${item.linea}|${item.precio}|${item.medidas}`;
+      if (seen.has(sig)) continue;
+      const hay = normalizeMatchText(`${item.clave} ${item.nombre} ${item.linea} ${item.medidas} ${item.observaciones || ''}`);
+      let s = 0;
+      for (const tk of tokens) {
+        if (hay.includes(tk)) s += 15;
+      }
+      if (s >= 25) extra.push({ ...item, matchScore: s });
+    }
+    extra.sort((a, b) => b.matchScore - a.matchScore);
+    return [...out, ...extra].slice(0, limit);
+  }
+
   const tokens = qNorm.split(' ').filter((w) => w.length >= 2 || /^\d+$/.test(w));
-  const wantsComedorSet = /\bcomedor\b/.test(qNorm) && /\bsillas?\b/.test(qNorm);
-  const chairsMatch = qNorm.match(/\b(\d+\s+sillas?(?:\s+[a-z]+)?)/);
-  const chairsPhrase = chairsMatch ? chairsMatch[1] : '';
   const scored = [];
   for (const item of ADG_PRICE_LIST) {
-    const claveNorm = normalizeText(item.clave);
-    const nameNorm = normalizeText(item.nombre);
-    const nameWords = nameNorm.split(' ');
+    const claveNorm = normalizeMatchText(item.clave);
+    const nameNorm = normalizeMatchText(item.nombre);
+    const hay = normalizeMatchText(`${item.clave} ${item.nombre} ${item.linea} ${item.medidas} ${item.observaciones || ''}`);
     let score = 0;
-    if (claveNorm && (qNorm === claveNorm || qNorm.includes(claveNorm))) score += 100;
-    if (nameNorm && qNorm === nameNorm) score += 90;
-    if (nameNorm && nameNorm.length >= 8 && (nameNorm.includes(qNorm) || qNorm.includes(nameNorm))) score += 45;
-    if (chairsPhrase && nameNorm.includes(chairsPhrase)) score += 60;
-    let matchedTokens = 0;
     for (const tk of tokens) {
-      if (claveNorm.includes(tk)) { score += 26; matchedTokens++; }
-      else if (nameWords.includes(tk)) { score += 26; matchedTokens++; }
-      else if (tk.length >= 3 && nameNorm.includes(tk)) { score += 18; matchedTokens++; }
+      if (claveNorm.includes(tk)) score += 26;
+      else if (nameNorm.includes(tk)) score += 20;
+      else if (tk.length >= 3 && hay.includes(tk)) score += 12;
     }
-    if (tokens.length > 1 && matchedTokens >= 2) score += matchedTokens * 8;
-    if (wantsComedorSet && item.source === 'PRECIOS DE COMEDORES 2026') score += 40;
     if (score >= 25) scored.push({ item, score });
   }
   scored.sort((a, b) => b.score - a.score);
@@ -2027,77 +3485,64 @@ function verifyItemsAgainstPriceList(items) {
   const results = [];
   const questions = [];
   let allExact = true;
+  const tolerance = getMatrizPriceTolerance();
 
   for (const it of (items || [])) {
-    const desc = String(it.description || '').trim();
-    const rawSku = String(it.sku || it.clave || '').trim();
-    const unitPrice = Number(it.unit_price) || 0;
+    const desc = String(it?.description || '').trim();
+    const rawSku = String(it?.sku || it?.clave || '').trim();
+    const unitPrice = Number(it?.unit_price) || 0;
 
-    let matches = [];
-    if (rawSku) {
-      const skuNorm = normalizeText(rawSku);
-      const skuHits = ADG_PRICE_LIST.filter((p) => normalizeText(p.clave) === skuNorm);
-      if (skuHits.length === 1) {
-        matches = [{ ...skuHits[0], matchScore: 200 }];
-      } else if (skuHits.length > 1) {
-        // Respect duplicate-SKU variants: rank by description similarity + exact price tie-break
-        const descNorm = normalizeText(desc);
-        const descTokens = descNorm.split(' ').filter((w) => w.length >= 2);
-        matches = skuHits.map((p) => {
-          const hay = normalizeText(`${p.nombre} ${p.linea} ${p.medidas} ${p.observaciones || ''}`);
-          let s = 150;
-          for (const tk of descTokens) {
-            if (hay.includes(tk)) s += 20;
-          }
-          if (Math.abs(Number(p.precio) - unitPrice) <= 1) s += 35;
-          return { ...p, matchScore: s };
-        }).sort((a, b) => b.matchScore - a.matchScore).slice(0, 3);
-      }
-    }
-    if (!matches.length && desc) {
-      matches = findBestPriceListMatches(desc, 3);
-    }
+    const matchRes = matchOfficialPriceItem(it, ADG_PRICE_LIST);
+    const top = matchRes.matched ? matchRes.item : null;
 
-    const top = matches[0];
     if (!top) {
       allExact = false;
       results.push({
         sku: rawSku,
         description: desc,
+        category: it?.category || '',
         note_price: unitPrice,
         status: 'not_found',
+        matchType: 'none',
+        tolerance,
         official_item: null,
-        candidates: []
+        candidates: matchRes.candidates || []
       });
       questions.push(`❓ "${desc}" ($${unitPrice.toLocaleString('es-MX')}) no aparece exacto en la Lista de Precios ADG 2026. ¿Confirmas que el nombre y precio son correctos?`);
     } else {
-      const diff = Math.abs(Number(top.precio) - unitPrice);
-      if (diff <= 1) {
+      const diff = Math.abs(Number(matchRes.officialPrice) - unitPrice);
+      if (diff <= tolerance) {
         results.push({
           sku: top.clave || rawSku,
           description: desc,
+          category: it?.category || '',
           note_price: unitPrice,
           status: 'exact',
+          matchType: matchRes.matchType,
+          tolerance,
           official_item: top,
-          candidates: matches
+          candidates: matchRes.candidates
         });
       } else {
         allExact = false;
         results.push({
           sku: top.clave || rawSku,
           description: desc,
+          category: it?.category || '',
           note_price: unitPrice,
           status: 'mismatch',
+          matchType: matchRes.matchType,
+          tolerance,
           official_item: top,
-          difference: Number((unitPrice - Number(top.precio)).toFixed(2)),
-          candidates: matches
+          difference: Number((unitPrice - Number(matchRes.officialPrice)).toFixed(2)),
+          candidates: matchRes.candidates
         });
-        questions.push(`⚠️ "${desc}": la nota indica $${unitPrice.toLocaleString('es-MX')}, pero en LISTA DE PRECIOS ADG 2026 (${top.clave || top.nombre}) el costo oficial es $${Number(top.precio).toLocaleString('es-MX')}. ¿Confirmas el precio de la nota o prefieres corregir al oficial?`);
+        questions.push(`⚠️ "${desc}": la nota indica $${unitPrice.toLocaleString('es-MX')}, pero en LISTA DE PRECIOS ADG 2026 (${top.clave || top.nombre}) el Precio de Tienda oficial es $${Number(matchRes.officialPrice).toLocaleString('es-MX')}. ¿Confirmas el precio o corriges al oficial?`);
       }
     }
   }
 
-  return { allExact, totalCatalogLoaded: ADG_PRICE_LIST.length, results, questions };
+  return { allExact, tolerance, totalCatalogLoaded: ADG_PRICE_LIST.length, results, questions };
 }
 
 const PRICE_CATEGORY_MIN_BOUNDS = {
@@ -2199,49 +3644,71 @@ function detectPriceAnomalies(priceList = ADG_PRICE_LIST) {
   return { anomalies, reviewFlags };
 }
 
+function isExplicitArtesaniaOrSpecialItem(rawItem, verificationRow) {
+  const cat = String(rawItem?.category || verificationRow?.category || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (cat.includes('artesan')) return true;
+  const desc = String(rawItem?.description || verificationRow?.description || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return /\b(artesania|artesanias|especial|sobre\s*medida|personalizad[oa]|hechura\s*especial)\b/.test(desc);
+}
+
 function evaluateMatrizPriceLock(user, items) {
   const isLockedRole = (user?.role === 'VENDEDORA' || user?.role === 'TRABAJADORA_MATRIZ') && user?.permisos?.autorizarDescuentos !== true;
   if (!isLockedRole) {
-    return { locked: false, approvedAuthIds: [], verification: null, blockedItems: [] };
+    return { locked: false, approvedAuthIds: [], approvedItemIndices: [], verification: null, blockedItems: [] };
   }
 
   const verification = verifyItemsAgainstPriceList(items);
-  const mismatches = verification.results.filter((r) => r.status === 'mismatch' && r.official_item);
-  if (!mismatches.length) {
-    return { locked: false, approvedAuthIds: [], verification, blockedItems: [] };
+  const tolerance = verification.tolerance ?? getMatrizPriceTolerance();
+  const issues = [];
+  verification.results.forEach((r, idx) => {
+    const rawItem = Array.isArray(items) ? items[idx] : null;
+    if (r.status === 'mismatch' && r.official_item) {
+      issues.push({ row: r, idx, reason: 'price_mismatch' });
+    } else if (r.status === 'not_found' && !isExplicitArtesaniaOrSpecialItem(rawItem, r)) {
+      issues.push({ row: r, idx, reason: 'not_found_furniture' });
+    }
+  });
+
+  if (!issues.length) {
+    return { locked: false, approvedAuthIds: [], approvedItemIndices: [], verification, blockedItems: [] };
   }
 
   const approvedRows = db.prepare(`SELECT * FROM discount_authorizations WHERE status = 'Aprobado' ORDER BY created_at DESC`).all();
   const usedRowIds = new Set();
   const approvedAuthIds = [];
+  const approvedItemIndices = [];
   const blockedItems = [];
 
-  for (const m of mismatches) {
-    const skuNorm = normalizeText(m.official_item?.clave || m.sku || '');
+  for (const { row: m, idx, reason } of issues) {
+    const skuNorm = normalizeSkuCode(m.official_item?.clave || m.sku || '');
     const descNorm = normalizeText(m.description || '');
     const offNameNorm = normalizeText(m.official_item?.nombre || '');
 
-    const matchAuth = approvedRows.find((row) => {
-      if (usedRowIds.has(row.id)) return false;
-      if (Math.abs(Number(row.authorized_price) - Number(m.note_price)) > 1) return false;
-      const rowSku = normalizeText(row.sku || '');
-      const rowDesc = normalizeText(row.item_description || '');
+    const matchAuth = approvedRows.find((authRow) => {
+      if (usedRowIds.has(authRow.id)) return false;
+      const authPrice = Number(authRow.authorized_price);
+      if (!Number.isFinite(authPrice) || authPrice <= 0) return false;
+      if (Math.abs(authPrice - Number(m.note_price)) > Math.max(0.01, tolerance)) return false;
+      const rowSku = normalizeSkuCode(authRow.sku || '');
+      const rowDesc = normalizeText(authRow.item_description || '');
       if (rowSku && skuNorm && rowSku === skuNorm) return true;
-      if (rowDesc && (rowDesc === descNorm || rowDesc === offNameNorm)) return true;
+      if (rowDesc && (rowDesc === descNorm || (offNameNorm && rowDesc === offNameNorm))) return true;
       return false;
     });
 
     if (matchAuth) {
       usedRowIds.add(matchAuth.id);
       approvedAuthIds.push(matchAuth.id);
+      approvedItemIndices.push(idx);
     } else {
-      blockedItems.push(m);
+      blockedItems.push({ ...m, itemIndex: idx, lockReason: reason });
     }
   }
 
   return {
     locked: blockedItems.length > 0,
     approvedAuthIds,
+    approvedItemIndices,
     verification,
     blockedItems
   };
@@ -2264,7 +3731,7 @@ function autoQueueWorkshopReplenishments({ transactionId, noteNumber, saleUnit, 
   const unit = saleUnit === 'Sucursal' ? 'Sucursal' : (saleUnit === 'Matriz' ? 'Matriz' : null);
   if (!unit || !Array.isArray(items) || !items.length) return [];
 
-  const nowIso = new Date().toISOString();
+  const nowIso = getTlaxcalaTimestampStr();
   const insertedIds = [];
   const ins = db.prepare(`
     INSERT INTO workshop_replenishments (
@@ -2286,8 +3753,8 @@ function autoQueueWorkshopReplenishments({ transactionId, noteNumber, saleUnit, 
 
     let sku = String(it.sku || it.clave || '').trim();
     if (!sku) {
-      const m = findBestPriceListMatches(desc, 1)[0];
-      if (m && m.matchScore >= 70) sku = m.clave || '';
+      const m = matchOfficialPriceItem(it, ADG_PRICE_LIST);
+      if (m.matched && m.item?.clave) sku = m.item.clave;
     }
 
     const repId = nextEntityId('REP');
@@ -2481,14 +3948,17 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown):
   "price_max": 0,
   "reasoning": "explicación breve en español (modelo, variante, material, dimensiones y criterio de Precio de Tienda 2026)"
 }`;
-        const { json, model } = await callGeminiVisionWithFallback(apiKey, [
+        const aiRes = await callGeminiVisionWithFallback(apiKey, [
           { text: prompt },
           { inline_data: { mime_type: mimeType, data: base64Data } }
-        ], { jsonMode: true });
-        const parsed = parseJsonFromGeminiResponse(json);
+        ]);
+        if (!aiRes.ok) throw new Error(aiRes.error || 'Gemini Studio error');
+        const txt = aiRes.text || aiRes.raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = aiClient.tryParseJson(txt);
+        if (!parsed || typeof parsed !== 'object') throw new Error('Respuesta Studio no contiene JSON válido');
         return res.json({
           ok: true,
-          source: `gemini_vision_ai (${model})`,
+          source: 'gemini_vision_ai',
           estimate: parsed,
           similarAdgItems: similar,
           reviewNotice: '⚠️ IMPORTANTE: Este precio es una cotización aproximada sugerida por IA. Revísalo y ajústalo antes de subir la imagen.'
@@ -2663,34 +4133,178 @@ app.post('/api/studio/upload', requireAuth, requirePermission('estudioFotografic
 // =========================================================
 app.post('/api/catalog', requireAuth, requirePermission('editarCatalogoFotos'), uploadCatalog.single('foto'), async (req, res) => {
   try {
-    const { title, category, description, price, stock_matriz, stock_sucursal, sku } = req.body || {};
-    if (!title || !title.trim()) return res.status(400).json({ ok: false, error: 'El nombre del artículo es obligatorio.' });
-    const id = `CAT-${Date.now().toString().slice(-6)}`;
-    const nowIso = new Date().toISOString();
-    let imageUrl = makeCatalogSvgPlaceholder(title.trim(), `$${Number(price || 0).toLocaleString('es-MX')} MXN`, '#00f2fe');
+    const {
+      title, category, description, price,
+      stock_matriz, stock_sucursal, stock_bodega, stock_tlaloc,
+      pickup_location, sku
+    } = req.body || {};
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ ok: false, error: 'El nombre del artículo es obligatorio.' });
+    }
+    const parsedPrice = price === undefined || price === '' ? 0 : Number(price);
+    const sM = stock_matriz === undefined || stock_matriz === '' ? 0 : Number(stock_matriz);
+    const sS = stock_sucursal === undefined || stock_sucursal === '' ? 0 : Number(stock_sucursal);
+    const sB = stock_bodega === undefined || stock_bodega === '' ? 0 : Number(stock_bodega);
+    const sT = stock_tlaloc === undefined || stock_tlaloc === '' ? 0 : Number(stock_tlaloc);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      return res.status(400).json({ ok: false, error: 'El precio debe ser un número válido mayor o igual a 0.' });
+    }
+    if (![sM, sS, sB, sT].every((n) => Number.isInteger(n) && n >= 0)) {
+      return res.status(400).json({ ok: false, error: 'Las existencias deben ser números enteros mayores o iguales a 0.' });
+    }
+
+    const id = nextEntityId('CAT');
+    const nowTs = getTlaxcalaTimestampStr();
+    const cleanTitle = String(title).trim();
+    const cleanSku = String(sku || id).trim();
+    const cleanCat = String(category || 'Muebles').trim() || 'Muebles';
+    const cleanDesc = String(description || '').trim();
+    const cleanPickup = String(pickup_location || '').trim();
+    let imageUrl = makeCatalogSvgPlaceholder(cleanTitle, `$${parsedPrice.toLocaleString('es-MX')} MXN`, '#00f2fe');
     if (req.file) imageUrl = `/uploads/catalog/${req.file.filename}`;
 
     db.prepare(`
       INSERT INTO catalog_items (
-        id, sku, title, category, description, price, stock_matriz, stock_sucursal,
+        id, sku, title, category, description, price,
+        stock_matriz, stock_sucursal, stock_bodega, stock_tlaloc, pickup_location,
         image_url, folder_status, created_by, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Disponible', ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Disponible', ?, ?)
     `).run(
-      id, (sku || id).trim(), title.trim(), (category || 'Muebles').trim(), (description || '').trim(),
-      Number(price) || 0, Number(stock_matriz) || 0, Number(stock_sucursal) || 0,
-      imageUrl, req.user.username, nowIso
+      id, cleanSku, cleanTitle, cleanCat, cleanDesc, parsedPrice,
+      sM, sS, sB, sT, cleanPickup,
+      imageUrl, req.user.username, nowTs
     );
+
+    const createdItem = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(id);
 
     recordActivityAndNotify(req.user, {
       unit: 'Global',
       action: 'catalogo.articulo.agregado',
       entityType: 'catalog_item',
       entityId: id,
-      detail: `Se agregó "${title.trim()}" (${category || 'Muebles'}, $${Number(price || 0).toLocaleString('es-MX')}) al Catálogo Digital.`,
+      detail: `Se agregó "${cleanTitle}" (${cleanCat}, $${parsedPrice.toLocaleString('es-MX')}) al Catálogo Digital.`,
       sendEmail: true
     });
 
-    res.json({ ok: true, id, state: buildFrontendState(req.user) });
+    res.json({ ok: true, id, item: createdItem, state: buildFrontendState(req.user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.put('/api/catalog/:id', requireAuth, requirePermission('editarCatalogoFotos'), (req, res) => {
+  try {
+    const { id } = req.params;
+    const existing = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Artículo no encontrado.' });
+
+    const body = req.body || {};
+
+    let nextTitle = existing.title;
+    if (body.title !== undefined) {
+      nextTitle = String(body.title).trim();
+      if (!nextTitle) return res.status(400).json({ ok: false, error: 'El nombre del artículo no puede estar vacío.' });
+    }
+
+    const nextSku = body.sku !== undefined ? String(body.sku).trim() : (existing.sku || '');
+    const nextCategory = body.category !== undefined ? (String(body.category).trim() || 'Muebles') : (existing.category || 'Muebles');
+    const nextDescription = body.description !== undefined ? String(body.description).trim() : (existing.description || '');
+    const nextPickup = body.pickup_location !== undefined ? String(body.pickup_location).trim() : (existing.pickup_location || '');
+
+    let nextPrice = Number(existing.price) || 0;
+    if (body.price !== undefined) {
+      if (body.price === '' || body.price === null) {
+        return res.status(400).json({ ok: false, error: 'El precio debe ser un número válido mayor o igual a 0.' });
+      }
+      const p = Number(body.price);
+      if (!Number.isFinite(p) || p < 0) {
+        return res.status(400).json({ ok: false, error: 'El precio debe ser un número finito mayor o igual a 0.' });
+      }
+      nextPrice = p;
+    }
+
+    const parseNonNegInt = (val, fallback, fieldLabel) => {
+      if (val === undefined) return { ok: true, value: Number(fallback) || 0 };
+      if (val === '' || val === null) return { ok: false, error: `${fieldLabel} debe ser un entero >= 0.` };
+      const n = Number(val);
+      if (!Number.isInteger(n) || n < 0) return { ok: false, error: `${fieldLabel} debe ser un entero >= 0.` };
+      return { ok: true, value: n };
+    };
+
+    const sM = parseNonNegInt(body.stock_matriz, existing.stock_matriz, 'stock_matriz');
+    const sS = parseNonNegInt(body.stock_sucursal, existing.stock_sucursal, 'stock_sucursal');
+    const sB = parseNonNegInt(body.stock_bodega, existing.stock_bodega, 'stock_bodega');
+    const sT = parseNonNegInt(body.stock_tlaloc, existing.stock_tlaloc, 'stock_tlaloc');
+    for (const chk of [sM, sS, sB, sT]) {
+      if (!chk.ok) return res.status(400).json({ ok: false, error: chk.error });
+    }
+
+    let nextStatus = existing.folder_status || 'Disponible';
+    if (body.folder_status !== undefined) {
+      const candStatus = String(body.folder_status).trim();
+      if (!['Disponible', 'Apartado', 'Vendido'].includes(candStatus)) {
+        return res.status(400).json({ ok: false, error: 'Estado de carpeta inválido (usa Disponible, Apartado o Vendido).' });
+      }
+      nextStatus = candStatus;
+    }
+
+    const nowTs = getTlaxcalaTimestampStr();
+    const clearLayaway = nextStatus === 'Disponible';
+
+    runTransaction(() => {
+      if (clearLayaway) {
+        db.prepare(`
+          UPDATE catalog_items SET
+            title = ?, sku = ?, category = ?, description = ?, price = ?,
+            stock_matriz = ?, stock_sucursal = ?, stock_bodega = ?, stock_tlaloc = ?,
+            pickup_location = ?, folder_status = ?,
+            layaway_note_no = NULL, layaway_client = NULL, layaway_phone = NULL, layaway_deposit = 0,
+            layaway_date = NULL, layaway_due_date = NULL, layaway_decoracion = NULL, layaway_receipt_url = NULL,
+            updated_at = ?
+          WHERE id = ?
+        `).run(
+          nextTitle, nextSku, nextCategory, nextDescription, nextPrice,
+          sM.value, sS.value, sB.value, sT.value,
+          nextPickup, nextStatus, nowTs, id
+        );
+      } else {
+        db.prepare(`
+          UPDATE catalog_items SET
+            title = ?, sku = ?, category = ?, description = ?, price = ?,
+            stock_matriz = ?, stock_sucursal = ?, stock_bodega = ?, stock_tlaloc = ?,
+            pickup_location = ?, folder_status = ?, updated_at = ?
+          WHERE id = ?
+        `).run(
+          nextTitle, nextSku, nextCategory, nextDescription, nextPrice,
+          sM.value, sS.value, sB.value, sT.value,
+          nextPickup, nextStatus, nowTs, id
+        );
+      }
+
+      if (body.syncInventory === true && nextSku) {
+        const inv = db.prepare('SELECT sku FROM inventory WHERE UPPER(sku) = UPPER(?)').get(nextSku);
+        if (inv) {
+          db.prepare(`
+            UPDATE inventory SET
+              unit_price = ?, stock_matriz = ?, stock_sucursal = ?, stock_bodega = ?, stock_tlaloc = ?
+            WHERE sku = ?
+          `).run(nextPrice, sM.value, sS.value, sB.value, sT.value, inv.sku);
+        }
+      }
+    });
+
+    const updatedItem = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(id);
+
+    recordActivityAndNotify(req.user, {
+      unit: 'Global',
+      action: 'catalogo.articulo.editado',
+      entityType: 'catalog_item',
+      entityId: id,
+      detail: `Artículo editado en Catálogo: "${nextTitle}" (${nextSku || id}) · $${nextPrice.toLocaleString('es-MX')} MXN · Estado: ${nextStatus} · M:${sM.value}/S:${sS.value}/B:${sB.value}/T:${sT.value}.`,
+      sendEmail: false
+    });
+
+    res.json({ ok: true, item: updatedItem, state: buildFrontendState(req.user) });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
@@ -2703,7 +4317,7 @@ app.put('/api/catalog/:id/photo', requireAuth, requirePermission('editarCatalogo
   if (!req.file) return res.status(400).json({ ok: false, error: 'Debes seleccionar una nueva foto.' });
 
   const newImageUrl = `/uploads/catalog/${req.file.filename}`;
-  db.prepare('UPDATE catalog_items SET image_url = ?, updated_at = ? WHERE id = ?').run(newImageUrl, new Date().toISOString(), id);
+  db.prepare('UPDATE catalog_items SET image_url = ?, updated_at = ? WHERE id = ?').run(newImageUrl, getTlaxcalaTimestampStr(), id);
 
   recordActivityAndNotify(req.user, {
     unit: 'Global',
@@ -2752,17 +4366,25 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
     const depositAmount = Number(body.deposit_amount || (movementType === 'Venta' ? totalVenta : 0)) || 0;
     const balanceDue = Math.max(0, totalVenta - depositAmount);
     const todayIso = getTlaxcalaDateStr();
-    const layawayDate = body.layaway_date || todayIso;
-    const layawayDueDate = body.layaway_due_date || todayIso;
+    const nowTs = getTlaxcalaTimestampStr();
+    const layawayDate = (body.layaway_date && String(body.layaway_date).trim()) || todayIso;
+    const layawayDueDate = (body.layaway_due_date && String(body.layaway_due_date).trim()) || addDaysYmd(layawayDate, 30);
     const deliveryDate = body.delivery_date || '';
     const deliveryAddress = (body.delivery_address || resolveOriginAddress(unit)).trim();
     const decoracionDetalle = (body.decoracion_detalle || item.description || '').trim();
     const isApartado = movementType === 'Apartado';
     const dispatchOrigin = unit === 'Matriz' ? 'Sucursal Matriz' : 'Sucursal Centro';
+    const pickupLocation = resolvePickupLocation({
+      catalog_item_id: item.id,
+      sku: item.sku || '',
+      title: item.title,
+      pickup_location: body.pickup_location || item.pickup_location || ''
+    }, unit);
 
     // Candado estricto de Precio de Tienda oficial para Vendedora Matriz
     const priceLock = evaluateMatrizPriceLock(req.user, [{
       sku: item.sku || '',
+      category: item.category || 'Muebles',
       description: item.title,
       unit_price: totalVenta,
       quantity: 1
@@ -2816,11 +4438,11 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
           origin_location, special_dispatch, created_by
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-        txId, new Date().toISOString().slice(0, 19), receiptUrl, unit, client, movementType,
+        txId, nowTs, receiptUrl, unit, client, movementType,
         paymentMethod, subM, subA, totalVenta, depositAmount, noteNumber,
         isApartado ? layawayDate : null, isApartado ? layawayDueDate : null, decoracionDetalle,
         item.id, articleDriveUrl, deliveryDate ? 1 : 0, deliveryDate || null, deliveryAddress,
-        dispatchOrigin, 0, req.user.username
+        pickupLocation || dispatchOrigin, 0, req.user.username
       );
 
       db.prepare(`INSERT INTO transaction_items (transaction_id, category, description, quantity, unit_price) VALUES (?, ?, ?, 1, ?)`)
@@ -2835,21 +4457,26 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
             layaway_note_no = ?, layaway_client = ?, layaway_phone = ?, layaway_deposit = ?,
             layaway_date = ?, layaway_due_date = ?, layaway_decoracion = ?, layaway_receipt_url = ?, updated_at = ?
           WHERE id = ?
-        `).run(noteNumber, client, clientPhone, depositAmount, layawayDate, layawayDueDate, decoracionDetalle, receiptUrl, new Date().toISOString(), item.id);
+        `).run(noteNumber, client, clientPhone, depositAmount, layawayDate, layawayDueDate, decoracionDetalle, receiptUrl, nowTs, item.id);
 
         if (depositAmount > 0) {
           db.prepare(`
             INSERT INTO layaway_payments (catalog_item_id, amount, payment_method, receipt_url, note, created_by, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-          `).run(item.id, depositAmount, paymentMethod, receiptUrl, `Anticipo inicial (${noteNumber})`, req.user.display_name, new Date().toISOString());
+          `).run(item.id, depositAmount, paymentMethod, receiptUrl, `Anticipo inicial (${noteNumber})`, req.user.display_name, nowTs);
         }
       } else {
-        const newStockM = unit === 'Matriz' ? Math.max(0, item.stock_matriz - 1) : item.stock_matriz;
-        const newStockS = unit === 'Sucursal' ? Math.max(0, item.stock_sucursal - 1) : item.stock_sucursal;
-        const newStatus = (newStockM + newStockS) <= 0 ? 'Vendido' : 'Disponible';
+        const newStockM = unit === 'Matriz' ? Math.max(0, (Number(item.stock_matriz) || 0) - 1) : (Number(item.stock_matriz) || 0);
+        const newStockS = unit === 'Sucursal' ? Math.max(0, (Number(item.stock_sucursal) || 0) - 1) : (Number(item.stock_sucursal) || 0);
+        const stockB = Number(item.stock_bodega) || 0;
+        const stockT = Number(item.stock_tlaloc) || 0;
+        const totalRemaining = newStockM + newStockS + stockB + stockT;
+        const newStatus = totalRemaining <= 0 ? 'Vendido' : 'Disponible';
         db.prepare(`UPDATE catalog_items SET stock_matriz = ?, stock_sucursal = ?, folder_status = ?, updated_at = ? WHERE id = ?`)
-          .run(newStockM, newStockS, newStatus, new Date().toISOString(), item.id);
-        db.prepare(`UPDATE inventory SET ${stockCol} = MAX(0, ${stockCol} - 1) WHERE sku = ?`).run(item.sku || '');
+          .run(newStockM, newStockS, newStatus, nowTs, item.id);
+        if (item.sku) {
+          db.prepare(`UPDATE inventory SET ${stockCol} = MAX(0, ${stockCol} - 1) WHERE UPPER(sku) = UPPER(?)`).run(item.sku);
+        }
       }
 
       if (isApartado) {
@@ -2860,19 +4487,19 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
           client, address: deliveryAddress, amount: totalVenta, deposit_amount: depositAmount,
           note_number: noteNumber, decoracion_detalle: decoracionDetalle,
           receipt_image_url: receiptUrl, catalog_image_url: articleDriveUrl,
-          transaction_id: txId, dispatch_origin: dispatchOrigin
+          transaction_id: txId, dispatch_origin: dispatchOrigin, pickup_location: pickupLocation
         };
         db.prepare(`
           INSERT INTO calendar_events (
             id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
             decoracion_detalle, receipt_image_url, catalog_image_url, transaction_id, dispatch_origin,
-            client_phone, balance_to_collect
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            pickup_location, client_phone, balance_to_collect
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           expEv.id, expEv.unit, expEv.type, expEv.date, expEv.title, expEv.client, expEv.address,
           expEv.amount, expEv.deposit_amount, expEv.note_number, expEv.decoracion_detalle,
           expEv.receipt_image_url, expEv.catalog_image_url, expEv.transaction_id, expEv.dispatch_origin,
-          clientPhone, 0
+          expEv.pickup_location, clientPhone, 0
         );
         eventsToSync.push(expEv);
       }
@@ -2887,19 +4514,19 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
           client, address: deliveryAddress, amount: totalVenta, deposit_amount: depositAmount,
           note_number: noteNumber, decoracion_detalle: decoracionDetalle,
           receipt_image_url: receiptUrl, catalog_image_url: articleDriveUrl,
-          transaction_id: txId, dispatch_origin: dispatchOrigin
+          transaction_id: txId, dispatch_origin: dispatchOrigin, pickup_location: pickupLocation
         };
         db.prepare(`
           INSERT INTO calendar_events (
             id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
             decoracion_detalle, receipt_image_url, catalog_image_url, transaction_id, dispatch_origin,
-            client_phone, checklist_json, balance_to_collect
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            pickup_location, client_phone, checklist_json, balance_to_collect
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           delEv.id, delEv.unit, delEv.type, delEv.date, delEv.title, delEv.client, delEv.address,
           delEv.amount, delEv.deposit_amount, delEv.note_number, delEv.decoracion_detalle,
           delEv.receipt_image_url, delEv.catalog_image_url, delEv.transaction_id, delEv.dispatch_origin,
-          clientPhone, defaultChecklistForTitle(item.title, decoracionDetalle), balanceDue
+          delEv.pickup_location, clientPhone, defaultChecklistForTitle(item.title, decoracionDetalle), balanceDue
         );
         eventsToSync.push(delEv);
       }
@@ -2920,7 +4547,7 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
       });
 
       db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
-        new Date().toISOString(), unit, isApartado ? 'apartado.agendado' : 'catalogo.venta.agendada',
+        nowTs, unit, isApartado ? 'apartado.agendado' : 'catalogo.venta.agendada',
         `${noteNumber} (${client}) · ${item.title} · Anticipo $${depositAmount} / Total $${totalVenta} -> ${receiptUrl}`
       );
     });
@@ -2938,7 +4565,7 @@ app.post('/api/catalog/:id/reportar', requireAuth, requirePermission('reportarDe
       sendEmail: true
     });
 
-    res.json({ ok: true, txId, driveUploaded, gcalResults, movedToApartados: isApartado, state: buildFrontendState(req.user) });
+    res.json({ ok: true, txId, driveUploaded, gcalResults, movedToApartados: isApartado, layawayDueDate: isApartado ? layawayDueDate : null, pickupLocation, state: buildFrontendState(req.user) });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
@@ -2953,9 +4580,13 @@ app.post('/api/catalog/:id/abono', requireAuth, requirePermission('reportarDesde
       return res.status(404).json({ ok: false, error: 'Artículo apartado no encontrado.' });
     }
     const amount = Number(req.body?.amount) || 0;
-    const paymentMethod = req.body?.payment_method || 'Efectivo';
+    const paymentMethod = ['Efectivo', 'Tarjeta', 'Transferencia'].includes(req.body?.payment_method)
+      ? req.body.payment_method
+      : 'Efectivo';
     const note = (req.body?.note || '').trim();
-    if (amount <= 0) return res.status(400).json({ ok: false, error: 'El monto del abono debe ser mayor a $0.' });
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ ok: false, error: 'El monto del abono debe ser mayor a $0.' });
+    }
 
     let receiptUrl = '';
     if (req.file) {
@@ -2963,17 +4594,17 @@ app.post('/api/catalog/:id/abono', requireAuth, requirePermission('reportarDesde
       receiptUrl = up.url;
     }
 
-    const newDeposit = Number(((item.layaway_deposit || 0) + amount).toFixed(2));
-    const newBalance = Math.max(0, Number((item.price - newDeposit).toFixed(2)));
-    const nowIso = new Date().toISOString();
+    const newDeposit = Number(((Number(item.layaway_deposit) || 0) + amount).toFixed(2));
+    const newBalance = Math.max(0, Number(((Number(item.price) || 0) - newDeposit).toFixed(2)));
+    const nowTs = getTlaxcalaTimestampStr();
 
     runTransaction(() => {
       db.prepare(`
         INSERT INTO layaway_payments (catalog_item_id, amount, payment_method, receipt_url, note, created_by, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(id, amount, paymentMethod, receiptUrl, note, req.user.display_name, nowIso);
+      `).run(id, amount, paymentMethod, receiptUrl, note, req.user.display_name, nowTs);
 
-      db.prepare(`UPDATE catalog_items SET layaway_deposit = ?, updated_at = ? WHERE id = ?`).run(newDeposit, nowIso, id);
+      db.prepare(`UPDATE catalog_items SET layaway_deposit = ?, updated_at = ? WHERE id = ?`).run(newDeposit, nowTs, id);
       db.prepare(`UPDATE calendar_events SET deposit_amount = ?, balance_to_collect = ? WHERE note_number = ? AND client = ?`)
         .run(newDeposit, newBalance, item.layaway_note_no || '', item.layaway_client || '');
     });
@@ -2995,51 +4626,87 @@ app.post('/api/catalog/:id/abono', requireAuth, requirePermission('reportarDesde
 });
 
 app.post('/api/catalog/:id/liberar', requireAuth, requirePermission('liberarApartado'), (req, res) => {
-  const { id } = req.params;
-  const item = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(id);
-  if (!item) return res.status(404).json({ ok: false, error: 'Artículo no encontrado.' });
+  try {
+    const { id } = req.params;
+    const item = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(id);
+    if (!item) return res.status(404).json({ ok: false, error: 'Artículo no encontrado.' });
 
-  db.prepare(`
-    UPDATE catalog_items SET
-      folder_status = 'Disponible',
-      layaway_note_no = NULL, layaway_client = NULL, layaway_phone = NULL, layaway_deposit = 0,
-      layaway_date = NULL, layaway_due_date = NULL, layaway_decoracion = NULL, updated_at = ?
-    WHERE id = ?
-  `).run(new Date().toISOString(), id);
+    const nowTs = getTlaxcalaTimestampStr();
+    const noteNo = String(item.layaway_note_no || '').trim();
+    let cancelledEvents = 0;
+    let cancelledReplenishments = 0;
 
-  recordActivityAndNotify(req.user, {
-    unit: 'Global',
-    action: 'catalogo.apartado.liberado',
-    entityType: 'catalog_item',
-    entityId: id,
-    detail: `Artículo "${item.title}" (${item.layaway_note_no || id}) liberado de APARTADOS a Disponible.`,
-    sendEmail: true
-  });
+    runTransaction(() => {
+      const txIds = db.prepare(`
+        SELECT id FROM transactions
+        WHERE catalog_item_id = ? AND movement_type = 'Apartado'
+      `).all(id).map((r) => r.id);
 
-  res.json({ ok: true, state: buildFrontendState(req.user) });
+      db.prepare(`
+        UPDATE catalog_items SET
+          folder_status = 'Disponible',
+          layaway_note_no = NULL, layaway_client = NULL, layaway_phone = NULL, layaway_deposit = 0,
+          layaway_date = NULL, layaway_due_date = NULL, layaway_decoracion = NULL, layaway_receipt_url = NULL,
+          updated_at = ?
+        WHERE id = ?
+      `).run(nowTs, id);
+
+      if (txIds.length) {
+        const ph = txIds.map(() => '?').join(',');
+        const delApt = db.prepare(`DELETE FROM calendar_events WHERE type = 'Apartado' AND delivered = 0 AND transaction_id IN (${ph})`).run(...txIds);
+        cancelledEvents += Number(delApt.changes || 0);
+        const updEnt = db.prepare(`UPDATE calendar_events SET delivery_status = 'Cancelado' WHERE type = 'Entrega' AND delivered = 0 AND transaction_id IN (${ph})`).run(...txIds);
+        cancelledEvents += Number(updEnt.changes || 0);
+        const updRep = db.prepare(`UPDATE workshop_replenishments SET status = 'Cancelado', updated_at = ? WHERE status = 'Pendiente' AND transaction_id IN (${ph})`).run(nowTs, ...txIds);
+        cancelledReplenishments += Number(updRep.changes || 0);
+      }
+
+      if (noteNo) {
+        const delAptNote = db.prepare(`DELETE FROM calendar_events WHERE type = 'Apartado' AND delivered = 0 AND note_number = ?`).run(noteNo);
+        cancelledEvents += Number(delAptNote.changes || 0);
+        const updRepNote = db.prepare(`UPDATE workshop_replenishments SET status = 'Cancelado', updated_at = ? WHERE status = 'Pendiente' AND note_number = ?`).run(nowTs, noteNo);
+        cancelledReplenishments += Number(updRepNote.changes || 0);
+      }
+    });
+
+    recordActivityAndNotify(req.user, {
+      unit: 'Global',
+      action: 'catalogo.apartado.liberado',
+      entityType: 'catalog_item',
+      entityId: id,
+      detail: `Artículo "${item.title}" (${noteNo || id}) liberado de APARTADOS a Disponible (eventos cancelados: ${cancelledEvents}, reposiciones canceladas: ${cancelledReplenishments}).`,
+      sendEmail: true
+    });
+
+    res.json({ ok: true, cancelledEvents, cancelledReplenishments, state: buildFrontendState(req.user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 // =========================================================
 // 12. TRASPASOS ENTRE MATRIZ ↔ SUCURSAL ↔ BODEGA ATOTONILCO
 // =========================================================
-app.post('/api/transfers', requireAuth, (req, res) => {
+const TRANSFER_ALLOWED_PERMS = ['verInventarioAmbasTiendas', 'gestionarCaja', 'verModoDueno', 'panelAdministracion', 'copilotoMatriz'];
+
+app.post('/api/transfers', requireAuth, requireAnyPermission(...TRANSFER_ALLOWED_PERMS), (req, res) => {
   const { item_description, sku, quantity, from_location, to_location, assigned_driver, notes } = req.body || {};
   if (!item_description || !from_location || !to_location || from_location === to_location) {
     return res.status(400).json({ ok: false, error: 'Selecciona artículo y ubicaciones de origen y destino distintas.' });
   }
   const id = nextEntityId('TRF');
-  const nowIso = new Date().toISOString();
+  const nowTs = getTlaxcalaTimestampStr();
   db.prepare(`
     INSERT INTO transfers (id, sku, item_description, quantity, from_location, to_location, assigned_driver, status, notes, created_by, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, 'Solicitado', ?, ?, ?, ?)
-  `).run(id, sku || '', item_description.trim(), Math.max(1, Number(quantity) || 1), from_location, to_location, assigned_driver || 'conductor1', (notes || '').trim(), req.user.display_name, nowIso, nowIso);
+  `).run(id, String(sku || '').trim(), String(item_description).trim(), Math.max(1, Number(quantity) || 1), from_location, to_location, assigned_driver || 'conductor1', (notes || '').trim(), req.user.display_name, nowTs, nowTs);
 
   recordActivityAndNotify(req.user, {
     unit: 'Global',
     action: 'traspaso.solicitado',
     entityType: 'transfer',
     entityId: id,
-    detail: `Traspaso ${id}: ${quantity || 1}x "${item_description.trim()}" de ${from_location} → ${to_location} (Chofer: ${assigned_driver || 'conductor1'}). ${notes || ''}`,
+    detail: `Traspaso ${id}: ${quantity || 1}x "${String(item_description).trim()}" de ${from_location} → ${to_location} (Chofer: ${assigned_driver || 'conductor1'}). ${notes || ''}`,
     emailSubject: `[A.D.G. Traspaso ${id}] ${from_location} → ${to_location}`,
     sendEmail: true
   });
@@ -3047,7 +4714,7 @@ app.post('/api/transfers', requireAuth, (req, res) => {
   res.json({ ok: true, id, state: buildFrontendState(req.user) });
 });
 
-app.put('/api/transfers/:id/status', requireAuth, (req, res) => {
+app.put('/api/transfers/:id/status', requireAuth, requireAnyPermission(...TRANSFER_ALLOWED_PERMS), (req, res) => {
   const { id } = req.params;
   const { status } = req.body || {};
   if (!['Solicitado', 'En Camino', 'Recibido'].includes(status)) {
@@ -3056,18 +4723,37 @@ app.put('/api/transfers/:id/status', requireAuth, (req, res) => {
   const trf = db.prepare('SELECT * FROM transfers WHERE id = ?').get(id);
   if (!trf) return res.status(404).json({ ok: false, error: 'Traspaso no encontrado.' });
 
+  const nowTs = getTlaxcalaTimestampStr();
   runTransaction(() => {
-    db.prepare('UPDATE transfers SET status = ?, updated_at = ? WHERE id = ?').run(status, new Date().toISOString(), id);
+    db.prepare('UPDATE transfers SET status = ?, updated_at = ? WHERE id = ?').run(status, nowTs, id);
     if (status === 'Recibido' && trf.status !== 'Recibido') {
-      const inv = db.prepare('SELECT * FROM inventory WHERE LOWER(description) = LOWER(?) OR sku = ?').get(trf.item_description, trf.sku || '');
+      const fromCol = resolveStockColumn(trf.from_location);
+      const toCol = resolveStockColumn(trf.to_location);
+      const trfSku = String(trf.sku || '').trim();
+
+      let inv = null;
+      if (trfSku) inv = db.prepare('SELECT * FROM inventory WHERE UPPER(sku) = UPPER(?)').get(trfSku);
+      if (!inv) inv = db.prepare('SELECT * FROM inventory WHERE LOWER(description) = LOWER(?)').get(trf.item_description);
       if (inv) {
-        const fromCol = resolveStockColumn(trf.from_location);
-        const toCol = resolveStockColumn(trf.to_location);
         if (fromCol) {
           db.prepare(`UPDATE inventory SET ${fromCol} = MAX(0, ${fromCol} - ?) WHERE sku = ?`).run(trf.quantity, inv.sku);
         }
         if (toCol) {
           db.prepare(`UPDATE inventory SET ${toCol} = ${toCol} + ? WHERE sku = ?`).run(trf.quantity, inv.sku);
+        }
+      }
+
+      // Sync matching catalog_items row when SKU matches
+      const matchSku = trfSku || (inv ? inv.sku : '');
+      if (matchSku) {
+        const cat = db.prepare('SELECT * FROM catalog_items WHERE UPPER(COALESCE(sku, \'\')) = UPPER(?) LIMIT 1').get(matchSku);
+        if (cat) {
+          if (fromCol) {
+            db.prepare(`UPDATE catalog_items SET ${fromCol} = MAX(0, ${fromCol} - ?), updated_at = ? WHERE id = ?`).run(trf.quantity, nowTs, cat.id);
+          }
+          if (toCol) {
+            db.prepare(`UPDATE catalog_items SET ${toCol} = ${toCol} + ?, updated_at = ? WHERE id = ?`).run(trf.quantity, nowTs, cat.id);
+          }
         }
       }
     }
@@ -3101,14 +4787,15 @@ app.put('/api/entregas/:id/logistica', requireAuth, requirePermission('confirmar
   const checklistJson = Array.isArray(b.checklist) ? JSON.stringify(b.checklist) : ev.checklist_json;
   const balanceCollected = b.balanceCollected !== undefined ? (b.balanceCollected ? 1 : 0) : ev.balance_collected;
   const balancePaymentMethod = b.balancePaymentMethod ?? ev.balance_payment_method;
+  const pickupLocation = b.pickup_location ?? b.pickupLocation ?? ev.pickup_location ?? '';
 
   db.prepare(`
     UPDATE calendar_events SET
       assigned_driver = ?, delivery_status = ?, client_phone = ?,
       client_confirmed_home = ?, checklist_json = ?,
-      balance_collected = ?, balance_payment_method = ?
+      balance_collected = ?, balance_payment_method = ?, pickup_location = ?
     WHERE id = ?
-  `).run(assignedDriver, deliveryStatus, clientPhone, clientConfirmedHome, checklistJson, balanceCollected, balancePaymentMethod, id);
+  `).run(assignedDriver, deliveryStatus, clientPhone, clientConfirmedHome, checklistJson, balanceCollected, balancePaymentMethod, pickupLocation, id);
 
   if (b.deliveryStatus && b.deliveryStatus !== ev.delivery_status) {
     recordActivityAndNotify(req.user, {
@@ -3199,255 +4886,365 @@ app.post('/api/entregas/:id/incidencia', requireAuth, requirePermission('confirm
 });
 
 // Registro de Gasolina y Kilometraje (Odómetro + Ticket + Cálculo km/L)
-app.post('/api/fuel', requireAuth, upload.fields([{ name: 'odometer_photo', maxCount: 1 }, { name: 'receipt_photo', maxCount: 1 }]), async (req, res) => {
+app.post(
+  '/api/fuel',
+  requireAuth,
+  requireAnyPermission('copilotoChofer', 'gestionarCaja', 'verModoDueno', 'panelAdministracion'),
+  upload.fields([{ name: 'odometer_photo', maxCount: 1 }, { name: 'receipt_photo', maxCount: 1 }]),
+  async (req, res) => {
+    try {
+      const kmStart = Number(req.body?.km_start ?? 0);
+      const kmEnd = Number(req.body?.km_end ?? 0);
+      const liters = Number(req.body?.liters);
+      const cost = Number(req.body?.cost ?? 0);
+      const notes = String(req.body?.station_notes || '').trim();
+      const vehicle = String(req.body?.vehicle || 'Nissan Pickup Caja Seca').trim();
+
+      if (!Number.isFinite(kmStart) || !Number.isFinite(kmEnd) || kmStart < 0 || kmEnd < 0) {
+        return res.status(400).json({ ok: false, error: 'Kilometraje inválido: usa valores numéricos >= 0.' });
+      }
+      if (kmEnd < kmStart) {
+        return res.status(400).json({ ok: false, error: 'El odómetro final (km_end) no puede ser menor al inicial (km_start).' });
+      }
+      if (!Number.isFinite(liters) || liters <= 0) {
+        return res.status(400).json({ ok: false, error: 'Los litros cargados (liters) deben ser mayores a 0.' });
+      }
+      if (!Number.isFinite(cost) || cost < 0) {
+        return res.status(400).json({ ok: false, error: 'El costo de combustible (cost) debe ser >= 0.' });
+      }
+
+      const distance = Number((kmEnd - kmStart).toFixed(2));
+      const kmPerLiter = distance > 0 ? Number((distance / liters).toFixed(2)) : 0;
+      if (distance > 0 && (kmPerLiter > 35 || kmPerLiter < 1)) {
+        return res.status(400).json({
+          ok: false,
+          error: `Rendimiento fuera de rango lógico (${kmPerLiter} km/L para ${distance} km y ${liters} L). Verifica odómetro y litros.`
+        });
+      }
+
+      let odoUrl = '';
+      let recUrl = '';
+      const odoFile = req.files?.odometer_photo?.[0];
+      const recFile = req.files?.receipt_photo?.[0];
+      if (odoFile) {
+        odoUrl = `/uploads/${odoFile.filename}`;
+        await uploadToGoogleDrive(odoFile.path, `ODOMETRO_${req.user.username}_${odoFile.originalname}`, odoFile.mimetype, 'Matriz', false);
+      }
+      if (recFile) {
+        recUrl = `/uploads/${recFile.filename}`;
+        await uploadToGoogleDrive(recFile.path, `GASOLINA_${req.user.username}_${recFile.originalname}`, recFile.mimetype, 'Matriz', false);
+      }
+
+      const nowTs = getTlaxcalaTimestampStr();
+      db.prepare(`
+        INSERT INTO fuel_logs (driver_username, driver_name, vehicle, km_start, km_end, liters, cost, km_per_liter, station_notes, odometer_photo_url, receipt_photo_url, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(req.user.username, req.user.display_name, vehicle, kmStart, kmEnd, liters, cost, kmPerLiter, notes, odoUrl, recUrl, nowTs);
+
+      recordActivityAndNotify(req.user, {
+        unit: 'Logística',
+        action: 'logistica.gasolina.registrada',
+        entityType: 'fuel',
+        entityId: req.user.username,
+        detail: `Carga de gasolina por ${req.user.display_name} (${vehicle}): ${liters} L · $${cost.toLocaleString('es-MX')} MXN · Odómetro: ${kmStart} → ${kmEnd} km (${distance} km recorridos · Rendimiento: ${kmPerLiter || 'N/A'} km/L). ${notes}`,
+        emailSubject: `[A.D.G. Gasolina] $${cost.toLocaleString('es-MX')} (${liters} L · ${kmPerLiter} km/L) — ${req.user.display_name}`,
+        sendEmail: true
+      });
+
+      res.json({ ok: true, kmPerLiter, state: buildFrontendState(req.user) });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+);
+
+// =========================================================
+// 14. MOVIMIENTOS OCR, INVENTARIO, CAJA Y ENTREGAS FINALIZAR
+// =========================================================
+function coerceTransactionItemCategory(rawCat, desc = '') {
+  const c = String(rawCat || '').trim();
+  if (c === 'Muebles' || c === 'Artesanías') return c;
+  if (/artesan|jarr|vel|maripos|elefant|cuadro|accesor|decor/i.test(c)) return 'Artesanías';
+  if (/artesan/i.test(String(desc || ''))) return 'Artesanías';
+  return 'Muebles';
+}
+
+app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async (req, res) => {
   try {
-    const kmStart = Number(req.body?.km_start) || 0;
-    const kmEnd = Number(req.body?.km_end) || 0;
-    const liters = Number(req.body?.liters) || 0;
-    const cost = Number(req.body?.cost) || 0;
-    const notes = String(req.body?.station_notes || '').trim();
-    const vehicle = String(req.body?.vehicle || 'Nissan Pickup Caja Seca').trim();
-
-    if (cost <= 0 && liters <= 0) {
-      return res.status(400).json({ ok: false, error: 'Ingresa los litros o el monto de gasolina.' });
-    }
-    const distance = Math.max(0, kmEnd - kmStart);
-    const kmPerLiter = (distance > 0 && liters > 0) ? Number((distance / liters).toFixed(2)) : 0;
-
-    let odoUrl = '';
-    let recUrl = '';
-    const odoFile = req.files?.odometer_photo?.[0];
-    const recFile = req.files?.receipt_photo?.[0];
-    if (odoFile) {
-      odoUrl = `/uploads/${odoFile.filename}`;
-      await uploadToGoogleDrive(odoFile.path, `ODOMETRO_${req.user.username}_${odoFile.originalname}`, odoFile.mimetype, 'Matriz', false);
-    }
-    if (recFile) {
-      recUrl = `/uploads/${recFile.filename}`;
-      await uploadToGoogleDrive(recFile.path, `GASOLINA_${req.user.username}_${recFile.originalname}`, recFile.mimetype, 'Matriz', false);
+    const tx = req.body;
+    if (!tx || !Array.isArray(tx.items) || !tx.items.length) {
+      return res.status(400).json({ ok: false, error: 'Partidas inválidas' });
     }
 
-    const nowIso = new Date().toISOString();
-    db.prepare(`
-      INSERT INTO fuel_logs (driver_username, driver_name, vehicle, km_start, km_end, liters, cost, km_per_liter, station_notes, odometer_photo_url, receipt_photo_url, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(req.user.username, req.user.display_name, vehicle, kmStart, kmEnd, liters, cost, kmPerLiter, notes, odoUrl, recUrl, nowIso);
+    const movementType = String(tx.movement_type || '').trim();
+    if (!['Venta', 'Apartado', 'Entrada', 'Salida', 'Gasto'].includes(movementType)) {
+      return res.status(400).json({ ok: false, error: 'Tipo de movimiento inválido.' });
+    }
+
+    if (movementType === 'Gasto' && !req.user.permisos?.gestionarCaja && !req.user.permisos?.verModoDueno) {
+      return res.status(403).json({ ok: false, error: 'Acceso denegado: no tienes permiso para registrar gastos de caja.' });
+    }
+
+    const locationUnit = tx.location_unit === 'Sucursal' ? 'Sucursal' : 'Matriz';
+    const paymentMethod = ['Efectivo', 'Tarjeta', 'Transferencia'].includes(tx.payment_method) ? tx.payment_method : 'Efectivo';
+
+    // Candado estricto de Precio de Tienda oficial para Vendedora Matriz (NO se puede saltar con price_verified_confirmed)
+    let approvedAuthIds = [];
+    if (['Venta', 'Apartado'].includes(movementType)) {
+      const priceLock = evaluateMatrizPriceLock(req.user, tx.items);
+      if (priceLock.locked) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Precio bloqueado: difiere del Precio de Tienda oficial o artículo no reconocido. Solicita autorización al Dueño.',
+          priceLocked: true,
+          requiresOwnerAuthorization: true,
+          blockedItems: priceLock.blockedItems,
+          verification: priceLock.verification
+        });
+      }
+      approvedAuthIds = priceLock.approvedAuthIds;
+      const approvedIdxSet = new Set(priceLock.approvedItemIndices || []);
+
+      if (tx.price_verified_confirmed !== true) {
+        const check = priceLock.verification || verifyItemsAgainstPriceList(tx.items);
+        const hasUnapprovedIssues = check.results.some((r, idx) => {
+          if (r.status === 'exact') return false;
+          if (approvedIdxSet.has(idx)) return false;
+          return true;
+        });
+        if (!check.allExact && hasUnapprovedIssues) {
+          return res.status(400).json({
+            ok: false,
+            requiresConfirmation: true,
+            verification: check,
+            error: 'Verifica los costos con la LISTA DE PRECIOS ADG antes de agendar en el calendario. Confirma las dudas señaladas.'
+          });
+        }
+      }
+    }
+
+    const normalizedItems = tx.items.map((it) => ({
+      ...it,
+      sku: String(it.sku || it.clave || '').trim(),
+      description: String(it.description || '').trim(),
+      category: coerceTransactionItemCategory(it.category, it.description),
+      quantity: Math.max(1, Number(it.quantity) || 1),
+      unit_price: Number(it.unit_price) || 0
+    }));
+
+    const txId = tx.id || nextEntityId('TX');
+    const subMuebles = Number(normalizedItems.filter((i) => i.category === 'Muebles').reduce((s, i) => s + i.quantity * i.unit_price, 0).toFixed(2));
+    const subArtesanias = Number(normalizedItems.filter((i) => i.category === 'Artesanías').reduce((s, i) => s + i.quantity * i.unit_price, 0).toFixed(2));
+    const totalVenta = Number((subMuebles + subArtesanias).toFixed(2));
+
+    let depositAmount = totalVenta;
+    const rawDeposit = tx.deposit_amount;
+    const isExplicitPartial = tx.partial_payment === true || tx.is_partial === true;
+    if (movementType === 'Apartado') {
+      depositAmount = Math.min(totalVenta, Math.max(0, Number(rawDeposit) || 0));
+    } else if (movementType === 'Venta') {
+      if (isExplicitPartial) {
+        depositAmount = Math.min(totalVenta, Math.max(0, Number(rawDeposit) || 0));
+      } else if (rawDeposit === '' || rawDeposit === null || rawDeposit === undefined || !Number.isFinite(Number(rawDeposit)) || Number(rawDeposit) <= 0) {
+        depositAmount = totalVenta;
+      } else {
+        depositAmount = Math.min(totalVenta, Number(rawDeposit));
+      }
+    }
+    const balanceDue = Number(Math.max(0, totalVenta - depositAmount).toFixed(2));
+    const noteNumber = (tx.note_number || '').trim();
+    const clientPhone = String(tx.client_phone || tx.phone || '').trim();
+    const decoracionDetalle = (tx.decoracion_detalle || '').trim();
+    const nowTs = getTlaxcalaTimestampStr();
+    const txTimestamp = (tx.timestamp && String(tx.timestamp).trim()) || nowTs;
+
+    const explicitOrigin = String(tx.pickup_location || tx.scheduling?.pickup_location || tx.scheduling?.ubicacionOrigen || '').trim();
+    const hasSpecialExplicitOrigin = /bodega|atotonilco|tlaloc|msf|san francisco|taller/i.test(explicitOrigin);
+    const pickupLocation = hasSpecialExplicitOrigin
+      ? normalizePickupLabel(explicitOrigin, locationUnit)
+      : resolvePickupLocation(normalizedItems[0], locationUnit);
+    const originLoc = explicitOrigin || pickupLocation;
+
+    const eventsToSync = [];
+
+    runTransaction(() => {
+      db.prepare(`
+        INSERT INTO transactions (
+          id, timestamp, receipt_image_url, location_unit, client, movement_type,
+          payment_method, subtotal_muebles, subtotal_artesanias, total_venta,
+          deposit_amount, note_number, layaway_date, layaway_due_date, decoracion_detalle,
+          requires_delivery, delivery_date, delivery_address, origin_location, special_dispatch, created_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        txId, txTimestamp, tx.receipt_image_url || `gdrive://${locationUnit.toLowerCase()}/notas/${txId}.jpg`,
+        locationUnit, tx.client || 'Cliente Mostrador',
+        movementType, paymentMethod, subMuebles, subArtesanias, totalVenta,
+        depositAmount, noteNumber || null, tx.layaway_date || null, tx.layaway_due_date || null, decoracionDetalle || null,
+        tx.scheduling?.requires_delivery ? 1 : 0,
+        tx.scheduling?.delivery_date || null,
+        tx.scheduling?.delivery_address || null,
+        originLoc,
+        tx.scheduling?.requiereDespachoEspecial ? 1 : 0,
+        req.user.username
+      );
+
+      const insItem = db.prepare(`INSERT INTO transaction_items (transaction_id, category, description, quantity, unit_price) VALUES (?, ?, ?, ?, ?)`);
+      const stockCol = locationUnit === 'Matriz' ? 'stock_matriz' : 'stock_sucursal';
+
+      for (const it of normalizedItems) {
+        insItem.run(txId, it.category, it.description, it.quantity, it.unit_price);
+
+        if (movementType !== 'Gasto' && movementType !== 'Apartado') {
+          let existing = null;
+          if (it.sku) {
+            existing = db.prepare(`SELECT sku FROM inventory WHERE UPPER(sku) = UPPER(?)`).get(it.sku);
+          }
+          if (!existing && it.description) {
+            existing = db.prepare(`SELECT sku FROM inventory WHERE LOWER(description) = LOWER(?)`).get(it.description);
+          }
+          if (!existing) {
+            const totalInv = db.prepare('SELECT COUNT(*) AS c FROM inventory').get().c;
+            const newSku = it.sku || ((it.category === 'Muebles' ? 'MUE-' : 'ART-') + String(totalInv + 1).padStart(3, '0') + '-' + Date.now().toString().slice(-3));
+            const initM = locationUnit === 'Matriz' && movementType === 'Entrada' ? it.quantity : 0;
+            const initS = locationUnit === 'Sucursal' && movementType === 'Entrada' ? it.quantity : 0;
+            db.prepare(`
+              INSERT INTO inventory (sku, description, category, stock_matriz, stock_sucursal, stock_bodega, stock_tlaloc, unit_price, min_stock)
+              VALUES (?, ?, ?, ?, ?, 0, 0, ?, 2)
+            `).run(newSku, it.description, it.category, initM, initS, it.unit_price);
+          } else {
+            const delta = movementType === 'Entrada' ? it.quantity : -it.quantity;
+            db.prepare(`UPDATE inventory SET ${stockCol} = MAX(0, ${stockCol} + ?) WHERE sku = ?`).run(delta, existing.sku);
+          }
+        }
+      }
+
+      consumeApprovedDiscountAuthorizations(approvedAuthIds, txId);
+
+      if (['Venta', 'Apartado'].includes(movementType)) {
+        autoQueueWorkshopReplenishments({
+          transactionId: txId,
+          noteNumber,
+          saleUnit: locationUnit,
+          items: normalizedItems,
+          client: tx.client || 'Cliente Mostrador',
+          createdBy: req.user.username,
+          createdByRole: req.user.role
+        });
+      }
+
+      const summary = normalizedItems.map((i) => `${i.quantity}x ${i.description}`).join(', ');
+      const explicitVol = Number(tx.cargo?.volumenM3 ?? tx.cargo_volume_m3);
+      const explicitLen = Number(tx.cargo?.largoM ?? tx.cargo_length_m);
+      const explicitHgt = Number(tx.cargo?.altoM ?? tx.cargo_height_m);
+      const vol = Number.isFinite(explicitVol) && explicitVol > 0 ? explicitVol : 0;
+      const len = Number.isFinite(explicitLen) && explicitLen > 0 ? explicitLen : 0;
+      const hgt = Number.isFinite(explicitHgt) && explicitHgt > 0 ? explicitHgt : 0;
+
+      let evType = null;
+      let evDate = txTimestamp.slice(0, 10) || getTlaxcalaDateStr();
+      let evAddr = resolveOriginAddress(locationUnit);
+      if (movementType === 'Entrada') evType = 'Entrada';
+      else if (movementType === 'Salida') evType = 'Salida';
+      else if (movementType === 'Venta' || movementType === 'Apartado') {
+        if (tx.scheduling?.requires_delivery) {
+          evType = 'Entrega';
+          evDate = tx.scheduling.delivery_date || evDate;
+          evAddr = tx.scheduling.delivery_address || 'Dirección por confirmar';
+        } else if (movementType === 'Venta') {
+          evType = 'Salida';
+        }
+      }
+
+      if (evType) {
+        const evId = nextEntityId('EV');
+        const evObj = {
+          id: evId, unit: locationUnit, type: evType, date: evDate,
+          title: `${evType}${noteNumber ? ' (' + noteNumber + ')' : ''}: ${summary}`,
+          client: tx.client || 'Cliente', address: evAddr, amount: totalVenta, deposit_amount: depositAmount,
+          note_number: noteNumber, decoracion_detalle: decoracionDetalle, receipt_image_url: tx.receipt_image_url || '',
+          dispatch_origin: originLoc, pickup_location: pickupLocation
+        };
+        db.prepare(`
+          INSERT INTO calendar_events (
+            id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+            decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, pickup_location,
+            special_dispatch, client_phone, cargo_volume_m3, cargo_length_m, cargo_height_m,
+            checklist_json, balance_to_collect
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          evObj.id, evObj.unit, evObj.type, evObj.date, evObj.title, evObj.client, evObj.address,
+          evObj.amount, evObj.deposit_amount, evObj.note_number, evObj.decoracion_detalle,
+          evObj.receipt_image_url, txId, evObj.dispatch_origin, evObj.pickup_location,
+          tx.scheduling?.requiereDespachoEspecial ? 1 : 0, clientPhone,
+          vol, len, hgt, defaultChecklistForTitle(summary, decoracionDetalle), balanceDue
+        );
+        eventsToSync.push(evObj);
+        db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
+          nowTs, locationUnit, 'ical.sync.created', `${evId} (${evType} ${evDate}) -> ${evObj.receipt_image_url}`
+        );
+      }
+    });
+
+    let gcalSync = { synced: false };
+    for (const ev of eventsToSync) {
+      const r = await syncEventToGoogleCalendar(ev);
+      if (r.synced) gcalSync = r;
+    }
 
     recordActivityAndNotify(req.user, {
-      unit: 'Logística',
-      action: 'logistica.gasolina.registrada',
-      entityType: 'fuel',
-      entityId: req.user.username,
-      detail: `Carga de gasolina por ${req.user.display_name} (${vehicle}): ${liters} L · $${cost.toLocaleString('es-MX')} MXN · Odómetro: ${kmStart} → ${kmEnd} km (${distance} km recorridos · Rendimiento: ${kmPerLiter || 'N/A'} km/L). ${notes}`,
-      emailSubject: `[A.D.G. Gasolina] $${cost.toLocaleString('es-MX')} (${liters} L · ${kmPerLiter} km/L) — ${req.user.display_name}`,
+      unit: locationUnit,
+      action: `movimiento.${movementType.toLowerCase()}`,
+      entityType: 'transaction',
+      entityId: txId,
+      detail: `${movementType} ${noteNumber || txId} | Cliente: ${tx.client || 'Mostrador'} | Total: $${totalVenta.toLocaleString('es-MX')} | Pago: ${paymentMethod}`,
       sendEmail: true
     });
 
-    res.json({ ok: true, kmPerLiter, state: buildFrontendState(req.user) });
+    res.json({ ok: true, id: txId, total_venta: totalVenta, deposit_amount: depositAmount, balance_due: balanceDue, pickup_location: pickupLocation, gcalSync, state: buildFrontendState(req.user) });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
 });
 
-// =========================================================
-// 14. MOVIMIENTOS OCR, INVENTARIO, CAJA Y ENTREGAS FINALIZAR
-// =========================================================
-app.post('/api/movimientos', requireAuth, requirePermission('subirNotas'), async (req, res) => {
-  const tx = req.body;
-  if (!tx || !Array.isArray(tx.items) || !tx.items.length) {
-    return res.status(400).json({ ok: false, error: 'Partidas inválidas' });
-  }
-
-  // Candado estricto de Precio de Tienda oficial para Vendedora Matriz (NO se puede saltar con price_verified_confirmed)
-  let approvedAuthIds = [];
-  if (['Venta', 'Apartado'].includes(tx.movement_type)) {
-    const priceLock = evaluateMatrizPriceLock(req.user, tx.items);
-    if (priceLock.locked) {
-      return res.status(400).json({
-        ok: false,
-        error: 'Precio bloqueado: difiere del Precio de Tienda oficial. Solicita autorización al Dueño.',
-        priceLocked: true,
-        requiresOwnerAuthorization: true,
-        verification: priceLock.verification
-      });
-    }
-    approvedAuthIds = priceLock.approvedAuthIds;
-
-    if (tx.price_verified_confirmed !== true) {
-      const check = priceLock.verification || verifyItemsAgainstPriceList(tx.items);
-      const hasUnapprovedIssues = check.results.some((r) => {
-        if (r.status === 'exact') return false;
-        if (r.status === 'mismatch' && approvedAuthIds.length > 0) return false;
-        return true;
-      });
-      if (!check.allExact && hasUnapprovedIssues) {
-        return res.status(400).json({
-          ok: false,
-          requiresConfirmation: true,
-          verification: check,
-          error: 'Verifica los costos con la LISTA DE PRECIOS ADG antes de agendar en el calendario. Confirma las dudas señaladas.'
-        });
-      }
-    }
-  }
-
-  const txId = tx.id || nextEntityId('TX');
-  const subMuebles = Number(tx.items.filter((i) => i.category === 'Muebles').reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0).toFixed(2));
-  const subArtesanias = Number(tx.items.filter((i) => i.category === 'Artesanías').reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0).toFixed(2));
-  const totalVenta = Number((subMuebles + subArtesanias).toFixed(2));
-  const depositAmount = Number(tx.deposit_amount ?? (tx.movement_type === 'Apartado' ? 0 : totalVenta)) || 0;
-  const balanceDue = Math.max(0, totalVenta - depositAmount);
-  const noteNumber = (tx.note_number || '').trim();
-  const decoracionDetalle = (tx.decoracion_detalle || '').trim();
-  const originLoc = tx.scheduling?.ubicacionOrigen || (tx.location_unit === 'Sucursal' ? 'Sucursal Centro' : 'Sucursal Matriz');
-
-  const eventsToSync = [];
-
-  runTransaction(() => {
-    db.prepare(`
-      INSERT INTO transactions (
-        id, timestamp, receipt_image_url, location_unit, client, movement_type,
-        payment_method, subtotal_muebles, subtotal_artesanias, total_venta,
-        deposit_amount, note_number, layaway_date, layaway_due_date, decoracion_detalle,
-        requires_delivery, delivery_date, delivery_address, origin_location, special_dispatch, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      txId, tx.timestamp || new Date().toISOString().slice(0, 19), tx.receipt_image_url || `gdrive://${(tx.location_unit || 'matriz').toLowerCase()}/notas/${txId}.jpg`,
-      tx.location_unit, tx.client || 'Cliente Mostrador',
-      tx.movement_type, tx.payment_method || 'Efectivo', subMuebles, subArtesanias, totalVenta,
-      depositAmount, noteNumber || null, tx.layaway_date || null, tx.layaway_due_date || null, decoracionDetalle || null,
-      tx.scheduling?.requires_delivery ? 1 : 0,
-      tx.scheduling?.delivery_date || null,
-      tx.scheduling?.delivery_address || null,
-      originLoc,
-      tx.scheduling?.requiereDespachoEspecial ? 1 : 0,
-      req.user.username
-    );
-
-    const insItem = db.prepare(`INSERT INTO transaction_items (transaction_id, category, description, quantity, unit_price) VALUES (?, ?, ?, ?, ?)`);
-    const stockCol = tx.location_unit === 'Matriz' ? 'stock_matriz' : 'stock_sucursal';
-
-    for (const it of tx.items) {
-      const qty = Number(it.quantity) || 1;
-      const price = Number(it.unit_price) || 0;
-      insItem.run(txId, it.category, it.description, qty, price);
-
-      if (tx.movement_type !== 'Gasto' && tx.movement_type !== 'Apartado') {
-        const existing = db.prepare(`SELECT sku FROM inventory WHERE LOWER(description) = LOWER(?)`).get(it.description);
-        if (!existing) {
-          const totalInv = db.prepare('SELECT COUNT(*) AS c FROM inventory').get().c;
-          const newSku = (it.category === 'Muebles' ? 'MUE-' : 'ART-') + String(totalInv + 1).padStart(3, '0') + '-' + Date.now().toString().slice(-3);
-          const initM = tx.location_unit === 'Matriz' && tx.movement_type === 'Entrada' ? qty : 0;
-          const initS = tx.location_unit === 'Sucursal' && tx.movement_type === 'Entrada' ? qty : 0;
-          db.prepare(`
-            INSERT INTO inventory (sku, description, category, stock_matriz, stock_sucursal, unit_price, min_stock)
-            VALUES (?, ?, ?, ?, ?, ?, 2)
-          `).run(newSku, it.description, it.category, initM, initS, price);
-        } else {
-          const delta = tx.movement_type === 'Entrada' ? qty : -qty;
-          db.prepare(`UPDATE inventory SET ${stockCol} = MAX(0, ${stockCol} + ?) WHERE sku = ?`).run(delta, existing.sku);
-        }
-      }
-    }
-
-    consumeApprovedDiscountAuthorizations(approvedAuthIds, txId);
-
-    if (['Venta', 'Apartado'].includes(tx.movement_type)) {
-      autoQueueWorkshopReplenishments({
-        transactionId: txId,
-        noteNumber,
-        saleUnit: tx.location_unit,
-        items: tx.items,
-        client: tx.client || 'Cliente Mostrador',
-        createdBy: req.user.username,
-        createdByRole: req.user.role
-      });
-    }
-
-    const summary = tx.items.map((i) => `${i.quantity}x ${i.description}`).join(', ');
-    const estVol = Number(tx.items.reduce((s, it) => s + (it.category === 'Muebles' ? 3.2 : 0.45) * Number(it.quantity), 0).toFixed(1));
-    const hasFurniture = tx.items.some((it) => it.category === 'Muebles');
-    const vol = Math.min(14.0, Math.max(0.5, estVol));
-    const len = hasFurniture ? 2.4 : 0.9;
-    const hgt = hasFurniture ? 1.15 : 0.65;
-
-    let evType = null;
-    let evDate = (tx.timestamp || getTlaxcalaDateStr()).slice(0, 10);
-    let evAddr = resolveOriginAddress(tx.location_unit);
-    if (tx.movement_type === 'Entrada') evType = 'Entrada';
-    else if (tx.movement_type === 'Salida') evType = 'Salida';
-    else if (tx.movement_type === 'Venta' || tx.movement_type === 'Apartado') {
-      if (tx.scheduling?.requires_delivery) {
-        evType = 'Entrega';
-        evDate = tx.scheduling.delivery_date || evDate;
-        evAddr = tx.scheduling.delivery_address || 'Dirección por confirmar';
-      } else if (tx.movement_type === 'Venta') {
-        evType = 'Salida';
-      }
-    }
-
-    if (evType) {
-      const evId = nextEntityId('EV');
-      const evObj = {
-        id: evId, unit: tx.location_unit, type: evType, date: evDate,
-        title: `${evType}${noteNumber ? ' (' + noteNumber + ')' : ''}: ${summary}`,
-        client: tx.client || 'Cliente', address: evAddr, amount: totalVenta, deposit_amount: depositAmount,
-        note_number: noteNumber, decoracion_detalle: decoracionDetalle, receipt_image_url: tx.receipt_image_url || '',
-        dispatch_origin: originLoc
-      };
-      db.prepare(`
-        INSERT INTO calendar_events (
-          id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
-          decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, special_dispatch,
-          cargo_volume_m3, cargo_length_m, cargo_height_m, checklist_json, balance_to_collect
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        evObj.id, evObj.unit, evObj.type, evObj.date, evObj.title, evObj.client, evObj.address,
-        evObj.amount, evObj.deposit_amount, evObj.note_number, evObj.decoracion_detalle,
-        evObj.receipt_image_url, txId, evObj.dispatch_origin, tx.scheduling?.requiereDespachoEspecial ? 1 : 0,
-        vol, len, hgt, defaultChecklistForTitle(summary, decoracionDetalle), balanceDue
-      );
-      eventsToSync.push(evObj);
-      db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
-        new Date().toISOString(), tx.location_unit, 'ical.sync.created', `${evId} (${evType} ${evDate}) -> ${evObj.receipt_image_url}`
-      );
-    }
+app.get('/api/calendar/config', requireAuth, (_req, res) => {
+  res.json({
+    ok: true,
+    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+    icsUrl: UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+    embedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+    writeConfigured: !!serviceAccountMeta.loaded,
+    lastSync: lastGoogleCalendarSync
   });
-
-  let gcalSync = { synced: false };
-  for (const ev of eventsToSync) {
-    const r = await syncEventToGoogleCalendar(ev);
-    if (r.synced) gcalSync = r;
-  }
-
-  recordActivityAndNotify(req.user, {
-    unit: tx.location_unit,
-    action: `movimiento.${tx.movement_type.toLowerCase()}`,
-    entityType: 'transaction',
-    entityId: txId,
-    detail: `${tx.movement_type} ${noteNumber || txId} | Cliente: ${tx.client || 'Mostrador'} | Total: $${totalVenta.toLocaleString('es-MX')} | Pago: ${tx.payment_method}`,
-    sendEmail: true
-  });
-
-  res.json({ ok: true, id: txId, total_venta: totalVenta, gcalSync, state: buildFrontendState(req.user) });
 });
 
-app.post('/api/webhooks/sync', requireAuth, (req, res) => {
-  const { unit, count } = req.body || {};
-  const targetUnit = unit || 'Matriz';
+async function handleUnifiedCalendarSync(req, res) {
+  const { unit } = req.body || {};
+  const targetUnit = unit === 'Matriz' || unit === 'Sucursal' ? unit : 'Consolidado';
+  const syncResult = await syncAllWithUnifiedGoogleCalendar(unit === 'Matriz' || unit === 'Sucursal' ? unit : null);
+
+  const summaryDetail = syncResult.pull.ok
+    ? `Google Calendar unificado sincronizado vía ${syncResult.pull.source || 'ics'} (${syncResult.pull.totalInFeed} en agenda, ${syncResult.pull.imported} importados, ${syncResult.pushed} enviados a GCal)`
+    : `Sincronización falló: ${syncResult.pull.error} (${syncResult.pushed} enviados a GCal)`;
+
   db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
-    new Date().toISOString(), targetUnit, 'webhook.batch.push', `Sincronizados ${count || 0} eventos de ${targetUnit} con enlaces Drive -> 200 OK`
+    getTlaxcalaTimestampStr(),
+    targetUnit,
+    syncResult.pull.ok ? 'gcal.sync.ok' : 'gcal.sync.error',
+    summaryDetail
   );
   recordActivityAndNotify(req.user, {
     unit: targetUnit,
     action: 'agenda.webhook.sync',
     entityType: 'calendar',
-    entityId: targetUnit,
-    detail: `Sincronización manual de agenda ${targetUnit} (${count || 0} eventos).`,
-    sendEmail: true
+    entityId: UNIFIED_GOOGLE_CALENDAR_ID,
+    detail: summaryDetail,
+    sendEmail: false
   });
-  res.json({ ok: true, state: buildFrontendState(req.user) });
-});
+  res.json({ ok: true, syncResult, state: buildFrontendState(req.user) });
+}
+
+app.post('/api/webhooks/sync', requireAuth, requireAnyPermission('gestionarCaja', 'verModoDueno', 'panelAdministracion', 'verCalendarioOperativo'), handleUnifiedCalendarSync);
+app.post('/api/calendar/sync-ics', requireAuth, requireAnyPermission('verCalendarioOperativo', 'moduloCaptura', 'gestionarCaja', 'verModoDueno', 'panelAdministracion'), handleUnifiedCalendarSync);
 
 app.post('/api/inventario/ajustar', requireAuth, requirePermission('verInventarioAmbasTiendas'), (req, res) => {
   const { sku, delta, unit, date } = req.body || {};
@@ -3537,8 +5334,14 @@ app.post('/api/entregas/:id/finalizar', requireAuth, requirePermission('confirma
   if (!signatureDataUrl || !clientEmail) {
     return res.status(400).json({ ok: false, error: 'Se requiere firma digital y correo del cliente.' });
   }
+  const sigStr = String(signatureDataUrl).trim();
+  if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=\s]+$/i.test(sigStr)) {
+    return res.status(400).json({ ok: false, error: 'Formato de firma digital inválido (se requiere data:image/png|jpeg|webp|gif;base64,...).' });
+  }
 
-  const deliveredAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const deliveredAt = getTlaxcalaTimestampStr().replace('T', ' ');
+  const ratingSafe = Math.min(5, Math.max(1, Number(satisfactionRating) || 5));
+  const payMethodSafe = balancePaymentMethod || ev.balance_payment_method || '';
   db.prepare(`
     UPDATE calendar_events SET
       delivered = 1, delivery_status = 'Entregado',
@@ -3549,25 +5352,25 @@ app.post('/api/entregas/:id/finalizar', requireAuth, requirePermission('confirma
     WHERE id = ?
   `).run(
     deliveredAt, req.user.display_name, clientEmail,
-    satisfactionRating || 5, satisfactionComment || '',
-    marbleClauseAccepted ? 1 : 0, signatureDataUrl,
+    ratingSafe, satisfactionComment || '',
+    marbleClauseAccepted ? 1 : 0, sigStr,
     (balanceCollected || ev.balance_collected) ? 1 : 0,
-    balancePaymentMethod || ev.balance_payment_method || '',
+    payMethodSafe,
     id
   );
 
   const htmlProof = `
     <h2>Comprobante de Entrega — A.D.G. Muebles &amp; Artesanías</h2>
-    <p><strong>Cliente:</strong> ${ev.client}</p>
-    <p><strong>Entregado por:</strong> ${req.user.display_name}</p>
-    <p><strong>Artículos:</strong> ${ev.title}</p>
-    ${ev.decoracion_detalle ? `<p><strong>Decoración:</strong> ${ev.decoracion_detalle}</p>` : ''}
-    ${Number(ev.balance_to_collect) > 0 ? `<p><strong>Saldo cobrado al entregar:</strong> $${Number(ev.balance_to_collect).toLocaleString('es-MX')} (${balancePaymentMethod || ev.balance_payment_method || 'Efectivo'})</p>` : ''}
-    <p><strong>Fecha de entrega:</strong> ${deliveredAt}</p>
-    <p><strong>Satisfacción:</strong> ${satisfactionRating || 5}/5 estrellas</p>
+    <p><strong>Cliente:</strong> ${escapeHtml(ev.client)}</p>
+    <p><strong>Entregado por:</strong> ${escapeHtml(req.user.display_name)}</p>
+    <p><strong>Artículos:</strong> ${escapeHtml(ev.title)}</p>
+    ${ev.decoracion_detalle ? `<p><strong>Decoración:</strong> ${escapeHtml(ev.decoracion_detalle)}</p>` : ''}
+    ${Number(ev.balance_to_collect) > 0 ? `<p><strong>Saldo cobrado al entregar:</strong> $${Number(ev.balance_to_collect).toLocaleString('es-MX')} (${escapeHtml(payMethodSafe || 'Efectivo')})</p>` : ''}
+    <p><strong>Fecha de entrega:</strong> ${escapeHtml(deliveredAt)}</p>
+    <p><strong>Satisfacción:</strong> ${ratingSafe}/5 estrellas</p>
     ${esComedor ? `<p style="background:#fef3c7;padding:10px;border:1px solid #f59e0b;"><strong>Cláusula de Mármol Aceptada:</strong> No nos hacemos responsables por daños y mal uso del mármol, ya que se puede manchar fácilmente.</p>` : ''}
     <p><strong>Firma de conformidad:</strong></p>
-    <img src="${signatureDataUrl}" alt="Firma" style="max-width:360px;border:1px solid #ccc;" />
+    <img src="${escapeHtml(sigStr)}" alt="Firma" style="max-width:360px;border:1px solid #ccc;" />
   `;
 
   const emailStatus = await sendNotificationEmail({
@@ -3578,8 +5381,8 @@ app.post('/api/entregas/:id/finalizar', requireAuth, requirePermission('confirma
   });
 
   db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, ?, ?)`).run(
-    new Date().toISOString(), ev.unit, 'delivery.email.dispatched',
-    `Formato firmado de ${ev.client} (${satisfactionRating || 5}/5 ★) -> ${clientEmail} + copia ${REPORT_COPY_EMAIL} [${emailStatus}]`
+    getTlaxcalaTimestampStr(), ev.unit, 'delivery.email.dispatched',
+    `Formato firmado de ${ev.client} (${ratingSafe}/5 ★) -> ${clientEmail} + copia ${REPORT_COPY_EMAIL} [${emailStatus}]`
   );
 
   recordActivityAndNotify(req.user, {
@@ -3587,7 +5390,7 @@ app.post('/api/entregas/:id/finalizar', requireAuth, requirePermission('confirma
     action: 'entrega.finalizada',
     entityType: 'delivery',
     entityId: id,
-    detail: `Entrega finalizada para ${ev.client} (${ev.title}) · ${satisfactionRating || 5}/5 ★ · Saldo cobrado: $${Number(ev.balance_to_collect || 0).toLocaleString('es-MX')} · Correo: ${clientEmail} + copia ${REPORT_COPY_EMAIL} [${emailStatus}]`,
+    detail: `Entrega finalizada para ${ev.client} (${ev.title}) · ${ratingSafe}/5 ★ · Saldo cobrado: $${Number(ev.balance_to_collect || 0).toLocaleString('es-MX')} · Correo: ${clientEmail} + copia ${REPORT_COPY_EMAIL} [${emailStatus}]`,
     sendEmail: false
   });
 
@@ -3598,7 +5401,7 @@ app.post('/api/cierre', requireAuth, requirePermission('verReportesFinancieros')
   const unit = (req.body && req.body.unit) || 'Consolidado';
   const today = getTlaxcalaDateStr();
   db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, ?, 'cierre.diario.0000', ?)`).run(
-    new Date().toISOString(), unit, `Cierre manual ejecutado para ${unit} (${today})`
+    getTlaxcalaTimestampStr(), unit, `Cierre manual ejecutado para ${unit} (${today})`
   );
   recordActivityAndNotify(req.user, {
     unit,
@@ -3640,7 +5443,7 @@ if (process.env.DISABLE_CRON !== '1') {
   scheduledCrons.push(cron.schedule('0 9 * * *', () => {
     const expiring = getExpiringLayaways();
     if (!expiring.length) return;
-    const listHtml = expiring.map((e) => `<li><strong>${e.layaway_note_no || e.id}</strong> — ${e.title} (${e.layaway_client}) · Vence: ${e.layaway_due_date} · Saldo: $${e.balance.toLocaleString('es-MX')}</li>`).join('');
+    const listHtml = expiring.map((e) => `<li><strong>${escapeHtml(e.layaway_note_no || e.id)}</strong> — ${escapeHtml(e.title)} (${escapeHtml(e.layaway_client)}) · Vence: ${escapeHtml(e.layaway_due_date)} · Saldo: $${e.balance.toLocaleString('es-MX')}</li>`).join('');
     recordActivityAndNotify(null, {
       unit: 'Global',
       action: 'apartados.alerta_vencimiento',
@@ -3656,8 +5459,13 @@ if (process.env.DISABLE_CRON !== '1') {
   scheduledCrons.push(cron.schedule('0 0 * * *', () => {
     const today = getTlaxcalaDateStr();
     db.prepare(`INSERT INTO webhook_logs (created_at, unit, event_name, detail) VALUES (?, 'Consolidado', 'cierre.diario.0000', ?)`).run(
-      new Date().toISOString(), `Cierre automático ejecutado para jornada ${today}`
+      getTlaxcalaTimestampStr(), `Cierre automático ejecutado para jornada ${today}`
     );
+  }, { timezone: 'America/Mexico_City' }));
+
+  // Sincronización periódica automática cada 15 minutos con Google Calendar unificado (.ics o API Cuenta de Servicio)
+  scheduledCrons.push(cron.schedule('*/15 * * * *', () => {
+    syncFromUnifiedGoogleCalendarIcs().catch(() => {});
   }, { timezone: 'America/Mexico_City' }));
 }
 
@@ -3672,27 +5480,48 @@ const sharedDeps = {
   buildFrontendState,
   getPriceList: () => ADG_PRICE_LIST,
   setPriceList: (next) => { ADG_PRICE_LIST = next; },
+  matchOfficialPriceItem,
+  getMatrizPriceTolerance,
   findBestPriceListMatches,
   verifyItemsAgainstPriceList,
   detectPriceAnomalies,
   getExpiringLayaways,
+  resolvePickupLocation,
+  escapeHtml,
   aiClient,
   excelExport,
   agentsBridge,
   autoQueueWorkshopReplenishments,
   canUserSeeAction,
   getTlaxcalaDateStr,
+  getTlaxcalaTimestampStr,
   BRANCH_LOCATIONS,
   DRIVER_VEHICLE,
   sendNotificationEmail,
   dispatchWebPushForEvent,
   syncEventToGoogleCalendar,
+  syncFromUnifiedGoogleCalendarIcs,
+  syncAllWithUnifiedGoogleCalendar,
+  UNIFIED_GOOGLE_CALENDAR_ID,
+  UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
   uploadToGoogleDrive,
+  getGoogleAuthClient: () => googleAuthClient,
   REPORT_COPY_EMAIL,
   resolveOriginAddress,
   extraerDatosLogisticosOCR,
   defaultChecklistForTitle
 };
+
+Object.assign(app.locals, {
+  matchOfficialPriceItem,
+  getMatrizPriceTolerance,
+  getTlaxcalaDateStr,
+  getTlaxcalaTimestampStr,
+  getExpiringLayaways,
+  resolvePickupLocation,
+  escapeHtml
+});
 
 // Rutas de Catálogo Público, Checkout de Clientes, Alertas SendGrid y Google Calendar
 require('./server_checkout_routes')(app, sharedDeps);
@@ -3700,6 +5529,19 @@ require('./server_checkout_routes')(app, sharedDeps);
 // Rutas v5 Pro: Modo Dueño, Jarvis ADG v2, Agentes 24/7, Asesor IA Público y Perfiles Especializados
 require('./server_owner_routes')(app, sharedDeps);
 require('./server_agents_engine')(app, sharedDeps);
+
+// Normalize untouched legacy seed tolerance on agente_matriz (50 -> 0 exact Precio de Tienda) without overwriting admin edits
+try {
+  const matRow = db.prepare("SELECT thresholds_json, created_at, updated_at FROM agent_configs WHERE agent_id = 'agente_matriz'").get();
+  if (matRow && matRow.created_at === matRow.updated_at && matRow.thresholds_json) {
+    const parsed = JSON.parse(matRow.thresholds_json);
+    if (parsed && Number(parsed.priceToleranceMxn) === 50) {
+      parsed.priceToleranceMxn = 0;
+      db.prepare("UPDATE agent_configs SET thresholds_json = ? WHERE agent_id = 'agente_matriz'").run(JSON.stringify(parsed));
+    }
+  }
+} catch (_) {}
+
 require('./server_public_ai_routes')(app, sharedDeps);
 
 const roleProfilesRoutesPath = path.join(__dirname, 'server_role_profiles_routes.js');
@@ -3707,13 +5549,37 @@ if (fs.existsSync(roleProfilesRoutesPath)) {
   require('./server_role_profiles_routes')(app, sharedDeps);
 }
 
+// Pipeline Automático de Orden de Entrega A4 (Foto Nota -> Gemini JSON + Maps + Calendar + PDF Táctil)
+const deliveryOrderRoutesPath = path.join(__dirname, 'server_delivery_order_routes.js');
+if (fs.existsSync(deliveryOrderRoutesPath)) {
+  require('./server_delivery_order_routes')(app, sharedDeps);
+}
+
+// Friendly JSON error handler for multer file upload validation / size errors
+app.use((err, _req, res, next) => {
+  if (!err) return next();
+  if (err instanceof multer.MulterError) {
+    const msg = err.code === 'LIMIT_FILE_SIZE'
+      ? 'El archivo supera el límite máximo permitido de 10 MB.'
+      : `Error al subir archivo: ${err.message}`;
+    return res.status(400).json({ ok: false, error: msg, code: err.code });
+  }
+  if (err.code === 'INVALID_FILE_TYPE' || err.status === 400) {
+    return res.status(400).json({ ok: false, error: err.message || 'Archivo inválido.', code: err.code || 'BAD_REQUEST' });
+  }
+  return res.status(err.status || 500).json({ ok: false, error: err.message || 'Error interno del servidor.' });
+});
+
 if (process.env.DISABLE_CRON === '1') {
   stopAllCrons();
 }
 
 if (require.main === module) {
   app.listen(PORT, () => {
-    console.log(`Servidor A.D.G. Muebles & Artesanías v5 Pro (Modo Dueño + Agentes 24/7 + Perfiles Especializados + Catálogo 3.0) activo en http://localhost:${PORT}`);
+    console.log(`Servidor A.D.G. Muebles & Artesanías v5 Pro (Modo Dueño + Agentes 24/7 + Perfiles Especializados + Catálogo 3.0 + Orden A4 + CAPTURA) activo en http://localhost:${PORT}`);
+    if (process.env.DISABLE_CRON !== '1') {
+      setTimeout(() => { syncFromUnifiedGoogleCalendarIcs().catch(() => {}); }, 2500);
+    }
   });
 }
 
@@ -3725,16 +5591,31 @@ module.exports = {
   excelExport,
   agentsBridge,
   canUserSeeAction,
+  resolveNotificationUrl,
+  recordActivityAndNotify,
   autoQueueWorkshopReplenishments,
+  matchOfficialPriceItem,
+  getMatrizPriceTolerance,
   findBestPriceListMatches,
   verifyItemsAgainstPriceList,
+  evaluateMatrizPriceLock,
   detectPriceAnomalies,
   getPriceList: () => ADG_PRICE_LIST,
   setPriceList: (next) => { ADG_PRICE_LIST = next; },
   getTlaxcalaDateStr,
+  getTlaxcalaTimestampStr,
+  getExpiringLayaways,
+  resolvePickupLocation,
+  escapeHtml,
   BRANCH_LOCATIONS,
   DRIVER_VEHICLE,
   requireAuth,
   requirePermission,
-  requireAnyPermission
+  requireAnyPermission,
+  parseIcsEvents,
+  syncFromUnifiedGoogleCalendarIcs,
+  syncAllWithUnifiedGoogleCalendar,
+  UNIFIED_GOOGLE_CALENDAR_ID,
+  UNIFIED_GOOGLE_CALENDAR_ICS_URL,
+  UNIFIED_GOOGLE_CALENDAR_EMBED_URL
 };

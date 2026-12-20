@@ -7,8 +7,11 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#0a0e17" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ADG ERP" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="apple-touch-icon" href="/logo-original.jpg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -298,7 +301,7 @@
     ::-webkit-scrollbar-thumb { background: rgba(0, 242, 254, 0.28); border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(0, 242, 254, 0.55); }
   </style>
-  <link rel="stylesheet" href="intro_catalog_checkout.css" />
+  <link rel="stylesheet" href="intro_catalog_checkout.css?v=5.5" />
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
@@ -337,11 +340,20 @@
         </button>
       </form>
 
-      <div class="pt-1">
+      <div class="pt-1 space-y-2">
         <button type="button" id="btn-login-view-catalogs" class="w-full py-2.5 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer">
           <i data-lucide="book-open" class="w-4 h-4"></i>
           📚 Ver Catálogos Digitales
         </button>
+        <div class="grid grid-cols-2 gap-2">
+          <a href="/api/install/android.apk" download="ADG-Muebles-ERP.apk" class="py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition text-center">
+            📲 Instalar Android (APK)
+          </a>
+          <a href="/api/install/ios.mobileconfig" class="py-2 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition text-center">
+            🍎 Instalar iPhone (iOS)
+          </a>
+        </div>
+        <p class="text-[10px] text-center text-slate-400">En iPhone también puedes usar Safari → Compartir → <strong>Agregar a inicio</strong>.</p>
       </div>
 
       <div class="pt-3 border-t border-white/10 text-[11px] text-slate-400 text-center">
@@ -421,6 +433,10 @@
             <i data-lucide="book-open" class="w-4 h-4"></i>
             <span>6. Catálogos</span>
           </button>
+          <button type="button" data-tab="captura" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="camera" class="w-4 h-4"></i>
+            <span>CAPTURA</span>
+          </button>
         </nav>
 
         <!-- Right Status, User Mgmt & Logout -->
@@ -498,6 +514,194 @@
     <section id="view-driver-copilot" class="hidden space-y-6"></section>
 
     <!-- ========================================================= -->
+    <!-- MÓDULO CAPTURA: OCR EXCLUSIVO PARA CAPTURAR Y AGENDAR     -->
+    <!-- ========================================================= -->
+    <section id="view-captura" class="hidden space-y-6">
+      <div class="rounded-2xl border-2 border-amber-400/70 bg-amber-500/15 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-300 flex items-center justify-center shrink-0">
+            <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+          </div>
+          <div class="space-y-1">
+            <p class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Aviso Importante · Protocolo de Captura</p>
+            <p class="text-sm sm:text-base font-bold text-white leading-snug">
+              SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-200 border border-blue-400/40">
+            📅 Google Calendar ADG
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">
+            ✉️ mueblesadgoficial@gmail.com
+          </span>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-xl font-bold text-stone-900">Módulo CAPTURA · Captura OCR y Agenda Digital ADG</h2>
+          <p class="text-sm text-stone-500">Toma o sube la foto de la nota para extraer los datos con OCR y agendar directamente en el calendario oficial con copia por correo.</p>
+        </div>
+        <span id="cap-ocr-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          Listo para capturar imagen
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-4">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h3 class="text-sm font-semibold text-stone-900 flex items-center gap-2">
+                <i data-lucide="camera" class="w-4 h-4 text-amber-700"></i>
+                1. Capturar Imagen de Nota (OCR)
+              </h3>
+              <button type="button" data-live-cam="cap-file-input" class="btn-open-live-cam btn-neon px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+                <i data-lucide="video" class="w-3.5 h-3.5"></i>
+                📷 Abrir Cámara en Vivo
+              </button>
+            </div>
+            <label for="cap-file-input" class="relative block border-2 border-dashed border-stone-300 hover:border-amber-600 rounded-xl p-5 text-center cursor-pointer transition bg-stone-50/70 hover:bg-amber-50/30">
+              <input id="cap-file-input" type="file" accept="image/*" capture="environment" class="sr-only" />
+              <div id="cap-upload-placeholder" class="space-y-2 py-4">
+                <div class="w-11 h-11 rounded-full bg-white border border-stone-200 mx-auto flex items-center justify-center text-stone-600 shadow-sm">
+                  <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                </div>
+                <p class="text-sm font-medium text-stone-800">Toca aquí para tomar foto o subir imagen</p>
+                <p class="text-xs text-stone-500">El motor OCR extrae cliente, fecha, muebles, dirección y montos automáticamente.</p>
+              </div>
+              <div id="cap-preview-wrap" class="hidden relative overflow-hidden rounded-lg bg-stone-900">
+                <img id="cap-preview-img" alt="Vista previa captura" class="max-w-full h-64 object-contain mx-auto" />
+                <div id="cap-scan-overlay" class="hidden absolute inset-0 bg-stone-900/50">
+                  <div class="scan-line w-full h-1 bg-amber-400 shadow-[0_0_12px_#F59E0B]"></div>
+                  <div class="absolute bottom-3 inset-x-0 text-center">
+                    <span class="px-3 py-1 rounded-full bg-stone-900/90 text-amber-300 text-xs font-medium">Analizando nota con OCR Gemini Vision...</span>
+                  </div>
+                </div>
+              </div>
+            </label>
+            <div class="pt-2 border-t border-stone-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="cap-raw-text" class="text-xs font-semibold text-stone-600">Texto extraído por OCR (editable)</label>
+                <button type="button" id="btn-cap-reparse" class="text-xs font-semibold text-amber-700 hover:underline">Reprocesar texto</button>
+              </div>
+              <textarea id="cap-raw-text" rows="5" placeholder="Al capturar o subir la foto aparecerá aquí el texto detectado por el OCR..." class="w-full text-[11px] leading-relaxed bg-stone-50 border border-stone-200 rounded-xl p-3 text-stone-700 font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex items-center justify-between pb-3 border-b border-stone-100">
+            <div>
+              <h3 class="text-base font-bold text-stone-900">2. Confirmar y Agendar en Calendario Digital ADG</h3>
+              <p class="text-xs text-stone-500">Se guarda directo en el Google Calendar unificado y envía copia automática a mueblesadgoficial@gmail.com.</p>
+            </div>
+            <button type="button" id="btn-cap-clear" class="text-xs text-stone-500 hover:text-stone-800 px-2.5 py-1 rounded-lg border border-stone-200">
+              Limpiar
+            </button>
+          </div>
+          <form id="cap-schedule-form" class="space-y-4">
+            <input id="cap-receipt-url" type="hidden" value="" />
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="cap-date" class="block text-xs font-semibold text-stone-700 mb-1">Fecha a Agendar *</label>
+                <input id="cap-date" type="date" required class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-unit" class="block text-xs font-semibold text-stone-700 mb-1">Tienda / Unidad</label>
+                <select id="cap-unit" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <option value="Matriz">Matriz</option>
+                  <option value="Sucursal">Sucursal</option>
+                </select>
+              </div>
+              <div>
+                <label for="cap-type" class="block text-xs font-semibold text-stone-700 mb-1">Tipo en Agenda</label>
+                <select id="cap-type" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                  <option value="Entrega">Entrega</option>
+                  <option value="Apartado">Apartado</option>
+                  <option value="Entrada">Entrada</option>
+                  <option value="Salida">Salida</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="cap-client" class="block text-xs font-semibold text-stone-700 mb-1">Cliente *</label>
+                <input id="cap-client" type="text" required placeholder="Nombre del cliente" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-phone" class="block text-xs font-semibold text-stone-700 mb-1">Teléfono</label>
+                <input id="cap-phone" type="text" placeholder="10 dígitos" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-note-no" class="block text-xs font-semibold text-stone-700 mb-1">Folio / No. de Nota</label>
+                <input id="cap-note-no" type="text" placeholder="Ej. Nota 412" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+            <div>
+              <label for="cap-title" class="block text-xs font-semibold text-stone-700 mb-1">Muebles / Concepto a Agendar *</label>
+              <input id="cap-title" type="text" required placeholder="Ej. Comedor 6 sillas + 2 jarrones" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="cap-address" class="block text-xs font-semibold text-stone-700 mb-1">Dirección / Destino</label>
+                <input id="cap-address" type="text" placeholder="Calle, número, colonia, municipio..." class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-origin" class="block text-xs font-semibold text-stone-700 mb-1">Origen de Despacho</label>
+                <input id="cap-origin" type="text" value="Sucursal Matriz" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="cap-amount" class="block text-xs font-semibold text-stone-700 mb-1">Total ($ MXN)</label>
+                <input id="cap-amount" type="number" min="0" step="0.01" value="0" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="cap-deposit" class="block text-xs font-semibold text-stone-700 mb-1">Anticipo ($ MXN)</label>
+                <input id="cap-deposit" type="number" min="0" step="0.01" value="0" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+            <div>
+              <label for="cap-notes" class="block text-xs font-semibold text-stone-700 mb-1">Decoración / Detalles / Observaciones</label>
+              <textarea id="cap-notes" rows="2" placeholder="Color, acabados, horario preferente, indicaciones..." class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+            </div>
+            <button type="submit" id="btn-cap-submit" class="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition shadow-sm">
+              <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+              Agendar en Google Calendar y Enviar Copia por Correo
+            </button>
+          </form>
+          <div id="cap-result-card" class="hidden rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2 text-xs text-emerald-950"></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-stone-900 flex items-center gap-2">
+            <i data-lucide="calendar-check" class="w-4 h-4 text-blue-600"></i>
+            Eventos Agendados Recientes (Agenda Digital ADG)
+          </h3>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-cap-toggle-gcal" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold border border-stone-200 transition">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i> Ver Google Calendar en vivo
+            </button>
+            <a href="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold border border-blue-200 transition">
+              Abrir Google Calendar ↗
+            </a>
+          </div>
+        </div>
+        <div id="cap-gcal-embed-wrap" class="hidden">
+          <iframe id="cap-gcal-embed-iframe" title="Google Calendar Agenda Digital ADG" data-src="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" class="w-full h-[500px] rounded-xl border border-stone-200 bg-white" frameborder="0" scrolling="no"></iframe>
+        </div>
+        <div id="cap-recent-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <p class="text-stone-500">Aún no hay eventos capturados.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
     <!-- MODULE 1: CAPTURA Y PROCESAMIENTO OCR                     -->
     <!-- ========================================================= -->
     <section id="view-ocr" class="space-y-6">
@@ -507,14 +711,72 @@
           <p class="text-sm text-stone-500">Digitaliza notas con verificación exacta contra LISTA DE PRECIOS ADG o edita y cotiza fotos de muebles/artesanías para Drive.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex bg-slate-900/80 border border-white/15 p-1 rounded-xl">
+          <div class="inline-flex flex-wrap bg-slate-900/80 border border-white/15 p-1 rounded-xl gap-1">
             <button type="button" id="btn-mode-ocr" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition">📄 1A. Subir Nota OCR</button>
             <button type="button" id="btn-mode-studio" class="hidden px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">🎨 1B. Estudio Fotos ADG + IA</button>
+            <button type="button" id="btn-mode-delivery-order" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">📋 1C. Orden de Entrega A4 (PDF)</button>
           </div>
           <span id="ocr-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
             Listo para capturar nota
           </span>
+        </div>
+      </div>
+
+      <!-- MODO 1C: ORDEN DE ENTREGA A4 AUTOMÁTICA (Foto Nota -> Gemini JSON + Auditoría + Maps + Calendar + PDF Táctil) -->
+      <div id="ocr-delivery-order-panel" class="hidden space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form id="delivery-order-form" class="lg:col-span-5 card p-5 space-y-4">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-white">📋 Foto de Nota → Orden de Entrega A4 + Calendar + Maps</h3>
+                <p class="text-xs text-slate-400 mt-0.5">Sube la foto de la nota manuscrita: Gemini extrae datos y detecta Matriz/Sucursal, audita sumas en código, genera links Google/Apple Maps, agenda en Calendar y crea el PDF A4 con firmas táctiles.</p>
+              </div>
+              <button type="button" data-live-cam="ord-note-file" class="btn-open-live-cam btn-neon px-2.5 py-1.5 text-[11px] shrink-0">📷 Cámara</button>
+            </div>
+            <div>
+              <label for="ord-note-file" class="block text-xs font-semibold text-slate-300 mb-1">Foto de Nota de Venta (JPG / PNG / WebP) *</label>
+              <input id="ord-note-file" type="file" accept="image/*" required class="w-full p-2 text-xs" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label for="ord-store-override" class="block text-slate-300 font-semibold mb-1">Tienda (Detección)</label>
+                <select id="ord-store-override" class="w-full px-3 py-2 text-xs">
+                  <option value="">✨ Auto-detectar (Matriz / Sucursal)</option>
+                  <option value="MATRIZ">🏢 Forzar MATRIZ (Av. Juárez 302)</option>
+                  <option value="SUCURSAL">🏬 Forzar SUCURSAL (Xicohténcatl 710)</option>
+                </select>
+              </div>
+              <div class="flex flex-col justify-center gap-1.5 pt-1">
+                <label class="inline-flex items-center gap-2 text-slate-200 cursor-pointer">
+                  <input id="ord-sched-calendar" type="checkbox" checked class="w-4 h-4 rounded" />
+                  <span>📅 Agendar Google Calendar (Todo el día)</span>
+                </label>
+                <label class="inline-flex items-center gap-2 text-slate-200 cursor-pointer">
+                  <input id="ord-sync-erp" type="checkbox" checked class="w-4 h-4 rounded" />
+                  <span>🚚 Mostrar también en Calendario / Chofer ERP</span>
+                </label>
+              </div>
+            </div>
+            <button type="submit" id="btn-process-delivery-order" class="btn-neon w-full py-2.5 text-xs font-extrabold">
+              ⚡ Procesar Nota → Maps + Calendar + Orden A4
+            </button>
+          </form>
+
+          <div class="lg:col-span-7 space-y-4">
+            <div id="ord-result-box" class="card p-5 text-xs text-slate-300 space-y-3">
+              <p class="text-slate-400">Aquí aparecerá el resultado auditado de tu nota (tienda detectada, validación matemática, enlaces a Google Maps y Apple Maps para iPhone, evento en Google Calendar y botón directo a la hoja A4 imprimible con firma táctil).</p>
+            </div>
+            <div class="card p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-300">🗂️ Órdenes de Entrega A4 Recientes</h4>
+                <button type="button" id="btn-refresh-delivery-orders" class="btn-secondary px-2.5 py-1 rounded-lg text-[11px] font-semibold">↻ Actualizar</button>
+              </div>
+              <div id="ord-recent-list" class="space-y-2 max-h-64 overflow-y-auto pr-1 text-xs">
+                <p class="text-slate-400">Sin órdenes A4 procesadas aún.</p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -854,7 +1116,7 @@
                 <label for="f-type" class="block text-xs font-semibold text-stone-700 mb-1">Tipo de Movimiento</label>
                 <select id="f-type" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
                   <option value="Venta">Venta</option>
-                  <option value="Apartado">Apartado</option>
+                  <option value="Apartado">Apartado (con Anticipo)</option>
                   <option value="Entrada">Entrada (Inventario)</option>
                   <option value="Salida">Salida (Baja directa)</option>
                   <option value="Gasto">Gasto / Vale de Caja</option>
@@ -879,6 +1141,36 @@
               <div>
                 <label for="f-drive-url" class="block text-xs font-semibold text-stone-700 mb-1">Respaldo Google Drive</label>
                 <input id="f-drive-url" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs font-mono text-stone-700 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+
+            <!-- Row 2B: Note Number, Phone, Deposit & Layaway Dates -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="f-note-number" class="block text-xs font-semibold text-stone-700 mb-1">Folio / N.º Nota</label>
+                <input id="f-note-number" type="text" placeholder="Ej. Nota 542" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="f-client-phone" class="block text-xs font-semibold text-stone-700 mb-1">Teléfono Cliente (WhatsApp)</label>
+                <input id="f-client-phone" type="tel" placeholder="Ej. 2411234567" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="f-deposit" class="block text-xs font-semibold text-stone-700 mb-1">Anticipo / Abono ($ MXN)</label>
+                <input id="f-deposit" type="number" min="0" step="0.01" placeholder="0" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+            </div>
+            <div id="ocr-layaway-extra" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="f-layaway-date" class="block text-xs font-semibold text-stone-700 mb-1">Fecha Apartado</label>
+                <input id="f-layaway-date" type="date" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="f-layaway-due" class="block text-xs font-semibold text-stone-700 mb-1">Vencimiento Apartado</label>
+                <input id="f-layaway-due" type="date" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div>
+                <label for="f-decoracion" class="block text-xs font-semibold text-stone-700 mb-1">Color / Decoración / Notas</label>
+                <input id="f-decoracion" type="text" placeholder="Ej. Chocolate, vidrio claro" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
               </div>
             </div>
 
@@ -1072,6 +1364,37 @@
               <p id="cal-count-sucursal" class="text-xs text-stone-500 mt-0.5">0 eventos</p>
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Unified Google Calendar Sync Bar & Live Embed -->
+      <div class="bg-white rounded-2xl border border-blue-200 p-4 shadow-sm space-y-3">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
+                <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> Google Calendar Unificado Activo
+              </span>
+              <span id="gcal-sync-status-badge" class="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                Sincronización unificada
+              </span>
+            </div>
+            <p class="text-xs text-stone-500">Calendarios anteriores desvinculados. Todas las unidades (Matriz y Sucursal) sincronizan con el calendario único de Google (feed .ics o API).</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-sync-gcal-ics" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sincronizar Google Calendar
+            </button>
+            <button type="button" id="btn-toggle-gcal-embed" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold border border-stone-200 transition">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i> Ver Google Calendar en vivo
+            </button>
+            <a href="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white hover:bg-stone-50 text-blue-700 text-xs font-semibold border border-blue-200 transition">
+              Abrir ↗
+            </a>
+          </div>
+        </div>
+        <div id="gcal-live-embed-wrap" class="hidden pt-2 border-t border-stone-100">
+          <iframe id="gcal-live-embed-iframe" title="Google Calendar A.D.G. Muebles" data-src="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" class="w-full h-[540px] rounded-xl border border-stone-200 bg-white" frameborder="0" scrolling="no"></iframe>
         </div>
       </div>
 
@@ -1530,9 +1853,14 @@
                 <h3 id="del-title" class="text-base font-bold text-stone-900 mt-2"></h3>
                 <p id="del-meta" class="text-xs text-stone-500 mt-0.5"></p>
               </div>
-              <a id="del-maps-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold transition">
-                <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Ruta Google Maps ↗
-              </a>
+              <div class="flex flex-wrap items-center gap-2">
+                <a id="del-a4-order-link" href="/delivery_order_a4.html" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition">
+                  📄 Orden A4 + Firma PDF ↗
+                </a>
+                <a id="del-maps-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold transition">
+                  <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Ruta Google Maps ↗
+                </a>
+              </div>
             </div>
 
             <!-- Auto-populated Client & Email Copy Box -->
@@ -1944,7 +2272,7 @@
             <input id="cat-add-price" type="number" step="0.01" min="0" required class="w-full px-3 py-2 text-xs" />
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div>
             <label class="block text-xs font-semibold text-slate-300 mb-1">Stock Matriz</label>
             <input id="cat-add-stock-m" type="number" min="0" value="1" class="w-full px-3 py-2 text-xs" />
@@ -1953,6 +2281,18 @@
             <label class="block text-xs font-semibold text-slate-300 mb-1">Stock Sucursal</label>
             <input id="cat-add-stock-s" type="number" min="0" value="0" class="w-full px-3 py-2 text-xs" />
           </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Stock Bodega</label>
+            <input id="cat-add-stock-b" type="number" min="0" value="0" class="w-full px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Stock Tlaloc</label>
+            <input id="cat-add-stock-t" type="number" min="0" value="0" class="w-full px-3 py-2 text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">SKU Oficial ADG (Opcional)</label>
+          <input id="cat-add-sku" type="text" list="cat-sku-datalist" placeholder="Ej. COM-10CAR (busca en los 651 precios)" class="w-full px-3 py-2 text-xs font-mono" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-300 mb-1">Descripción / Medidas / Decoración</label>
@@ -1970,6 +2310,91 @@
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" id="btn-cancel-cat-add" class="btn-secondary px-4 py-2 rounded-xl text-xs">Cancelar</button>
           <button type="submit" class="btn-neon px-4 py-2 text-xs">Guardar en Catálogo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Editar Artículo Existente del Catálogo Digital (SOLO Dueño / Admin / Desarrollador) -->
+  <div id="catalog-edit-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="card max-w-xl w-full p-6 space-y-4 my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            ✏️ Editar Artículo del Catálogo Digital
+          </h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">Actualiza precio de tienda, SKU oficial, existencias por sede y estado sin volver a subir la foto.</p>
+        </div>
+        <button type="button" id="btn-close-cat-edit" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-400">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <datalist id="cat-sku-datalist"></datalist>
+      <form id="catalog-edit-form" class="space-y-3">
+        <input type="hidden" id="cat-edit-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label for="cat-edit-title" class="block text-xs font-semibold text-slate-300 mb-1">Nombre del Artículo *</label>
+            <input id="cat-edit-title" type="text" required placeholder="Ej. Buffet Carla Melamina" class="w-full px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label for="cat-edit-sku" class="block text-xs font-semibold text-slate-300 mb-1">SKU Oficial ADG</label>
+            <input id="cat-edit-sku" type="text" list="cat-sku-datalist" placeholder="COM-10CAR" class="w-full px-3 py-2 text-xs font-mono" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="cat-edit-category" class="block text-xs font-semibold text-slate-300 mb-1">Categoría</label>
+            <input id="cat-edit-category" type="text" required placeholder="Muebles, Comedores..." class="w-full px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label for="cat-edit-price" class="block text-xs font-semibold text-slate-300 mb-1">Precio de Tienda ($ MXN) *</label>
+            <input id="cat-edit-price" type="number" step="0.01" min="0" required class="w-full px-3 py-2 text-xs font-bold text-cyan-200" />
+          </div>
+          <div>
+            <label for="cat-edit-status" class="block text-xs font-semibold text-slate-300 mb-1">Carpeta / Estado</label>
+            <select id="cat-edit-status" class="w-full px-3 py-2 text-xs">
+              <option value="Disponible">Disponible (Visible en Catálogo Público)</option>
+              <option value="Apartado">Apartado (Oculto al Público)</option>
+              <option value="Vendido">Vendido (Oculto al Público)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div>
+            <label for="cat-edit-stock-m" class="block text-xs font-semibold text-slate-300 mb-1">🏢 Matriz</label>
+            <input id="cat-edit-stock-m" type="number" min="0" value="0" class="w-full px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label for="cat-edit-stock-s" class="block text-xs font-semibold text-slate-300 mb-1">🏬 Sucursal</label>
+            <input id="cat-edit-stock-s" type="number" min="0" value="0" class="w-full px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label for="cat-edit-stock-b" class="block text-xs font-semibold text-slate-300 mb-1">📦 Bodega</label>
+            <input id="cat-edit-stock-b" type="number" min="0" value="0" class="w-full px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label for="cat-edit-stock-t" class="block text-xs font-semibold text-slate-300 mb-1">🏭 Tlaloc</label>
+            <input id="cat-edit-stock-t" type="number" min="0" value="0" class="w-full px-3 py-2 text-xs" />
+          </div>
+        </div>
+        <div>
+          <label for="cat-edit-pickup" class="block text-xs font-semibold text-slate-300 mb-1">Ubicación Principal de Carga / Entrega</label>
+          <select id="cat-edit-pickup" class="w-full px-3 py-2 text-xs">
+            <option value="Matriz">Sucursal Matriz</option>
+            <option value="Sucursal">Sucursal Centro</option>
+            <option value="Bodega Atotonilco">Bodega Atotonilco</option>
+            <option value="Bodega Tlaloc">Bodega Tlaloc</option>
+            <option value="Taller MSF Tlaloc">Taller MSF Tlaloc</option>
+          </select>
+        </div>
+        <div>
+          <label for="cat-edit-desc" class="block text-xs font-semibold text-slate-300 mb-1">Descripción / Medidas / Acabados</label>
+          <textarea id="cat-edit-desc" rows="3" class="w-full px-3 py-2 text-xs"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-white/10">
+          <button type="button" id="btn-cancel-cat-edit" class="btn-secondary px-4 py-2 rounded-xl text-xs">Cancelar</button>
+          <button type="submit" id="btn-save-cat-edit" class="btn-neon px-5 py-2 text-xs font-extrabold">💾 Guardar Cambios</button>
         </div>
       </form>
     </div>
@@ -2327,7 +2752,53 @@
       'use strict';
 
       const STORAGE_KEY = 'muebles_artesanias_erp_v2';
-      const TODAY_STR = '2026-11-22';
+      function getClientTlaxcalaDateStr(offsetDays = 0) {
+        try {
+          const base = new Date(Date.now() + Number(offsetDays || 0) * 86400000);
+          return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(base);
+        } catch (_) {
+          const base = new Date(Date.now() + Number(offsetDays || 0) * 86400000);
+          return base.toISOString().slice(0, 10);
+        }
+      }
+      let TODAY_STR = getClientTlaxcalaDateStr();
+      function getTodayStr() {
+        TODAY_STR = getClientTlaxcalaDateStr();
+        return TODAY_STR;
+      }
+      function getTlaxcalaMonthLabelEs() {
+        const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        const [y, m] = getTodayStr().split('-').map(Number);
+        return `${months[(m || 1) - 1] || 'Enero'} ${y || 2026}`;
+      }
+      function getCurrentWeekDaysTlaxcala() {
+        const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        const days = [];
+        for (let i = -6; i <= 0; i++) {
+          const iso = getClientTlaxcalaDateStr(i);
+          const [y, m, d] = iso.split('-').map(Number);
+          const dow = new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay();
+          days.push({ iso, label: `${dayNames[dow]} ${d}` });
+        }
+        return days;
+      }
+      function getCurrentMonthRangesTlaxcala() {
+        const [y, m] = getTodayStr().split('-').map(Number);
+        const pad = (n) => String(n).padStart(2, '0');
+        const ym = `${y}-${pad(m)}`;
+        const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        return {
+          ym,
+          from: `${ym}-01`,
+          to: `${ym}-${pad(lastDay)}`,
+          weeks: [
+            { label: 'Sem 1 (1–7)', from: `${ym}-01`, to: `${ym}-07` },
+            { label: 'Sem 2 (8–15)', from: `${ym}-08`, to: `${ym}-15` },
+            { label: 'Sem 3 (16–22)', from: `${ym}-16`, to: `${ym}-22` },
+            { label: `Sem 4 (23–${lastDay})`, from: `${ym}-23`, to: `${ym}-${pad(lastDay)}` }
+          ]
+        };
+      }
 
       // =========================================================
       // ROLES & ACCESS CONTROL (David Altamirano - CHOFER_LOGISTICA)
@@ -2777,13 +3248,54 @@
         authToken = '';
         currentUser = null;
         sessionStorage.removeItem('adg_erp_token');
+        sessionStorage.removeItem('adg_last_delivery_order');
+        try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem('adg_last_delivery_order'); } catch (_) {}
+        try {
+          state = {
+            transactions: [],
+            inventory: [],
+            calendarEvents: [],
+            cashRegister: {
+              Matriz: { fondo_inicial: 0, efectivo_contado: '' },
+              Sucursal: { fondo_inicial: 0, efectivo_contado: '' }
+            },
+            icalLog: [],
+            cierreLog: [],
+            catalogItems: [],
+            activityLogs: [],
+            fuelLogs: [],
+            layawayPayments: []
+          };
+        } catch (_) {}
         notifItems = [];
         notifUnread = 0;
         notifLastId = null;
         renderNotifPanel();
         window.resetOwnerModule?.();
         window.ADG_ROLE_PROFILES?.reset?.();
-        document.getElementById('notif-panel')?.classList.add('hidden');
+        window.ADG_CLIENT_CATALOG?.closeLightbox?.();
+        [
+          'catalog-report-modal',
+          'catalog-add-modal',
+          'catalog-edit-modal',
+          'catalog-warn-modal',
+          'users-modal',
+          'dev-tools-modal',
+          'fuel-modal',
+          'abono-modal',
+          'incident-modal',
+          'receipt-modal',
+          'marble-alert-modal',
+          'live-camera-modal',
+          'auth-modal',
+          'adg-product-lightbox',
+          'own-agent-modal',
+          'adg-ai-public-modal',
+          'notif-panel'
+        ].forEach((mid) => {
+          const el = document.getElementById(mid);
+          if (el) el.classList.add('hidden');
+        });
         document.getElementById('login-screen').classList.remove('hidden');
         document.getElementById('app-header').classList.add('hidden');
         document.getElementById('app-main').classList.add('hidden');
@@ -2796,15 +3308,6 @@
         document.getElementById('app-main').classList.remove('hidden');
         window.ADG_ROLE_PROFILES?.onUserLoaded?.(currentUser);
         window.dispatchEvent(new CustomEvent('adg:auth-changed', { detail: { authenticated: true, user: currentUser } }));
-      }
-
-      // Dynamic Tlaxcala date helper
-      function getClientTlaxcalaDateStr() {
-        try {
-          return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
-        } catch (_) {
-          return new Date().toISOString().slice(0, 10);
-        }
       }
 
       // UI Ephemeral State
@@ -3120,18 +3623,22 @@
         inventory: 'verInventarioAmbasTiendas',
         reports: 'verReportesFinancieros',
         deliveries: 'confirmarEntrega',
-        catalogs: 'verCatalogo'
+        catalogs: 'verCatalogo',
+        captura: 'moduloCaptura'
       };
 
       function applyUserPermissions() {
         if (!currentUser) return;
         const isDriver = currentUser.rol === 'CHOFER_LOGISTICA';
+        const isCapturaOnly = currentUser.rol === 'CAPTURA_AGENDA';
         const canManageUsers = verificarAccesoChofer(currentUser, 'gestionarUsuarios');
         const canEditCatalog = verificarAccesoChofer(currentUser, 'editarCatalogoFotos');
 
         document.getElementById('current-user-label').textContent = `${currentUser.nombre} · ${currentUser.unit || 'Global'}`;
         const branchBadge = document.getElementById('header-branch-badge');
-        if (branchBadge) branchBadge.textContent = (currentUser.unit || 'GLOBAL').toUpperCase();
+        if (branchBadge) branchBadge.textContent = isCapturaOnly ? 'CAPTURA' : (currentUser.unit || 'GLOBAL').toUpperCase();
+        const notifWrap = document.getElementById('notif-wrapper');
+        if (notifWrap) notifWrap.classList.toggle('hidden', isCapturaOnly);
 
         const isExecutive = ['DESARROLLADOR', 'ADMIN', 'ADMINISTRADORA'].includes(currentUser.rol);
         const m1UploadBtn = document.getElementById('btn-m1-upload-image');
@@ -3186,6 +3693,11 @@
         const driverPanel = document.getElementById('driver-panel');
         if (driverPanel) driverPanel.classList.toggle('hidden', !isDriver);
 
+        if (isCapturaOnly) {
+          switchTab('captura');
+          return;
+        }
+
         // Support deep-link hashes from Web Push / sw.js
         const hash = String(window.location.hash || '').toLowerCase();
         if (hash === '#owner-agents' && verificarAccesoChofer(currentUser, 'verModoDueno')) {
@@ -3215,7 +3727,7 @@
             if (fUnit) fUnit.value = 'Sucursal';
             activeCashUnit = 'Sucursal';
           }
-          const priorityOrder = ['owner', 'admin_exec', 'matriz_copilot', 'driver_copilot', 'ocr', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'];
+          const priorityOrder = ['owner', 'admin_exec', 'matriz_copilot', 'driver_copilot', 'ocr', 'captura', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'];
           const firstAllowed = priorityOrder.find((t) => verificarAccesoChofer(currentUser, TAB_PERMISSIONS[t]));
           switchTab(firstAllowed || 'ocr');
         }
@@ -3234,6 +3746,7 @@
           matriz_copilot: 'view-matriz-copilot',
           driver_copilot: 'view-driver-copilot',
           ocr: 'view-ocr',
+          captura: 'view-captura',
           calendar: 'view-calendar',
           inventory: 'view-inventory',
           reports: 'view-reports',
@@ -3253,12 +3766,234 @@
         if (tabId === 'admin_exec' || tabId === 'matriz_copilot' || tabId === 'driver_copilot') {
           window.ADG_ROLE_PROFILES?.onTabChange?.(tabId);
         }
+        if (tabId === 'captura') renderCapturaModule();
         if (tabId === 'calendar') renderCalendarModule();
         if (tabId === 'inventory') renderInventoryAndCash();
         if (tabId === 'reports') renderReportsModule();
         if (tabId === 'deliveries') renderDeliveriesModule();
         if (tabId === 'catalogs') renderCatalogsModule();
       }
+
+      // =========================================================
+      // MÓDULO CAPTURA (OCR EXCLUSIVO -> GOOGLE CALENDAR + CORREO)
+      // =========================================================
+      function renderCapturaModule() {
+        const dateEl = document.getElementById('cap-date');
+        if (dateEl && !dateEl.value) dateEl.value = TODAY_STR;
+
+        const list = document.getElementById('cap-recent-list');
+        if (!list) return;
+        const recent = [...(state.calendarEvents || [])]
+          .filter((ev) => !ev.externalSource)
+          .sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')))
+          .slice(0, 9);
+
+        if (!recent.length) {
+          list.innerHTML = '<p class="text-stone-500 col-span-full">Aún no hay eventos capturados. Toma o sube una foto de nota para agendar.</p>';
+          return;
+        }
+        list.innerHTML = recent.map((ev) => `
+          <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-3 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">${escapeHtml(ev.type)} · ${escapeHtml(ev.unit)}</span>
+              <span class="font-mono text-[11px] font-bold text-stone-700">${escapeHtml(ev.date)}</span>
+            </div>
+            <p class="font-bold text-stone-900 truncate">${escapeHtml(ev.title)}</p>
+            <p class="text-stone-600"><strong>Cliente:</strong> ${escapeHtml(ev.client)}</p>
+            <p class="text-stone-500 truncate">${escapeHtml(ev.address || '')}</p>
+            <p class="text-[10px] font-semibold ${ev.gcalEventId ? 'text-emerald-700' : 'text-amber-700'}">
+              ${ev.gcalEventId ? '✓ Sincronizado en Google Calendar' : '📅 Guardado en Agenda ADG'}
+            </p>
+          </div>
+        `).join('');
+        lucide.createIcons();
+      }
+
+      function applyCapturaTextHeuristics(rawText = '') {
+        const txt = String(rawText || '');
+        if (!txt.trim()) return;
+        const clientM = txt.match(/Cliente\s*[:\-]\s*([^\n]+)/i);
+        const noteM = txt.match(/(?:Nota|Folio)\s*(?:No\.?|#)?\s*[:\-]?\s*([A-Z0-9-]+)/i);
+        const telM = txt.match(/(?:Tel(?:éfono|efono)?|Cel|WhatsApp)\s*[:\-]?\s*([\d\s\-()+]{8,18})/i);
+        const addrM = txt.match(/(?:Direcci[oó]n|Domicilio|Entrega en)\s*[:\-]\s*([^\n]+)/i);
+        const dateM = txt.match(/(\d{4}-\d{2}-\d{2})/);
+        const totalM = txt.match(/Total\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        const depM = txt.match(/(?:Anticipo|Abono)\s*[:\-]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/i);
+
+        if (clientM && !document.getElementById('cap-client').value) document.getElementById('cap-client').value = clientM[1].trim();
+        if (noteM && !document.getElementById('cap-note-no').value) document.getElementById('cap-note-no').value = noteM[1].trim();
+        if (telM && !document.getElementById('cap-phone').value) document.getElementById('cap-phone').value = telM[1].trim();
+        if (addrM && !document.getElementById('cap-address').value) document.getElementById('cap-address').value = addrM[1].trim();
+        if (dateM) document.getElementById('cap-date').value = dateM[1];
+        if (totalM && !Number(document.getElementById('cap-amount').value)) document.getElementById('cap-amount').value = Number(totalM[1].replace(/,/g, '')) || 0;
+        if (depM && !Number(document.getElementById('cap-deposit').value)) document.getElementById('cap-deposit').value = Number(depM[1].replace(/,/g, '')) || 0;
+        if (/\bsucursal\b/i.test(txt) && !/\bmatriz\b/i.test(txt)) document.getElementById('cap-unit').value = 'Sucursal';
+        if (/\bapartado\b/i.test(txt)) document.getElementById('cap-type').value = 'Apartado';
+        if (/\bbodega\b|atotonilco/i.test(txt)) document.getElementById('cap-origin').value = 'Bodega · San Antonio Atotonilco';
+      }
+
+      function clearCapturaForm() {
+        document.getElementById('cap-file-input').value = '';
+        document.getElementById('cap-receipt-url').value = '';
+        document.getElementById('cap-raw-text').value = '';
+        document.getElementById('cap-preview-wrap').classList.add('hidden');
+        document.getElementById('cap-upload-placeholder').classList.remove('hidden');
+        document.getElementById('cap-date').value = TODAY_STR;
+        document.getElementById('cap-unit').value = 'Matriz';
+        document.getElementById('cap-type').value = 'Entrega';
+        document.getElementById('cap-client').value = '';
+        document.getElementById('cap-phone').value = '';
+        document.getElementById('cap-note-no').value = '';
+        document.getElementById('cap-title').value = '';
+        document.getElementById('cap-address').value = '';
+        document.getElementById('cap-origin').value = 'Sucursal Matriz';
+        document.getElementById('cap-amount').value = '0';
+        document.getElementById('cap-deposit').value = '0';
+        document.getElementById('cap-notes').value = '';
+        const statusEl = document.getElementById('cap-ocr-status');
+        if (statusEl) statusEl.textContent = 'Listo para capturar imagen';
+      }
+
+      document.getElementById('btn-cap-clear')?.addEventListener('click', clearCapturaForm);
+      document.getElementById('btn-cap-reparse')?.addEventListener('click', () => {
+        applyCapturaTextHeuristics(document.getElementById('cap-raw-text')?.value || '');
+        showToast('Texto OCR reprocesado en el formulario de agenda.', 'info');
+      });
+
+      document.getElementById('cap-file-input')?.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const previewImg = document.getElementById('cap-preview-img');
+        const previewWrap = document.getElementById('cap-preview-wrap');
+        const placeholder = document.getElementById('cap-upload-placeholder');
+        const scanOverlay = document.getElementById('cap-scan-overlay');
+        const statusEl = document.getElementById('cap-ocr-status');
+
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          previewImg.src = ev.target.result;
+          placeholder.classList.add('hidden');
+          previewWrap.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+
+        scanOverlay.classList.remove('hidden');
+        if (statusEl) statusEl.textContent = 'Procesando imagen con OCR...';
+
+        try {
+          const fd = new FormData();
+          fd.append('nota', file);
+          fd.append('location_unit', document.getElementById('cap-unit').value || 'Matriz');
+          const res = await apiCall('/api/ocr/procesar', { method: 'POST', body: fd });
+          document.getElementById('cap-receipt-url').value = res.receipt_image_url || res.local_image_url || '';
+          document.getElementById('cap-raw-text').value = res.raw_text || '';
+          if (res.logistics?.ubicacionOrigen) document.getElementById('cap-origin').value = res.logistics.ubicacionOrigen;
+          if (res.extracted) {
+            const ext = res.extracted;
+            if (ext.location_unit === 'Matriz' || ext.location_unit === 'Sucursal') document.getElementById('cap-unit').value = ext.location_unit;
+            if (ext.movement_type === 'Apartado') document.getElementById('cap-type').value = 'Apartado';
+            else if (ext.movement_type === 'Entrada') document.getElementById('cap-type').value = 'Entrada';
+            else if (ext.movement_type === 'Salida') document.getElementById('cap-type').value = 'Salida';
+            else document.getElementById('cap-type').value = 'Entrega';
+            if (ext.client) document.getElementById('cap-client').value = ext.client;
+            if (ext.client_phone) document.getElementById('cap-phone').value = ext.client_phone;
+            if (ext.note_number) document.getElementById('cap-note-no').value = ext.note_number;
+            if (ext.delivery_date) document.getElementById('cap-date').value = ext.delivery_date;
+            else if (ext.layaway_due_date) document.getElementById('cap-date').value = ext.layaway_due_date;
+            if (ext.delivery_address) document.getElementById('cap-address').value = ext.delivery_address;
+            if (ext.total_venta !== undefined) document.getElementById('cap-amount').value = Number(ext.total_venta) || 0;
+            if (ext.deposit_amount !== undefined) document.getElementById('cap-deposit').value = Number(ext.deposit_amount) || 0;
+            if (ext.decoracion_detalle) document.getElementById('cap-notes').value = ext.decoracion_detalle;
+            if (Array.isArray(ext.items) && ext.items.length) {
+              document.getElementById('cap-title').value = ext.items.map((it) => `${Number(it.quantity) || 1}x ${it.description || 'Mueble'}`).join(' + ');
+            }
+            if (statusEl) statusEl.textContent = '✓ OCR completado · Verifica y agenda';
+            showToast('Datos extraídos con OCR. Verifica y presiona Agendar.', 'info');
+          } else {
+            applyCapturaTextHeuristics(res.raw_text || '');
+            if (statusEl) statusEl.textContent = '✓ Imagen cargada · Completa o confirma los datos';
+            showToast('Imagen lista. Revisa los datos antes de agendar.', 'info');
+          }
+        } catch (err) {
+          if (statusEl) statusEl.textContent = 'Aviso OCR · Captura manual disponible';
+          showToast(`No se pudo auto-llenar con OCR: ${err.message}`, 'error');
+        } finally {
+          scanOverlay.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('cap-schedule-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const submitBtn = document.getElementById('btn-cap-submit');
+        const resultCard = document.getElementById('cap-result-card');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const payload = {
+            date: document.getElementById('cap-date').value,
+            unit: document.getElementById('cap-unit').value,
+            event_type: document.getElementById('cap-type').value,
+            client: document.getElementById('cap-client').value.trim(),
+            client_phone: document.getElementById('cap-phone').value.trim(),
+            note_number: document.getElementById('cap-note-no').value.trim(),
+            title: document.getElementById('cap-title').value.trim(),
+            address: document.getElementById('cap-address').value.trim(),
+            dispatch_origin: document.getElementById('cap-origin').value.trim(),
+            amount: Number(document.getElementById('cap-amount').value) || 0,
+            deposit_amount: Number(document.getElementById('cap-deposit').value) || 0,
+            decoracion_detalle: document.getElementById('cap-notes').value.trim(),
+            receipt_image_url: document.getElementById('cap-receipt-url').value.trim(),
+            raw_text: document.getElementById('cap-raw-text').value.trim()
+          };
+          const res = await apiCall('/api/captura/agendar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          applyServerState(res.state);
+          renderCapturaModule();
+          const gcalSynced = !!res.gcalSync?.synced;
+          const gcalDate = String(payload.date || TODAY_STR).replace(/-/g, '');
+          const manualGcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&src=${encodeURIComponent(res.calendarId || 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com')}&text=${encodeURIComponent(`[${payload.unit} - ${payload.event_type}] ${payload.title}`)}&dates=${gcalDate}/${gcalDate}&details=${encodeURIComponent(`${res.protocolMessage || ''}\nCliente: ${payload.client}\nDirección: ${payload.address}`)}`;
+          const emailOk = String(res.emailStatus || '').startsWith('enviado');
+          resultCard.innerHTML = `
+            <p class="font-extrabold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-3 py-2">
+              ⚠️ ${escapeHtml(res.protocolMessage || 'SE ACTUALIZA LA AGENDA DIGITAL DE ADG. RECUERDA QUE AL CAPTURAR LA IMAGEN TIENES QUE SEGUIR EL PROTOCOLO.')}
+            </p>
+            <p class="font-bold text-emerald-900">✅ Agendado correctamente (${escapeHtml(res.id)}) — ${escapeHtml(payload.client)} · ${escapeHtml(payload.date)}</p>
+            <p><strong>Google Calendar:</strong> ${gcalSynced
+              ? `<span class="text-emerald-700 font-semibold">Sincronizado automáticamente</span> · <a href="${escapeHtml(res.gcalSync.htmlLink || res.calendarEmbedUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-blue-700">Ver evento ↗</a>`
+              : `<span class="text-amber-800 font-semibold">Pendiente permiso de escritura Service Account (${escapeHtml(res.gcalSync?.error || res.gcalSync?.reason || 'configurar')})</span> · <a href="${manualGcalUrl}" target="_blank" rel="noopener noreferrer" class="underline text-blue-700">Agregar directo en Google Calendar ↗</a>`
+            }</p>
+            <p><strong>Copia correo (${escapeHtml(res.emailTo || 'mueblesadgoficial@gmail.com')}):</strong> ${emailOk
+              ? '<span class="text-emerald-700 font-semibold">Enviado correctamente ✓</span>'
+              : `<span class="text-amber-800 font-semibold">Pendiente de envío (${escapeHtml(res.emailStatus || 'configurar SMTP/SendGrid')})</span>`
+            }</p>
+          `;
+          resultCard.classList.remove('hidden');
+          showToast('Evento agendado en Agenda Digital ADG.', 'info');
+          clearCapturaForm();
+        } catch (err) {
+          showToast(`Error al agendar: ${err.message}`, 'error');
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+
+      document.getElementById('btn-cap-toggle-gcal')?.addEventListener('click', () => {
+        const wrap = document.getElementById('cap-gcal-embed-wrap');
+        const iframe = document.getElementById('cap-gcal-embed-iframe');
+        const btn = document.getElementById('btn-cap-toggle-gcal');
+        if (!wrap || !iframe) return;
+        const willShow = wrap.classList.contains('hidden');
+        if (willShow && !iframe.getAttribute('src')) iframe.setAttribute('src', iframe.dataset.src || '');
+        wrap.classList.toggle('hidden', !willShow);
+        if (btn) {
+          btn.innerHTML = willShow
+            ? '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i> Ocultar Google Calendar'
+            : '<i data-lucide="calendar" class="w-3.5 h-3.5"></i> Ver Google Calendar en vivo';
+          lucide.createIcons();
+        }
+      });
 
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -3418,18 +4153,44 @@
       }
 
       function populateOCRForm(data, rawText) {
-        document.getElementById('f-timestamp').value = data.timestamp;
-        document.getElementById('f-unit').value = data.location_unit;
-        document.getElementById('f-type').value = data.movement_type;
-        document.getElementById('f-client').value = data.client;
-        document.getElementById('f-payment').value = data.payment_method;
-        document.getElementById('f-drive-url').value = data.receipt_image_url;
-        document.getElementById('f-requires-delivery').checked = !!data.scheduling.requires_delivery;
-        document.getElementById('f-delivery-date').value = data.scheduling.delivery_date || '';
-        document.getElementById('f-delivery-address').value = data.scheduling.delivery_address || '';
-        document.getElementById('ocr-raw-text').value = rawText;
+        const d = data || {};
+        const today = getTodayStr();
+        const sched = d.scheduling || {};
+        const tsVal = d.timestamp || `${today}T12:00`;
+        const unitVal = d.location_unit || d.unit || 'Matriz';
+        const typeVal = d.movement_type || d.movementType || 'Venta';
+        const payVal = d.payment_method || d.paymentMethod || 'Efectivo';
+        const reqDel = sched.requires_delivery !== undefined ? Boolean(sched.requires_delivery) : Boolean(d.requiresDelivery);
+        const delDate = sched.delivery_date || d.deliveryDate || '';
+        const delAddr = sched.delivery_address || d.deliveryAddress || '';
 
-        ocrItems = data.items.map((it) => ({ ...it }));
+        document.getElementById('f-timestamp').value = String(tsVal).slice(0, 16);
+        document.getElementById('f-unit').value = unitVal;
+        document.getElementById('f-type').value = typeVal;
+        document.getElementById('f-client').value = d.client || '';
+        document.getElementById('f-payment').value = payVal;
+        document.getElementById('f-drive-url').value = d.receipt_image_url || `gdrive://${String(unitVal).toLowerCase()}/notas/IMG_${today.replace(/-/g, '')}.jpg`;
+        if (document.getElementById('f-note-number')) document.getElementById('f-note-number').value = d.note_number || '';
+        if (document.getElementById('f-client-phone')) document.getElementById('f-client-phone').value = d.client_phone || '';
+        if (document.getElementById('f-deposit')) document.getElementById('f-deposit').value = d.deposit_amount != null && d.deposit_amount !== '' ? d.deposit_amount : '';
+        if (document.getElementById('f-layaway-date')) document.getElementById('f-layaway-date').value = d.layaway_date || '';
+        if (document.getElementById('f-layaway-due')) document.getElementById('f-layaway-due').value = d.layaway_due_date || '';
+        if (document.getElementById('f-decoracion')) document.getElementById('f-decoracion').value = d.decoracion_detalle || '';
+        document.getElementById('f-requires-delivery').checked = reqDel;
+        document.getElementById('f-delivery-date').value = delDate;
+        document.getElementById('f-delivery-address').value = delAddr;
+        document.getElementById('ocr-raw-text').value = rawText != null ? String(rawText) : '';
+
+        const srcItems = Array.isArray(d.items) && d.items.length
+          ? d.items
+          : [{ category: 'Muebles', description: '', quantity: 1, unit_price: 0 }];
+        ocrItems = srcItems.map((it) => ({
+          category: it.category || 'Muebles',
+          sku: it.sku || '',
+          description: it.description || '',
+          quantity: Math.max(1, Number(it.quantity) || 1),
+          unit_price: Number(it.unit_price !== undefined ? it.unit_price : (it.unitPrice || 0)) || 0
+        }));
         renderOCRItems();
         toggleDeliveryVisibility();
         updateFinancialPreviewAndJSON();
@@ -3503,7 +4264,12 @@
       }
 
       function escapeHtml(str) {
-        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
       }
 
       function computeCurrentPayload() {
@@ -3515,21 +4281,30 @@
           else subArtesanias += lineTotal;
         });
         const total = subMuebles + subArtesanias;
-        const tsVal = document.getElementById('f-timestamp').value || `${TODAY_STR}T12:00`;
+        const today = getTodayStr();
+        const tsVal = document.getElementById('f-timestamp').value || `${today}T12:00`;
         const reqDel = document.getElementById('f-requires-delivery').checked;
         const rawOcrTxt = document.getElementById('ocr-raw-text').value || '';
         const datosLogistica = extraerDatosLogisticosOCR(rawOcrTxt);
+        const depositVal = Number(document.getElementById('f-deposit')?.value || 0) || 0;
 
         return {
           timestamp: tsVal.length === 16 ? tsVal + ':00' : tsVal,
           receipt_image_url: document.getElementById('f-drive-url').value.trim() || `gdrive://${document.getElementById('f-unit').value.toLowerCase()}/notas/IMG_${Date.now()}.jpg`,
           location_unit: document.getElementById('f-unit').value,
           client: document.getElementById('f-client').value.trim() || 'Cliente Mostrador',
+          note_number: document.getElementById('f-note-number')?.value.trim() || '',
+          client_phone: document.getElementById('f-client-phone')?.value.trim() || '',
+          deposit_amount: depositVal,
+          layaway_date: document.getElementById('f-layaway-date')?.value || '',
+          layaway_due_date: document.getElementById('f-layaway-due')?.value || '',
+          decoracion_detalle: document.getElementById('f-decoracion')?.value.trim() || '',
           movement_type: document.getElementById('f-type').value,
           payment_method: document.getElementById('f-payment').value,
           items: ocrItems.map((it) => ({
             category: it.category,
-            description: it.description.trim() || 'Artículo sin descripción',
+            sku: it.sku || '',
+            description: (it.description || '').trim() || 'Artículo sin descripción',
             quantity: Number(it.quantity) || 1,
             unit_price: Number(it.unit_price) || 0
           })),
@@ -3540,7 +4315,7 @@
           },
           scheduling: {
             requires_delivery: reqDel,
-            delivery_date: reqDel ? (document.getElementById('f-delivery-date').value || TODAY_STR) : '',
+            delivery_date: reqDel ? (document.getElementById('f-delivery-date').value || today) : '',
             delivery_address: reqDel ? document.getElementById('f-delivery-address').value.trim() : '',
             ubicacionOrigen: datosLogistica.ubicacionOrigen,
             requiereDespachoEspecial: datosLogistica.requiereDespachoEspecial
@@ -3574,7 +4349,7 @@
         const delFields = document.getElementById('delivery-fields');
         const chk = document.getElementById('f-requires-delivery');
 
-        if (mType === 'Venta') {
+        if (mType === 'Venta' || mType === 'Apartado') {
           delSec.classList.remove('hidden');
           delFields.classList.toggle('hidden', !chk.checked);
         } else {
@@ -3584,8 +4359,9 @@
       }
 
       // Bind OCR Form Inputs (including editable raw OCR text for /bodega/i rule)
-      ['ocr-raw-text', 'f-timestamp', 'f-unit', 'f-type', 'f-client', 'f-payment', 'f-drive-url', 'f-requires-delivery', 'f-delivery-date', 'f-delivery-address'].forEach((id) => {
+      ['ocr-raw-text', 'f-timestamp', 'f-unit', 'f-type', 'f-client', 'f-payment', 'f-drive-url', 'f-note-number', 'f-client-phone', 'f-deposit', 'f-layaway-date', 'f-layaway-due', 'f-decoracion', 'f-requires-delivery', 'f-delivery-date', 'f-delivery-address'].forEach((id) => {
         const el = document.getElementById(id);
+        if (!el) return;
         el.addEventListener('input', () => {
           toggleDeliveryVisibility();
           updateFinancialPreviewAndJSON();
@@ -3603,9 +4379,10 @@
       });
 
       document.getElementById('btn-clear-form').addEventListener('click', () => {
+        const today = getTodayStr();
         populateOCRForm({
-          timestamp: `${TODAY_STR}T12:00`,
-          receipt_image_url: `gdrive://matriz/notas/IMG_${TODAY_STR.replace(/-/g, '')}_NEW.jpg`,
+          timestamp: `${today}T12:00`,
+          receipt_image_url: `gdrive://matriz/notas/IMG_${today.replace(/-/g, '')}_NEW.jpg`,
           location_unit: 'Matriz',
           client: '',
           movement_type: 'Venta',
@@ -3619,106 +4396,73 @@
         btn.addEventListener('click', () => loadSampleOCR(btn.dataset.sample, true));
       });
 
-      let lastUploadedOcrFile = null;
-
-      async function processOcrImageFile(file) {
-        if (!file) return;
-        lastUploadedOcrFile = file;
-        const unit = document.getElementById('f-unit').value;
-        const cleanName = file.name.replace(/\s+/g, '_');
-        const m1Status = document.getElementById('m1-upload-status');
-        if (m1Status) {
-          m1Status.textContent = `⏳ Escaneando "${file.name}" con Gemini Vision OCR...`;
-          m1Status.classList.remove('hidden');
-        }
-
-        if (backendOnline) {
-          try {
-            const fd = new FormData();
-            fd.append('nota', file);
-            fd.append('location_unit', unit);
-            const res = await apiCall('/api/ocr/procesar', { method: 'POST', body: fd });
-            document.getElementById('f-drive-url').value = res.receipt_image_url;
-            document.getElementById('ocr-raw-text').value = res.raw_text || '';
-            if (res.extracted) {
-              const ext = res.extracted;
-              if (ext.note_number && document.getElementById('f-note-number')) document.getElementById('f-note-number').value = ext.note_number;
-              if (ext.location_unit && ['Matriz', 'Sucursal'].includes(ext.location_unit)) document.getElementById('f-unit').value = ext.location_unit;
-              if (ext.client) document.getElementById('f-client').value = ext.client;
-              if (ext.client_phone && document.getElementById('f-client-phone')) document.getElementById('f-client-phone').value = ext.client_phone;
-              if (ext.movement_type && ['Venta', 'Apartado', 'Entrada', 'Salida', 'Gasto'].includes(ext.movement_type)) {
-                document.getElementById('f-type').value = ext.movement_type;
-              }
-              if (ext.payment_method && ['Efectivo', 'Tarjeta', 'Transferencia'].includes(ext.payment_method)) {
-                document.getElementById('f-payment').value = ext.payment_method;
-              }
-              if (ext.deposit_amount != null && document.getElementById('f-deposit')) document.getElementById('f-deposit').value = ext.deposit_amount;
-              if (ext.layaway_date && document.getElementById('f-layaway-date')) document.getElementById('f-layaway-date').value = ext.layaway_date;
-              if (ext.layaway_due_date && document.getElementById('f-layaway-due')) document.getElementById('f-layaway-due').value = ext.layaway_due_date;
-              if (ext.decoracion_detalle && document.getElementById('f-decoracion')) document.getElementById('f-decoracion').value = ext.decoracion_detalle;
-              document.getElementById('f-requires-delivery').checked = !!ext.requires_delivery;
-              if (ext.delivery_date) document.getElementById('f-delivery-date').value = ext.delivery_date;
-              if (ext.delivery_address) document.getElementById('f-delivery-address').value = ext.delivery_address;
-              if (Array.isArray(ext.items) && ext.items.length) {
-                ocrItems = ext.items.map((it) => ({
-                  category: it.category === 'Artesanías' ? 'Artesanías' : 'Muebles',
-                  description: String(it.description || '').trim(),
-                  quantity: Math.max(1, Number(it.quantity) || 1),
-                  unit_price: Number(it.unit_price) || 0
-                }));
-                renderOCRItems();
-              }
-            }
-            toggleDeliveryVisibility();
-            updateFinancialPreviewAndJSON();
-            if (res.extracted) {
-              document.getElementById('btn-verify-adg-prices')?.click();
-            }
-            if (m1Status) {
-              m1Status.textContent = res.extracted
-                ? `✅ Nota "${file.name}" escaneada con ${res.vision_model || 'Gemini Vision'} — datos llenados a la derecha.`
-                : `⚠️ No se pudo extraer OCR (${res.vision_error || 'error temporal'}). Usa "Reprocesar" o edita a la derecha.`;
-              m1Status.classList.remove('hidden');
-            }
-            const destMsg = res.drive_uploaded ? 'subida a Google Drive' : 'guardada en servidor local';
-            showToast(res.extracted
-              ? `✅ Nota "${file.name}" ${destMsg} y extraída con ${res.vision_model || 'Gemini Vision'}.`
-              : `⚠️ "${file.name}" cargada pero OCR falló: ${res.vision_error || 'reintenta con Reprocesar'}.`,
-              res.extracted ? 'success' : 'error');
-            return;
-          } catch (err) {
-            if (m1Status) {
-              m1Status.textContent = `❌ Error OCR servidor: ${err.message}`;
-              m1Status.classList.remove('hidden');
-            }
-            showToast(`Error OCR servidor: ${err.message}`, 'error');
-          }
-        }
-
-        const drivePath = `gdrive://${unit.toLowerCase()}/notas/${cleanName}`;
-        document.getElementById('f-drive-url').value = drivePath;
-        document.getElementById('ocr-raw-text').value =
-          `[OCR IMAGEN SUBIDA: ${file.name}]\nUnidad detectada: ${unit}\nFecha: ${TODAY_STR}\nRevisa y ajusta los campos en la Ficha de Confirmación antes de guardar.`;
-        updateFinancialPreviewAndJSON();
-      }
-
       document.getElementById('ocr-file-input').addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
         reader.onload = async (ev) => {
           setPreviewImage(ev.target.result, true);
-          await processOcrImageFile(file);
+          const unit = document.getElementById('f-unit').value;
+          const cleanName = file.name.replace(/\s+/g, '_');
+
+          if (backendOnline) {
+            try {
+              const fd = new FormData();
+              fd.append('nota', file);
+              fd.append('location_unit', unit);
+              const res = await apiCall('/api/ocr/procesar', { method: 'POST', body: fd });
+              document.getElementById('f-drive-url').value = res.receipt_image_url;
+              document.getElementById('ocr-raw-text').value = res.raw_text || '';
+              if (res.extracted) {
+                const ext = res.extracted;
+                if (ext.note_number && document.getElementById('f-note-number')) document.getElementById('f-note-number').value = ext.note_number;
+                if (ext.location_unit && ['Matriz', 'Sucursal'].includes(ext.location_unit)) document.getElementById('f-unit').value = ext.location_unit;
+                if (ext.client) document.getElementById('f-client').value = ext.client;
+                if (ext.client_phone && document.getElementById('f-client-phone')) document.getElementById('f-client-phone').value = ext.client_phone;
+                if (ext.movement_type) document.getElementById('f-type').value = ext.movement_type;
+                if (ext.payment_method) document.getElementById('f-payment').value = ext.payment_method;
+                if (ext.deposit_amount != null && document.getElementById('f-deposit')) document.getElementById('f-deposit').value = ext.deposit_amount;
+                if (ext.layaway_date && document.getElementById('f-layaway-date')) document.getElementById('f-layaway-date').value = ext.layaway_date;
+                if (ext.layaway_due_date && document.getElementById('f-layaway-due')) document.getElementById('f-layaway-due').value = ext.layaway_due_date;
+                if (ext.decoracion_detalle && document.getElementById('f-decoracion')) document.getElementById('f-decoracion').value = ext.decoracion_detalle;
+                document.getElementById('f-requires-delivery').checked = !!ext.requires_delivery;
+                if (ext.delivery_date) document.getElementById('f-delivery-date').value = ext.delivery_date;
+                if (ext.delivery_address) document.getElementById('f-delivery-address').value = ext.delivery_address;
+                if (Array.isArray(ext.items) && ext.items.length) {
+                  ocrItems = ext.items;
+                  renderOCRItems();
+                }
+              }
+              toggleDeliveryVisibility();
+              updateFinancialPreviewAndJSON();
+              const m1Status = document.getElementById('m1-upload-status');
+              if (m1Status) {
+                m1Status.textContent = res.extracted
+                  ? `✅ Nota "${file.name}" escaneada y datos llenados a la derecha.`
+                  : `⚠️ Imagen "${file.name}" cargada (sin datos OCR automáticos; llena o edita a la derecha).`;
+                m1Status.classList.remove('hidden');
+              }
+              const destMsg = res.drive_uploaded ? 'subida a Google Drive' : 'guardada en servidor local';
+              showToast(`Imagen "${file.name}" ${destMsg}${res.vision_used ? ' y extraída con Gemini Vision' : ''}.`);
+              return;
+            } catch (err) {
+              showToast(`Aviso OCR servidor: ${err.message}`, 'info');
+            }
+          }
+
+          const drivePath = `gdrive://${unit.toLowerCase()}/notas/${cleanName}`;
+          document.getElementById('f-drive-url').value = drivePath;
+          document.getElementById('ocr-raw-text').value =
+            `[OCR IMAGEN SUBIDA: ${file.name}]\nUnidad detectada: ${unit}\nFecha: ${TODAY_STR}\nRevisa y ajusta los campos en la Ficha de Confirmación antes de guardar.`;
+          updateFinancialPreviewAndJSON();
+          showToast(`Imagen "${file.name}" procesada con OCR.`);
         };
         reader.readAsDataURL(file);
       });
 
-      document.getElementById('btn-rerun-ocr').addEventListener('click', async () => {
+      document.getElementById('btn-rerun-ocr').addEventListener('click', () => {
         const img = document.getElementById('ocr-preview-img');
-        if (lastUploadedOcrFile) {
-          if (img && img.src) setPreviewImage(img.src, true);
-          await processOcrImageFile(lastUploadedOcrFile);
-        } else if (img && img.src) {
+        if (img.src) {
           setPreviewImage(img.src, true);
           showToast('OCR reprocesado correctamente.', 'info');
         } else {
@@ -4010,7 +4754,8 @@
             const c = getEventColors(ev.type);
             const origin = ev.dispatch_origin || 'Sucursal Matriz';
             const gcalDate = ev.date.replace(/-/g, '');
-            const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`[${ev.unit}] ${ev.title}`)}&dates=${gcalDate}/${gcalDate}&details=${encodeURIComponent(`Origen: ${origin}\nCliente: ${ev.client}\nDirección: ${ev.address}\nRespaldo Drive: ${ev.receipt_image_url}`)}`;
+            const UNIFIED_GCAL_ID = 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com';
+            const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&src=${encodeURIComponent(UNIFIED_GCAL_ID)}&text=${encodeURIComponent(`[${ev.unit}] ${ev.title}`)}&dates=${gcalDate}/${gcalDate}&details=${encodeURIComponent(`Origen: ${origin}\nCliente: ${ev.client}\nDirección: ${ev.address}\nRespaldo Drive: ${ev.receipt_image_url}`)}`;
             const mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin + ', México')}&destination=${encodeURIComponent(ev.address)}`;
             const cargo = ev.cargo || { volumenM3: 3.5, largoM: 1.9, altoM: 1.0 };
             const volPct = Math.min(100, Math.round((cargo.volumenM3 / maxVol) * 100));
@@ -4021,6 +4766,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${c.pill}">${c.label}</span>
+                    ${ev.externalSource ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300">📅 Google Calendar</span>' : ''}
                     ${ev.requiereDespachoEspecial ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300">⚡ Bodega Atotonilco</span>' : ''}
                     ${ev.delivered ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">✓ Entregado</span>' : ''}
                   </div>
@@ -4191,33 +4937,65 @@
         showToast(`Archivo .ics exportado (${events.length} eventos de ${selectedCalUnit}).`);
       });
 
-      document.getElementById('btn-trigger-webhook').addEventListener('click', async () => {
-        if (!selectedCalUnit) return;
-        const count = getFilteredUnitEvents().length;
+      async function triggerUnifiedGoogleCalendarSync(unitFilter = null) {
+        const badge = document.getElementById('gcal-sync-status-badge');
+        const syncBtn = document.getElementById('btn-sync-gcal-ics');
+        if (syncBtn) syncBtn.disabled = true;
+        if (badge) badge.textContent = 'Sincronizando...';
+
         if (backendOnline) {
           try {
-            const res = await apiCall('/api/webhooks/sync', {
+            const res = await apiCall('/api/calendar/sync-ics', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ unit: selectedCalUnit, count })
+              body: JSON.stringify({ unit: unitFilter })
             });
             applyServerState(res.state);
-            showToast(`Webhook registrado en SQLite para ${selectedCalUnit} (${count} eventos).`, 'info');
+            const pull = res.syncResult?.pull || {};
+            const pushed = res.syncResult?.pushed || 0;
+            if (pull.ok) {
+              if (badge) badge.textContent = `Sincronizado (${pull.source === 'google_api' ? 'API' : '.ics'} · ${pull.totalInFeed} en GCal)`;
+              showToast(`Google Calendar sincronizado (${pull.source === 'google_api' ? 'API privada' : 'feed .ics'}): ${pull.totalInFeed} eventos, ${pull.imported} importados, ${pushed} enviados.`, 'info');
+            } else {
+              if (badge) badge.textContent = 'Pendiente permiso en Google Calendar';
+              showToast(`Aviso sincronización: ${pull.error || 'no disponible'}`, 'error');
+            }
+            if (syncBtn) syncBtn.disabled = false;
             return;
           } catch (err) {
-            showToast(`Error webhook: ${err.message}`, 'error');
+            if (badge) badge.textContent = 'Error de conexión';
+            showToast(`Error sincronizando calendario: ${err.message}`, 'error');
+            if (syncBtn) syncBtn.disabled = false;
+            return;
           }
         }
-        const nowStr = new Date().toTimeString().slice(0, 8);
-        state.webhooks.unshift({
-          time: nowStr,
-          unit: selectedCalUnit,
-          event: 'webhook.batch.push',
-          detail: `Sincronizados ${count} eventos de ${selectedCalUnit} con enlaces Drive → 200 OK`
-        });
-        saveState();
-        renderWebhookLogs();
-        showToast(`Webhook disparado para ${selectedCalUnit} (${count} eventos).`, 'info');
+        if (syncBtn) syncBtn.disabled = false;
+        showToast('Conecta al servidor backend para sincronizar Google Calendar.', 'error');
+      }
+
+      document.getElementById('btn-sync-gcal-ics')?.addEventListener('click', () => {
+        triggerUnifiedGoogleCalendarSync(selectedCalUnit || null);
+      });
+
+      document.getElementById('btn-toggle-gcal-embed')?.addEventListener('click', () => {
+        const wrap = document.getElementById('gcal-live-embed-wrap');
+        const iframe = document.getElementById('gcal-live-embed-iframe');
+        const btn = document.getElementById('btn-toggle-gcal-embed');
+        if (!wrap || !iframe) return;
+        const willShow = wrap.classList.contains('hidden');
+        if (willShow && !iframe.getAttribute('src')) iframe.setAttribute('src', iframe.dataset.src || '');
+        wrap.classList.toggle('hidden', !willShow);
+        if (btn) {
+          btn.innerHTML = willShow
+            ? '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i> Ocultar Google Calendar'
+            : '<i data-lucide="calendar" class="w-3.5 h-3.5"></i> Ver Google Calendar en vivo';
+          lucide.createIcons();
+        }
+      });
+
+      document.getElementById('btn-trigger-webhook').addEventListener('click', async () => {
+        if (!selectedCalUnit) return;
+        await triggerUnifiedGoogleCalendarSync(selectedCalUnit);
       });
 
       // =========================================================
@@ -4353,7 +5131,7 @@
                 const res = await apiCall('/api/inventario/ajustar', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ sku, delta, unit: activeCashUnit, date: TODAY_STR })
+                  body: JSON.stringify({ sku, delta, unit: activeCashUnit, date: getTodayStr() })
                 });
                 applyServerState(res.state);
                 showToast(`${delta > 0 ? 'Entrada (+1)' : 'Salida (−1)'} guardada en SQLite (${activeCashUnit}): ${item.description}.`);
@@ -4368,7 +5146,7 @@
               id: 'EV-' + Date.now().toString().slice(-4),
               unit: activeCashUnit,
               type: delta > 0 ? 'Entrada' : 'Salida',
-              date: TODAY_STR,
+              date: getTodayStr(),
               title: `${delta > 0 ? 'Entrada' : 'Salida'} rápida: 1x ${item.description}`,
               client: 'Ajuste de Inventario',
               address: activeCashUnit,
@@ -4386,7 +5164,8 @@
       function computeCashSummary(unit) {
         const reg = state.cashRegister[unit];
         const fondo = Number(reg.fondo_inicial) || 0;
-        const todayTxs = state.transactions.filter((t) => t.location_unit === unit && t.timestamp.slice(0, 10) === TODAY_STR);
+        const today = getTodayStr();
+        const todayTxs = state.transactions.filter((t) => t.location_unit === unit && String(t.timestamp || '').slice(0, 10) === today);
 
         let ingresosEfectivo = 0;
         let ingresosNoEfectivo = 0;
@@ -4394,13 +5173,21 @@
         const cashMovs = [];
 
         todayTxs.forEach((t) => {
-          const amt = Number(t.financial_summary.total_venta) || 0;
+          const amt = Number(t.financial_summary?.total_venta) || 0;
           if (t.movement_type === 'Venta') {
             if (t.payment_method === 'Efectivo') {
               ingresosEfectivo += amt;
               cashMovs.push({ label: `Venta · ${t.client}`, amount: amt, sign: '+' });
             } else {
               ingresosNoEfectivo += amt;
+            }
+          } else if (t.movement_type === 'Apartado') {
+            const dep = Number(t.deposit_amount) > 0 ? Number(t.deposit_amount) : amt;
+            if (t.payment_method === 'Efectivo') {
+              ingresosEfectivo += dep;
+              cashMovs.push({ label: `Anticipo Apartado · ${t.client}`, amount: dep, sign: '+' });
+            } else {
+              ingresosNoEfectivo += dep;
             }
           } else if (t.movement_type === 'Gasto') {
             egresos += amt;
@@ -4484,11 +5271,11 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               unit,
-              date: TODAY_STR,
+              date: getTodayStr(),
               fondo_inicial: reg.fondo_inicial,
               efectivo_contado: reg.efectivo_contado
             })
-          }).catch(() => {});
+          }).catch((err) => showToast(`No se pudo guardar el arqueo: ${err.message}`, 'error'));
         }, 350);
       }
 
@@ -4514,7 +5301,7 @@
 
         const gastoTx = {
           id: 'GASTO-' + Date.now().toString().slice(-5),
-          timestamp: `${TODAY_STR}T${new Date().toTimeString().slice(0, 8)}`,
+          timestamp: `${getTodayStr()}T${new Date().toTimeString().slice(0, 8)}`,
           receipt_image_url: `gdrive://${activeCashUnit.toLowerCase()}/vales/VALE_${Date.now()}.jpg`,
           location_unit: activeCashUnit,
           client: 'Caja Chica',
@@ -4555,12 +5342,15 @@
       // MODULE 4: AUTOMATED REPORTS (DIARIO / SEMANAL / MENSUAL)
       // =========================================================
       function getReportTransactions() {
+        const today = getTodayStr();
+        const weekStart = getClientTlaxcalaDateStr(-6);
+        const monthInfo = getCurrentMonthRangesTlaxcala();
         return state.transactions.filter((t) => {
           if (activeReportUnit !== 'Consolidado' && t.location_unit !== activeReportUnit) return false;
-          const dStr = t.timestamp.slice(0, 10);
-          if (activeReportPeriod === 'diario') return dStr === TODAY_STR;
-          if (activeReportPeriod === 'semanal') return dStr >= '2026-11-16' && dStr <= '2026-11-22';
-          return dStr >= '2026-11-01' && dStr <= '2026-11-30';
+          const dStr = String(t.timestamp || '').slice(0, 10);
+          if (activeReportPeriod === 'diario') return dStr === today;
+          if (activeReportPeriod === 'semanal') return dStr >= weekStart && dStr <= today;
+          return dStr >= monthInfo.from && dStr <= monthInfo.to;
         });
       }
 
@@ -4644,7 +5434,7 @@
         let dataA = [];
 
         if (activeReportPeriod === 'diario') {
-          document.getElementById('chart-main-title').textContent = 'Desglose Diario por Tienda (Muebles vs. Artesanías)';
+          document.getElementById('chart-main-title').textContent = `Desglose Diario por Tienda (${getTodayStr()})`;
           labels = ['Matriz', 'Sucursal'];
           labels.forEach((u) => {
             const uVentas = ventas.filter((v) => v.location_unit === u);
@@ -4652,35 +5442,27 @@
             dataA.push(uVentas.reduce((s, v) => s + v.financial_summary.subtotal_artesanias, 0));
           });
         } else if (activeReportPeriod === 'semanal') {
-          document.getElementById('chart-main-title').textContent = 'Acumulado Semanal (16–22 Nov) · Muebles vs. Artesanías';
-          const days = ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'];
-          labels = ['Lun 16', 'Mar 17', 'Mié 18', 'Jue 19', 'Vie 20', 'Sáb 21', 'Dom 22'];
-          days.forEach((d) => {
-            const dVentas = ventas.filter((v) => v.timestamp.slice(0, 10) === d);
+          const weekDays = getCurrentWeekDaysTlaxcala();
+          document.getElementById('chart-main-title').textContent = `Acumulado Semanal (${weekDays[0].iso} a ${weekDays[weekDays.length - 1].iso}) · Muebles vs. Artesanías`;
+          labels = weekDays.map((d) => d.label);
+          weekDays.forEach((d) => {
+            const dVentas = ventas.filter((v) => String(v.timestamp || '').slice(0, 10) === d.iso);
             dataM.push(dVentas.reduce((s, v) => s + v.financial_summary.subtotal_muebles, 0));
             dataA.push(dVentas.reduce((s, v) => s + v.financial_summary.subtotal_artesanias, 0));
           });
         } else {
-          document.getElementById('chart-main-title').textContent = 'Balance Mensual Noviembre 2026 (Por Semana)';
-          const ranges = [
-            { label: 'Sem 1 (1–7)', from: '2026-11-01', to: '2026-11-07' },
-            { label: 'Sem 2 (8–15)', from: '2026-11-08', to: '2026-11-15' },
-            { label: 'Sem 3 (16–22)', from: '2026-11-16', to: '2026-11-22' },
-            { label: 'Proy. Sem 4', from: '2026-11-23', to: '2026-11-30' }
-          ];
+          const monthLabel = getTlaxcalaMonthLabelEs();
+          const monthInfo = getCurrentMonthRangesTlaxcala();
+          document.getElementById('chart-main-title').textContent = `Balance Mensual ${monthLabel} (Por Semana)`;
+          const ranges = monthInfo.weeks;
           labels = ranges.map((r) => r.label);
-          ranges.forEach((r, idx) => {
-            if (idx < 3) {
-              const rVentas = ventas.filter((v) => v.timestamp.slice(0, 10) >= r.from && v.timestamp.slice(0, 10) <= r.to);
-              dataM.push(rVentas.reduce((s, v) => s + v.financial_summary.subtotal_muebles, 0));
-              dataA.push(rVentas.reduce((s, v) => s + v.financial_summary.subtotal_artesanias, 0));
-            } else {
-              // Simple projection based on average of active weeks
-              const avgM = Math.round((dataM[1] + dataM[2]) / 2);
-              const avgA = Math.round((dataA[1] + dataA[2]) / 2);
-              dataM.push(avgM);
-              dataA.push(avgA);
-            }
+          ranges.forEach((r) => {
+            const rVentas = ventas.filter((v) => {
+              const d = String(v.timestamp || '').slice(0, 10);
+              return d >= r.from && d <= r.to;
+            });
+            dataM.push(rVentas.reduce((s, v) => s + v.financial_summary.subtotal_muebles, 0));
+            dataA.push(rVentas.reduce((s, v) => s + v.financial_summary.subtotal_artesanias, 0));
           });
         }
 
@@ -4730,6 +5512,8 @@
 
       function renderReportDetailTable(txs, ventas, gastos, sumMuebles, sumArtesanias) {
         const box = document.getElementById('rep-detail-container');
+        const today = getTodayStr();
+        const monthLabel = getTlaxcalaMonthLabelEs();
 
         if (activeReportPeriod === 'diario') {
           const cashM = computeCashSummary('Matriz');
@@ -4738,7 +5522,7 @@
 
           box.innerHTML = `
             <div class="flex items-center justify-between">
-              <h3 class="text-sm font-bold text-stone-900">Reporte Diario · Operaciones, Arqueo y Lista de Despacho (${TODAY_STR})</h3>
+              <h3 class="text-sm font-bold text-stone-900">Reporte Diario · Operaciones, Arqueo y Lista de Despacho (${today})</h3>
               <span class="text-xs text-stone-500">${txs.length} registros</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4824,7 +5608,7 @@
           const projectedMonthNet = projectedMonthSales - Math.round(totalG * 1.28);
 
           box.innerHTML = `
-            <h3 class="text-sm font-bold text-stone-900">Reporte Mensual · Proyección de Flujo de Efectivo y Balance General (Noviembre 2026)</h3>
+            <h3 class="text-sm font-bold text-stone-900">Reporte Mensual · Proyección de Flujo de Efectivo y Balance General (${monthLabel})</h3>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
                 <p class="text-stone-500 font-semibold uppercase">Ventas Acumuladas Mes</p>
@@ -4868,9 +5652,12 @@
               body: JSON.stringify({ unit: activeReportUnit })
             });
             applyServerState(res.state);
-          } catch (err) { /* ignore */ }
+          } catch (err) {
+            showToast(`Error al consolidar cierre: ${err.message}`, 'error');
+            return;
+          }
         }
-        state.cierreLog.unshift({ date: TODAY_STR, time: nowStr, unit: activeReportUnit });
+        state.cierreLog.unshift({ date: getTodayStr(), time: nowStr, unit: activeReportUnit });
         saveState();
         showToast(`Cierre de jornada 00:00 consolidado para ${activeReportUnit} (${nowStr}).`, 'info');
       });
@@ -4886,7 +5673,7 @@
           t.financial_summary.total_venta,
           t.receipt_image_url
         ]);
-        const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+        const csv = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -5099,6 +5886,8 @@
         document.getElementById('del-origin-address').textContent = `Origen: ${origin} (${exactOriginAddr}) → Destino: ${ev.address}`;
         document.getElementById('del-client-email').value = ev.clientEmail || defaultEmailForClient(ev.client);
         document.getElementById('del-maps-link').href = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(exactOriginAddr)}&destination=${encodeURIComponent(ev.address)}`;
+        const a4Link = document.getElementById('del-a4-order-link');
+        if (a4Link) a4Link.href = `/delivery_order_a4.html?eventId=${encodeURIComponent(ev.id)}`;
 
         // Phone + WhatsApp 1-clic "Voy en camino"
         const phoneInp = document.getElementById('del-client-phone');
@@ -5546,12 +6335,13 @@ Muebles & Artesanías`
           ` : '';
 
           return `
-            <div class="card overflow-hidden flex flex-col" data-catalog-card-id="${it.id}">
-              <div class="relative h-48 bg-slate-900 overflow-hidden adg-zoomable-wrap" data-open-lightbox="${it.id}">
+            <div class="card overflow-hidden flex flex-col" data-catalog-card-id="${escapeHtml(it.id)}">
+              <div class="relative h-48 bg-slate-900 overflow-hidden adg-zoomable-wrap" data-open-lightbox="${escapeHtml(it.id)}">
                 <img src="${escapeHtml(it.image_url)}" alt="${escapeHtml(it.title)}" class="w-full h-full object-cover" />
-                <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
                   ${statusBadge}
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/70 text-slate-200 border border-white/15">${escapeHtml(it.category)}</span>
+                  ${it.sku ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-900/85 text-cyan-200 border border-cyan-400/35">${escapeHtml(it.sku)}</span>` : ''}
                 </div>
                 <span class="adg-zoom-pill">🔍 Ampliar / Comprar</span>
               </div>
@@ -5573,28 +6363,31 @@ Muebles & Artesanías`
 
                 <div class="space-y-2 pt-2 border-t border-white/10">
                   ${canReport && it.folder_status === 'Disponible' ? `
-                    <button type="button" data-cat-report="${it.id}" class="btn-cat-report btn-neon w-full py-2 text-xs inline-flex items-center justify-center gap-1.5">
+                    <button type="button" data-cat-report="${escapeHtml(it.id)}" class="btn-cat-report btn-neon w-full py-2 text-xs inline-flex items-center justify-center gap-1.5">
                       <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
                       Reportar Venta / Apartado + Nota
                     </button>
                   ` : ''}
                   ${canReport && it.folder_status === 'Apartado' ? `
                     <div class="grid grid-cols-2 gap-2">
-                      <button type="button" data-cat-abono="${it.id}" class="btn-cat-abono btn-neon py-1.5 text-[11px]">💰 + Abono</button>
+                      <button type="button" data-cat-abono="${escapeHtml(it.id)}" class="btn-cat-abono btn-neon py-1.5 text-[11px]">💰 + Abono</button>
                       <a href="https://wa.me/${escapeHtml((it.layaway_phone || '').replace(/\D/g, '').length === 10 ? '52' + (it.layaway_phone || '').replace(/\D/g, '') : (it.layaway_phone || '').replace(/\D/g, ''))}?text=${encodeURIComponent(`Hola ${it.layaway_client || ''}, le recordamos su apartado (${it.layaway_note_no || it.id}: ${it.title}) en A.D.G. Muebles & Artesanías. Saldo pendiente: ${fmtMoney(Math.max(0, it.price - (it.layaway_deposit || 0)))}. Vence el ${it.layaway_due_date || ''}.`)}" target="_blank" rel="noopener noreferrer" class="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold text-center">💬 WhatsApp</a>
                     </div>
                   ` : ''}
                   ${canLiberar && it.folder_status === 'Apartado' ? `
-                    <button type="button" data-cat-liberar="${it.id}" class="btn-cat-liberar btn-secondary w-full py-1.5 rounded-xl text-xs font-semibold">
+                    <button type="button" data-cat-liberar="${escapeHtml(it.id)}" class="btn-cat-liberar btn-secondary w-full py-1.5 rounded-xl text-xs font-semibold">
                       ↩ Liberar Apartado a Disponible
                     </button>
                   ` : ''}
                   ${canEditPhotos ? `
-                    <div class="grid grid-cols-2 gap-2">
-                      <button type="button" data-cat-replace="${it.id}" class="btn-cat-replace btn-secondary py-1.5 rounded-lg text-[11px] font-semibold">
-                        🔄 Reemplazar Foto
+                    <div class="grid grid-cols-3 gap-1.5">
+                      <button type="button" data-cat-edit="${escapeHtml(it.id)}" class="btn-cat-edit py-1.5 rounded-lg text-[11px] font-bold bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-200">
+                        ✏️ Editar
                       </button>
-                      <button type="button" data-cat-delete="${it.id}" class="btn-cat-delete py-1.5 rounded-lg text-[11px] font-semibold bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300">
+                      <button type="button" data-cat-replace="${escapeHtml(it.id)}" class="btn-cat-replace btn-secondary py-1.5 rounded-lg text-[11px] font-semibold">
+                        🔄 Foto
+                      </button>
+                      <button type="button" data-cat-delete="${escapeHtml(it.id)}" class="btn-cat-delete py-1.5 rounded-lg text-[11px] font-semibold bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300">
                         🗑️ Eliminar
                       </button>
                     </div>
@@ -5609,6 +6402,9 @@ Muebles & Artesanías`
 
         grid.querySelectorAll('.btn-cat-report').forEach((btn) => {
           btn.addEventListener('click', () => openCatalogReportModal(btn.dataset.catReport));
+        });
+        grid.querySelectorAll('.btn-cat-edit').forEach((btn) => {
+          btn.addEventListener('click', () => openCatalogEditModal(btn.dataset.catEdit));
         });
         grid.querySelectorAll('.btn-cat-abono').forEach((btn) => {
           btn.addEventListener('click', () => openAbonoModal(btn.dataset.catAbono));
@@ -5653,8 +6449,8 @@ Muebles & Artesanías`
       function openCatalogReportModal(itemId) {
         const item = (state.catalogItems || []).find((i) => i.id === itemId);
         if (!item) return;
-        const today = new Date().toISOString().slice(0, 10);
-        const due = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+        const today = getClientTlaxcalaDateStr(0);
+        const due = getClientTlaxcalaDateStr(30);
 
         document.getElementById('cat-rep-item-id').value = item.id;
         document.getElementById('cat-rep-img').src = item.image_url;
@@ -5666,6 +6462,7 @@ Muebles & Artesanías`
         document.getElementById('cat-rep-unit').value = currentUser.unit === 'Sucursal' ? 'Sucursal' : 'Matriz';
         document.getElementById('cat-rep-note-no').value = `Nota ${Math.floor(100 + Math.random() * 899)}`;
         document.getElementById('cat-rep-client').value = '';
+        if (document.getElementById('cat-rep-phone')) document.getElementById('cat-rep-phone').value = '';
         document.getElementById('cat-rep-total').value = item.price;
         document.getElementById('cat-rep-deposit').value = Math.round(item.price * 0.3);
         document.getElementById('cat-rep-layaway-date').value = today;
@@ -5755,6 +6552,98 @@ Muebles & Artesanías`
         }
       });
 
+      // Gap #1: Edit Existing Catalog Item (Admin / Dueño / Desarrollador)
+      let catSkuSearchTimer = null;
+      let catSkuMatchesCache = [];
+      async function refreshCatalogSkuDatalist(q) {
+        const dl = document.getElementById('cat-sku-datalist');
+        if (!dl || !q || q.trim().length < 2) return;
+        try {
+          const res = await apiCall(`/api/price-list/search?q=${encodeURIComponent(q.trim())}`);
+          const list = Array.isArray(res.items) ? res.items : [];
+          catSkuMatchesCache = list;
+          dl.innerHTML = list.slice(0, 20).map((p) =>
+            `<option value="${escapeHtml(p.clave)}">${escapeHtml(p.nombre)} · ${fmtMoney(p.precio)}</option>`
+          ).join('');
+        } catch (_) {}
+      }
+
+      ['cat-edit-sku', 'cat-add-sku'].forEach((id) => {
+        const inp = document.getElementById(id);
+        if (!inp) return;
+        inp.addEventListener('input', () => {
+          const val = inp.value.trim();
+          const hit = catSkuMatchesCache.find((p) => String(p.clave || '').toUpperCase() === val.toUpperCase());
+          if (hit) {
+            const priceId = id === 'cat-edit-sku' ? 'cat-edit-price' : 'cat-add-price';
+            const pEl = document.getElementById(priceId);
+            if (pEl && Number(hit.precio) > 0 && (!Number(pEl.value) || id === 'cat-add-sku')) {
+              pEl.value = hit.precio;
+            }
+            return;
+          }
+          clearTimeout(catSkuSearchTimer);
+          catSkuSearchTimer = setTimeout(() => refreshCatalogSkuDatalist(val), 250);
+        });
+      });
+
+      function openCatalogEditModal(itemId) {
+        const item = (state.catalogItems || []).find((i) => i.id === itemId);
+        if (!item) return;
+        document.getElementById('cat-edit-id').value = item.id;
+        document.getElementById('cat-edit-title').value = item.title || '';
+        document.getElementById('cat-edit-sku').value = item.sku || '';
+        document.getElementById('cat-edit-category').value = item.category || 'Muebles';
+        document.getElementById('cat-edit-price').value = Number(item.price) || 0;
+        document.getElementById('cat-edit-stock-m').value = Number(item.stock_matriz) || 0;
+        document.getElementById('cat-edit-stock-s').value = Number(item.stock_sucursal) || 0;
+        document.getElementById('cat-edit-stock-b').value = Number(item.stock_bodega) || 0;
+        document.getElementById('cat-edit-stock-t').value = Number(item.stock_tlaloc) || 0;
+        document.getElementById('cat-edit-pickup').value = item.pickup_location || 'Matriz';
+        document.getElementById('cat-edit-status').value = item.folder_status || 'Disponible';
+        document.getElementById('cat-edit-desc').value = item.description || '';
+        document.getElementById('catalog-edit-modal').classList.remove('hidden');
+        lucide.createIcons();
+      }
+
+      document.getElementById('btn-close-cat-edit')?.addEventListener('click', () => document.getElementById('catalog-edit-modal').classList.add('hidden'));
+      document.getElementById('btn-cancel-cat-edit')?.addEventListener('click', () => document.getElementById('catalog-edit-modal').classList.add('hidden'));
+
+      document.getElementById('catalog-edit-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const itemId = document.getElementById('cat-edit-id').value.trim();
+        if (!itemId) return;
+        const saveBtn = document.getElementById('btn-save-cat-edit');
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+          const payload = {
+            title: document.getElementById('cat-edit-title').value.trim(),
+            sku: document.getElementById('cat-edit-sku').value.trim(),
+            category: document.getElementById('cat-edit-category').value.trim(),
+            price: Number(document.getElementById('cat-edit-price').value) || 0,
+            stock_matriz: Math.max(0, Number(document.getElementById('cat-edit-stock-m').value) || 0),
+            stock_sucursal: Math.max(0, Number(document.getElementById('cat-edit-stock-s').value) || 0),
+            stock_bodega: Math.max(0, Number(document.getElementById('cat-edit-stock-b').value) || 0),
+            stock_tlaloc: Math.max(0, Number(document.getElementById('cat-edit-stock-t').value) || 0),
+            pickup_location: document.getElementById('cat-edit-pickup').value,
+            folder_status: document.getElementById('cat-edit-status').value,
+            description: document.getElementById('cat-edit-desc').value.trim()
+          };
+          const res = await apiCall(`/api/catalog/${encodeURIComponent(itemId)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          document.getElementById('catalog-edit-modal').classList.add('hidden');
+          if (payload.folder_status) activeCatalogFolder = payload.folder_status;
+          applyServerState(res.state);
+          showToast('✅ Artículo actualizado en el Catálogo Digital y reflejado al público en vivo.');
+        } catch (err) {
+          showToast(`Error al actualizar catálogo: ${err.message}`, 'error');
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+
       // Add Catalog Item (Admin / Dueño / Desarrollador)
       document.getElementById('btn-open-add-catalog')?.addEventListener('click', () => {
         document.getElementById('catalog-add-form').reset();
@@ -5767,10 +6656,13 @@ Muebles & Artesanías`
         e.preventDefault();
         const fd = new FormData();
         fd.append('title', document.getElementById('cat-add-title').value.trim());
+        fd.append('sku', document.getElementById('cat-add-sku')?.value.trim() || '');
         fd.append('category', document.getElementById('cat-add-category').value.trim());
         fd.append('price', document.getElementById('cat-add-price').value);
         fd.append('stock_matriz', document.getElementById('cat-add-stock-m').value);
         fd.append('stock_sucursal', document.getElementById('cat-add-stock-s').value);
+        fd.append('stock_bodega', document.getElementById('cat-add-stock-b')?.value || '0');
+        fd.append('stock_tlaloc', document.getElementById('cat-add-stock-t')?.value || '0');
         fd.append('description', document.getElementById('cat-add-desc').value.trim());
         const photo = document.getElementById('cat-add-photo').files?.[0];
         if (photo) fd.append('foto', photo);
@@ -6207,17 +7099,134 @@ Muebles & Artesanías`
 
       function setOcrSubMode(mode) {
         const isStudio = mode === 'studio' && verificarAccesoChofer(currentUser, 'estudioFotografico');
+        const isOrder = mode === 'delivery_order';
+        const isOcr = !isStudio && !isOrder;
         document.getElementById('ocr-studio-panel')?.classList.toggle('hidden', !isStudio);
-        document.getElementById('ocr-notes-panel')?.classList.toggle('hidden', isStudio);
+        document.getElementById('ocr-delivery-order-panel')?.classList.toggle('hidden', !isOrder);
+        document.getElementById('ocr-notes-panel')?.classList.toggle('hidden', !isOcr);
+        const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition';
+        const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
         const bOcr = document.getElementById('btn-mode-ocr');
         const bStu = document.getElementById('btn-mode-studio');
-        if (bOcr) bOcr.className = !isStudio ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition' : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
-        if (bStu) bStu.className = isStudio ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition' : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
+        const bOrd = document.getElementById('btn-mode-delivery-order');
+        if (bOcr) bOcr.className = isOcr ? activeCls : idleCls;
+        if (bStu) bStu.className = isStudio ? activeCls : idleCls;
+        if (bOrd) bOrd.className = isOrder ? activeCls : idleCls;
         if (isStudio) initStudioWorkspace();
+        if (isOrder) loadRecentDeliveryOrders();
       }
 
       document.getElementById('btn-mode-ocr')?.addEventListener('click', () => setOcrSubMode('ocr'));
       document.getElementById('btn-mode-studio')?.addEventListener('click', () => setOcrSubMode('studio'));
+      document.getElementById('btn-mode-delivery-order')?.addEventListener('click', () => setOcrSubMode('delivery_order'));
+
+      function renderDeliveryOrderResult(res) {
+        const box = document.getElementById('ord-result-box');
+        if (!box || !res || !res.order) return;
+        const ord = res.order;
+        const loc = res.location || {};
+        const cal = res.calendar || {};
+        const fin = ord.financials || {};
+        const audit = ord.audit || {};
+        const a4Url = res.a4_url || (res.id ? `/delivery_order_a4.html?orderId=${encodeURIComponent(res.id)}` : '/delivery_order_a4.html');
+        try { sessionStorage.setItem('adg_last_delivery_order', JSON.stringify(res)); } catch (_) {}
+
+        const auditHtml = audit.discrepancy_alert
+          ? `<div class="p-3 rounded-xl bg-rose-500/20 border border-rose-400/60 text-rose-200 font-bold">⚠️ ALERTA AUDITORÍA MATEMÁTICA: ${escapeHtml(audit.discrepancy_alert)}</div>`
+          : `<div class="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-semibold">✅ Auditoría Matemática Aprobada · Suma verificada: ${fmtMoney(audit.audited_grand_total)} · Saldo: ${fmtMoney(audit.audited_balance_due)}</div>`;
+
+        const calHtml = cal.synced && cal.html_link
+          ? `<a href="${escapeHtml(cal.html_link)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold hover:bg-emerald-500/30">📅 Ver en ${escapeHtml(cal.calendar_name || 'Google Calendar')} ↗</a>`
+          : `<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-800 border border-white/10 text-slate-300">📅 ${escapeHtml(cal.calendar_name || 'Calendar')}: ${escapeHtml(cal.reason || cal.error || 'No sincronizado')}</span>`;
+
+        box.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">${escapeHtml(ord.store_id || 'MATRIZ')}</span>
+              <strong class="text-sm text-white">Nota ${escapeHtml(ord.folio)} · ${escapeHtml(ord.customer?.name || 'Cliente')}</strong>
+            </div>
+            <span class="text-amber-300 font-bold">Entrega: ${escapeHtml(ord.delivery_date || '-')}</span>
+          </div>
+          ${auditHtml}
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/10"><div class="text-[10px] text-slate-400">Total Nota</div><div class="text-sm font-bold text-white">${fmtMoney(fin.grand_total)}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/10"><div class="text-[10px] text-slate-400">A Cuenta</div><div class="text-sm font-bold text-emerald-300">${fmtMoney(fin.deposit_paid)}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/10"><div class="text-[10px] text-slate-400">Saldo Restante</div><div class="text-sm font-bold text-amber-300">${fmtMoney(fin.balance_due)}</div></div>
+          </div>
+          <div class="space-y-1 text-slate-200">
+            <div><strong>Dirección:</strong> ${escapeHtml(loc.formatted_address || ord.customer?.raw_address || 'Por confirmar')}${loc.coordinates ? ` <span class="text-[10px] text-emerald-300 font-mono">(${Number(loc.coordinates.lat).toFixed(5)}, ${Number(loc.coordinates.lng).toFixed(5)})</span>` : ''}</div>
+            <div><strong>Teléfonos:</strong> ${escapeHtml((ord.customer?.phones || []).join(' / ') || 'Por confirmar')}</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <a href="${escapeHtml(loc.google_maps_url || '#')}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-500/20 border border-blue-400/40 text-blue-200 font-bold hover:bg-blue-500/30">📍 Google Maps ↗</a>
+            <a href="${escapeHtml(loc.apple_maps_url || '#')}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-slate-700/80 border border-white/20 text-white font-bold hover:bg-slate-700">🍎 Apple Maps (iPhone) ↗</a>
+            ${calHtml}
+          </div>
+          <div class="pt-2 border-t border-white/10">
+            <a href="${escapeHtml(a4Url)}" target="_blank" class="btn-neon w-full py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-2">
+              🖨️ Abrir Orden de Entrega A4 con Firma Táctil y PDF ↗
+            </a>
+          </div>
+        `;
+      }
+
+      async function loadRecentDeliveryOrders() {
+        const listEl = document.getElementById('ord-recent-list');
+        if (!listEl) return;
+        try {
+          const res = await apiCall('/api/orders?limit=20');
+          const orders = Array.isArray(res.orders) ? res.orders : [];
+          if (!orders.length) {
+            listEl.innerHTML = '<p class="text-slate-400">Aún no has procesado órdenes A4. Sube la foto de una nota a la izquierda.</p>';
+            return;
+          }
+          listEl.innerHTML = orders.map((o) => `
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">Nota ${escapeHtml(o.folio)} · ${escapeHtml(o.customer_name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200">${escapeHtml(o.store_id)}</span>${o.audit_valid ? '' : ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200">⚠️ Auditoría</span>'}</div>
+                <div class="text-[11px] text-slate-400">Entrega: ${escapeHtml(o.delivery_date || '-')} · Saldo: <strong class="text-amber-300">${fmtMoney(o.order?.financials?.balance_due || 0)}</strong>${o.client_signature ? ' · ✍️ Firmada' : ''}</div>
+              </div>
+              <a href="${escapeHtml(o.a4_url || ('/delivery_order_a4.html?orderId=' + encodeURIComponent(o.id)))}" target="_blank" class="btn-secondary px-3 py-1.5 rounded-lg text-[11px] font-bold border border-cyan-400/40 text-cyan-200 shrink-0">📄 Abrir A4 PDF</a>
+            </div>
+          `).join('');
+        } catch (err) {
+          listEl.innerHTML = `<p class="text-rose-400">${escapeHtml(err.message)}</p>`;
+        }
+      }
+
+      document.getElementById('btn-refresh-delivery-orders')?.addEventListener('click', loadRecentDeliveryOrders);
+
+      document.getElementById('delivery-order-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fileInp = document.getElementById('ord-note-file');
+        const file = fileInp?.files?.[0];
+        if (!file) {
+          showToast('Selecciona o toma una foto de la nota de venta.', 'error');
+          return;
+        }
+        const btn = document.getElementById('btn-process-delivery-order');
+        const box = document.getElementById('ord-result-box');
+        if (btn) btn.disabled = true;
+        if (box) box.innerHTML = '<p class="text-cyan-300 font-semibold">⏳ Ejecutando pipeline completo: 1) Gemini Vision OCR + Auditoría Matemática → 2) Google Maps/Apple Maps → 3) Google Calendar → 4) Orden A4...</p>';
+        try {
+          const fd = new FormData();
+          fd.append('noteImage', file);
+          const storeOv = document.getElementById('ord-store-override')?.value || '';
+          if (storeOv) fd.append('store_id', storeOv);
+          fd.append('schedule_calendar', document.getElementById('ord-sched-calendar')?.checked ? 'true' : 'false');
+          fd.append('sync_erp_calendar', document.getElementById('ord-sync-erp')?.checked ? 'true' : 'false');
+          const res = await apiCall('/api/orders/process-note', { method: 'POST', body: fd });
+          renderDeliveryOrderResult(res);
+          if (res.state) applyServerState(res.state);
+          loadRecentDeliveryOrders();
+          showToast(`✅ Nota ${res.order?.folio || ''} procesada (${res.order?.store_id || 'MATRIZ'}). Lista para Orden A4 PDF.`, 'success');
+        } catch (err) {
+          if (box) box.innerHTML = `<div class="p-3 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-200">❌ ${escapeHtml(err.message)}</div>`;
+          showToast(`Error procesando nota: ${err.message}`, 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
 
       async function refreshStudioSequence() {
         const dest = document.getElementById('st-dest-group')?.value || 'ADG MATRIZ';

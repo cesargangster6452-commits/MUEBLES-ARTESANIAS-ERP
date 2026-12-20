@@ -12,6 +12,40 @@
       .replace(/'/g, '&#39;');
   }
 
+  function sanitizeJarvisHtml(rawHtml) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = String(rawHtml == null ? '' : rawHtml);
+    const allowedTags = new Set(['STRONG', 'B', 'EM', 'I', 'BR', 'CODE', 'SPAN', 'A', 'P', 'UL', 'LI']);
+    const walk = (node) => {
+      for (const child of [...node.childNodes]) {
+        if (child.nodeType === 1) {
+          const tag = child.tagName.toUpperCase();
+          if (!allowedTags.has(tag)) {
+            const txt = document.createTextNode(child.textContent || '');
+            node.replaceChild(txt, child);
+            continue;
+          }
+          for (const attr of [...child.attributes]) {
+            const name = attr.name.toLowerCase();
+            if (tag === 'A' && name === 'href') {
+              const val = String(attr.value || '').trim();
+              if (!/^https?:\/\//i.test(val)) child.removeAttribute(attr.name);
+            } else if (tag === 'A' && (name === 'target' || name === 'rel')) {
+              // safe link attributes
+            } else if (name === 'class') {
+              // safe styling classes
+            } else {
+              child.removeAttribute(attr.name);
+            }
+          }
+          walk(child);
+        }
+      }
+    };
+    walk(tmp);
+    return tmp.innerHTML;
+  }
+
   const DEFAULT_JARVIS_WELCOME = {
     who: 'jarvis',
     text: 'Listo, César. Estoy conectado en vivo a SQLite (Matriz, Sucursal Centro, Bodega Atotonilco y Taller MSF Tlaloc), tus <strong>651 precios ADG</strong>, tus <strong>7+ Agentes 24/7</strong> y tus vidrios en existencia. Toda acción de escritura o dinero pedirá <strong>Confirmación de 2 pasos</strong>.'
@@ -100,7 +134,7 @@
       <!-- Sub-navegación Modo Dueño -->
       <div class="flex items-center gap-2 overflow-x-auto pb-1">
         <button type="button" data-own-sub="command" class="own-sub-btn btn-neon min-h-[42px] px-3.5 py-2 text-xs whitespace-nowrap">⚡ Command Center</button>
-        <button type="button" data-own-sub="agents" id="own-tab-agents-btn" class="own-sub-btn btn-secondary min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap">🧠 Agentes 24/7 (<span id="own-agents-count-badge">7</span>)</button>
+        <button type="button" data-own-sub="agents" id="own-tab-agents-btn" class="own-sub-btn btn-secondary min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap">🧠 Agentes 24/7 (<span id="own-agents-count-badge">11</span>)</button>
         <button type="button" data-own-sub="jarvis" class="own-sub-btn btn-secondary min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap">🤖 Jarvis ADG v2</button>
         <button type="button" data-own-sub="batch" class="own-sub-btn btn-secondary min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap">📒 Escáner Libreta (Batch)</button>
         <button type="button" data-own-sub="sim" class="own-sub-btn btn-secondary min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap">🧮 Simulador &amp; 651 Precios</button>
@@ -327,12 +361,12 @@
         </div>
       </div>
 
-      <!-- SUB 5: ESTUDIO DE AGENTES AUTÓNOMOS 24/7 (7 INTEGRADOS + 3 COPILOTOS DE PERFIL + PERSONALIZADOS CRUD) -->
+      <!-- SUB 5: ESTUDIO DE AGENTES AUTÓNOMOS 24/7 (7 INTEGRADOS + VENDEDOR PÚBLICO IA + 3 COPILOTOS DE PERFIL + PERSONALIZADOS CRUD) -->
       <div id="own-panel-agents" class="hidden space-y-5">
         <div class="card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h3 class="text-sm sm:text-base font-bold text-white">🧠 Estudio de Agentes 24/7 · <span id="own-agents-title-count">10</span> Agentes Especializados (Hora Tlaxcala)</h3>
-            <p class="text-xs text-slate-400">Edita en vivo horarios, prompts de Gemini, umbrales, IA activa y canales de los 7 agentes operativos, los 3 copilotos de perfil (Administradora, Matriz, Chofer David) y tus agentes personalizados. Precios, descuentos y dinero siempre requieren tu confirmación manual.</p>
+            <h3 class="text-sm sm:text-base font-bold text-white">🧠 Estudio de Agentes 24/7 · <span id="own-agents-title-count">11</span> Agentes Especializados (Hora Tlaxcala)</h3>
+            <p class="text-xs text-slate-400">Edita en vivo horarios, prompts de Gemini, umbrales, IA activa y canales de los 7 agentes operativos, el Vendedor Público IA (Catálogo Digital), los 3 copilotos de perfil (Administradora, Matriz, Chofer David) y tus agentes personalizados. Precios, descuentos y dinero siempre requieren tu confirmación manual.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             <button type="button" id="own-btn-new-agent" class="btn-secondary min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold border border-cyan-400/40 text-cyan-200">+ Crear Agente Personalizado</button>
@@ -437,7 +471,41 @@
             <option value="perfil_admin">Copiloto Lic. Administradora</option>
             <option value="perfil_matriz">Copiloto Vendedora Matriz</option>
             <option value="perfil_chofer">Copiloto Chofer David</option>
+            <option value="public_advisor">Vendedor Público IA (Catálogo Digital)</option>
           </select>
+        </div>
+
+        <div id="own-pub-fields-wrap" class="hidden p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-400/35 space-y-3 text-xs">
+          <div class="font-bold text-cyan-300">🛍️ Configuración en Vivo · Vendedor Público IA (Catálogo Digital)</div>
+          <div>
+            <label class="block text-slate-200 font-semibold mb-1">Mensaje de Bienvenida Público</label>
+            <textarea id="own-pub-welcome" rows="2" placeholder="Consulta nuestros 651 Precios de Tienda oficiales, aparta con 30% o visualiza un mueble en tu habitación." class="w-full px-3 py-2 text-base sm:text-xs rounded-xl bg-slate-950 border border-white/15 text-white"></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-slate-200 font-semibold mb-1">% Apartado Público</label>
+              <input id="own-pub-layaway-pct" type="number" min="5" max="90" value="30" class="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-bold" />
+            </div>
+            <div>
+              <label class="block text-slate-200 font-semibold mb-1">WhatsApp Comercial</label>
+              <input id="own-pub-whatsapp" type="text" placeholder="522411234567" class="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-mono" />
+            </div>
+            <div>
+              <label class="block text-slate-200 font-semibold mb-1">Máx. Recomendaciones</label>
+              <input id="own-pub-max-recs" type="number" min="1" max="12" value="6" class="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-950 border border-white/15 text-white font-bold" />
+            </div>
+          </div>
+          <label class="inline-flex items-center gap-2 font-semibold text-emerald-300">
+            <input id="own-pub-try-in-room" type="checkbox" checked /> 🏠 Activar "Pruébalo en tu Sala" (Try-in-Room) en el catálogo público
+          </label>
+          <div class="pt-2 border-t border-white/10 space-y-1.5">
+            <label class="block text-[11px] font-semibold text-slate-300">🧪 Probar consulta en vivo como cliente</label>
+            <div class="flex gap-2">
+              <input id="own-pub-test-q" type="text" placeholder="Ej: Busco Buffet Carla Melamina" class="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-950 border border-white/15 text-white text-xs" />
+              <button type="button" id="own-pub-test-btn" class="btn-secondary min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold">Probar</button>
+            </div>
+            <div id="own-pub-test-out" class="hidden p-2.5 rounded-lg bg-slate-950 border border-white/10 text-[11px] text-slate-200"></div>
+          </div>
         </div>
 
         <div class="text-xs">
@@ -447,8 +515,8 @@
 
         <div class="text-xs">
           <label class="block text-slate-300 font-semibold mb-1">Umbrales / Parámetros (JSON opcional)</label>
-          <textarea id="own-ag-thresholds" rows="2" placeholder='{"priceToleranceMxn": 50}' class="w-full px-3 py-2 font-mono text-xs rounded-xl bg-slate-950 border border-white/15 text-cyan-200"></textarea>
-          <p class="text-[11px] text-slate-400 mt-1">Ej: <code>{"maxVolM3": 14.5, "minKmPerLiter": 7.5}</code> o <code>{"priceToleranceMxn": 50}</code></p>
+          <textarea id="own-ag-thresholds" rows="2" placeholder='{"priceToleranceMxn": 0}' class="w-full px-3 py-2 font-mono text-xs rounded-xl bg-slate-950 border border-white/15 text-cyan-200"></textarea>
+          <p class="text-[11px] text-slate-400 mt-1">Ej: <code>{"maxVolM3": 14.5, "minKmPerLiter": 7.5}</code> o <code>{"priceToleranceMxn": 0}</code></p>
         </div>
 
         <div class="text-xs space-y-2">
@@ -476,6 +544,28 @@
     document.getElementById('own-ag-modal-close').addEventListener('click', closeModal);
     document.getElementById('own-ag-cancel').addEventListener('click', closeModal);
     modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeModal(); });
+
+    document.getElementById('own-pub-test-btn')?.addEventListener('click', async () => {
+      const q = (document.getElementById('own-pub-test-q')?.value || '').trim() || 'Buffet Carla Melamina';
+      const out = document.getElementById('own-pub-test-out');
+      if (!out) return;
+      out.classList.remove('hidden');
+      out.textContent = '⏳ Probando respuesta en vivo del Vendedor Público IA...';
+      try {
+        const r = await fetch('/api/public/ai-advisor', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q })
+        });
+        const data = await r.json();
+        const recs = Array.isArray(data.recommendations) ? data.recommendations : [];
+        out.innerHTML = `<div class="text-white font-semibold">${esc(data.reply || '')}</div>` +
+          (recs.length ? `<div class="mt-1 text-cyan-300">${recs.slice(0, 3).map((x) => `${esc(x.clave)} (${esc(mxn(x.precio))} · Aparta ${x.layawayPct || 30}%: ${esc(mxn(x.layawayDeposit || x.layaway30))})`).join(' | ')}</div>` : '');
+      } catch (err) {
+        out.textContent = `Error: ${err.message}`;
+      }
+    });
 
     document.getElementById('own-agent-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -493,6 +583,16 @@
           toast(`JSON inválido en Umbrales: ${parseErr.message}`, 'error');
           return;
         }
+      }
+      if (id === 'public_advisor') {
+        parsedThresholds = {
+          ...parsedThresholds,
+          welcomeMessage: (document.getElementById('own-pub-welcome')?.value || '').trim(),
+          layawayPct: Math.min(90, Math.max(5, Number(document.getElementById('own-pub-layaway-pct')?.value) || 30)),
+          whatsappPhone: (document.getElementById('own-pub-whatsapp')?.value || '').replace(/\D/g, ''),
+          maxRecommendations: Math.min(12, Math.max(1, Number(document.getElementById('own-pub-max-recs')?.value) || 6)),
+          enableTryInRoom: !!document.getElementById('own-pub-try-in-room')?.checked
+        };
       }
       const payload = {
         icon: document.getElementById('own-ag-icon').value.trim() || '🤖',
@@ -518,6 +618,7 @@
           ? await api(`/api/agents/${encodeURIComponent(id)}/config`, { method: 'PUT', body: JSON.stringify(payload) })
           : await api('/api/agents', { method: 'POST', body: JSON.stringify(payload) });
         renderAgents(res);
+        if (id === 'public_advisor') window.ADG_PUBLIC_AI?.refreshConfig?.();
         closeModal();
         toast(id ? '✅ Configuración de agente actualizada en vivo.' : '✅ Agente personalizado creado y programado en hora Tlaxcala.', 'success');
       } catch (err) {
@@ -532,6 +633,7 @@
     mountAgentEditorModal();
     const modal = document.getElementById('own-agent-modal');
     const isEdit = !!agent;
+    const isPub = isEdit && agent.agent_id === 'public_advisor';
     document.getElementById('own-ag-modal-title').textContent = isEdit ? `⚙️ Editar: ${agent.name}` : '➕ Crear Agente Personalizado';
     document.getElementById('own-ag-id').value = isEdit ? agent.agent_id : '';
     document.getElementById('own-ag-icon').value = isEdit ? (agent.icon || '🤖') : '🎯';
@@ -543,8 +645,29 @@
     document.getElementById('own-ag-scope').value = isEdit ? (agent.data_scope || 'custom') : 'custom';
     document.getElementById('own-ag-scope-wrap').classList.toggle('hidden', isEdit && !agent.is_custom);
     document.getElementById('own-ag-prompt').value = isEdit ? (agent.system_prompt || '') : '';
-    document.getElementById('own-ag-thresholds').value = isEdit ? JSON.stringify(agent.thresholds || {}, null, 0) : '{}';
+    const thr = (isEdit && agent.thresholds) || {};
+    document.getElementById('own-ag-thresholds').value = isEdit ? JSON.stringify(thr, null, 0) : '{}';
     document.getElementById('own-ag-ai-enabled').checked = isEdit ? agent.ai_enabled !== false : true;
+
+    const pubWrap = document.getElementById('own-pub-fields-wrap');
+    if (pubWrap) {
+      pubWrap.classList.toggle('hidden', !isPub);
+      if (isPub) {
+        const wEl = document.getElementById('own-pub-welcome');
+        const pEl = document.getElementById('own-pub-layaway-pct');
+        const waEl = document.getElementById('own-pub-whatsapp');
+        const mrEl = document.getElementById('own-pub-max-recs');
+        const tryEl = document.getElementById('own-pub-try-in-room');
+        const outEl = document.getElementById('own-pub-test-out');
+        if (wEl) wEl.value = thr.welcomeMessage || 'Consulta nuestros 651 Precios de Tienda oficiales, aparta con 30% o visualiza un mueble en tu habitación.';
+        if (pEl) pEl.value = Number(thr.layawayPct) || 30;
+        if (waEl) waEl.value = thr.whatsappPhone || '';
+        if (mrEl) mrEl.value = Number(thr.maxRecommendations) || 6;
+        if (tryEl) tryEl.checked = thr.enableTryInRoom !== false;
+        if (outEl) { outEl.classList.add('hidden'); outEl.innerHTML = ''; }
+      }
+    }
+
     const ch = (isEdit && agent.channels) || { push: true, email: false, decisions: true, whatsapp: false };
     document.getElementById('own-ag-ch-push').checked = !!ch.push;
     document.getElementById('own-ag-ch-email').checked = !!ch.email;
@@ -699,6 +822,12 @@
         } else if (type === 'edit_price') {
           switchOwnerSubTab('command');
           toast(`Revisa la tarjeta de precio para ${payload.clave || ''} en Decisiones Pendientes.`, 'info');
+        } else if (type === 'edit_agent') {
+          const targetId = payload.agent_id || payload.agentId || 'public_advisor';
+          const ag = (lastAgentsData.agents || []).find((a) => a.agent_id === targetId);
+          if (ag) openAgentModal(ag);
+        } else if (type === 'open_catalog') {
+          bridge()?.switchTab?.('catalogs');
         } else if (type === 'open_replenishments') {
           bridge()?.switchTab?.('admin_exec');
         } else if (type === 'open_matriz') {
@@ -721,9 +850,10 @@
           method: 'POST',
           body: JSON.stringify({
             unit: ownerUnit === 'Matriz' ? 'Matriz' : 'Sucursal',
+            summaryUnit: ownerUnit,
             amount: 21380,
             cost: 13800,
-            title: 'MES-09CAR · Comedor Carla CON 6 Sillas',
+            title: 'COM-N-107 · Comedor Carla CON 6 Sillas',
             method: 'Transferencia'
           })
         });
@@ -743,7 +873,7 @@
         const decId = resBtn.dataset.decId;
         const card = resBtn.closest('[data-dec-card]');
         const priceInp = card?.querySelector('.own-dec-new-price');
-        const bodyObj = priceInp ? { newPrice: Number(priceInp.value) || 0 } : {};
+        const bodyObj = priceInp ? { newPrice: Number(priceInp.value) || 0, summaryUnit: ownerUnit } : { summaryUnit: ownerUnit };
         resBtn.disabled = true;
         try {
           const res = await api(`/api/owner/decisions/${encodeURIComponent(decId)}/resolve`, {
@@ -767,7 +897,7 @@
         try {
           const res = await api(`/api/owner/decisions/${encodeURIComponent(decId)}/reject`, {
             method: 'POST',
-            body: JSON.stringify({ reason: 'Rechazada por el dueño desde Command Center' })
+            body: JSON.stringify({ reason: 'Rechazada por el dueño desde Command Center', summaryUnit: ownerUnit })
           });
           if (res.state && bridge()?.applyServerState) bridge().applyServerState(res.state);
           renderSummary(res.summary);
@@ -811,9 +941,9 @@
       try {
         const res = await api('/api/owner/jarvis/confirm', {
           method: 'POST',
-          body: JSON.stringify({ actionId, confirm })
+          body: JSON.stringify({ actionId, confirm, unit: ownerUnit })
         });
-        if (Array.isArray(res.history)) jarvisHistory = res.history;
+        if (Array.isArray(res.history)) jarvisHistory = [DEFAULT_JARVIS_WELCOME, ...res.history];
         renderJarvis();
         if (res.summary) renderSummary(res.summary);
         if (res.state && bridge()?.applyServerState) bridge().applyServerState(res.state);
@@ -996,7 +1126,10 @@
         btn.addEventListener('click', async () => {
           btn.disabled = true;
           try {
-            const r = await api(`/api/owner/payables/${encodeURIComponent(btn.dataset.payId)}/pay`, { method: 'PUT', body: '{}' });
+            const r = await api(`/api/owner/payables/${encodeURIComponent(btn.dataset.payId)}/pay`, {
+              method: 'PUT',
+              body: JSON.stringify({ summaryUnit: ownerUnit })
+            });
             renderSummary(r.summary);
             if (r.state && bridge()?.applyServerState) bridge().applyServerState(r.state);
             toast('Cuenta por pagar liquidada y registrada en gastos.', 'success');
@@ -1036,11 +1169,14 @@
   }
 
   async function loadJarvisHistory() {
+    renderJarvis();
     if (!jarvisLoaded) {
       try {
         const res = await api('/api/owner/jarvis/history');
         jarvisLoaded = true;
-        jarvisHistory = Array.isArray(res.history) && res.history.length ? res.history : [DEFAULT_JARVIS_WELCOME];
+        jarvisHistory = Array.isArray(res.history) && res.history.length
+          ? [DEFAULT_JARVIS_WELCOME, ...res.history]
+          : [DEFAULT_JARVIS_WELCOME];
       } catch (_) {}
     }
     renderJarvis();
@@ -1052,7 +1188,7 @@
     const list = jarvisHistory.length ? jarvisHistory : [DEFAULT_JARVIS_WELCOME];
     box.innerHTML = list.map((m) => {
       const isUser = m.who === 'user';
-      const bodyHtml = isUser ? esc(m.text) : (m.text || esc(m.raw || ''));
+      const bodyHtml = isUser ? esc(m.text) : sanitizeJarvisHtml(m.text || esc(m.raw || ''));
       const pa = m.pendingAction;
       const pendingControls = pa && m.actionStatus === 'pending'
         ? `<div class="mt-2.5 pt-2 border-t border-white/15 flex flex-wrap gap-2">
@@ -1084,7 +1220,7 @@
         body: JSON.stringify({ prompt, unit: ownerUnit })
       });
       if (Array.isArray(res.history) && res.history.length) {
-        jarvisHistory = res.history;
+        jarvisHistory = [DEFAULT_JARVIS_WELCOME, ...res.history];
       } else {
         jarvisHistory.push({ who: 'jarvis', text: res.reply, pendingAction: res.pendingAction, actionStatus: res.pendingAction ? 'pending' : '' });
       }
@@ -1174,10 +1310,12 @@
     try {
       const res = await api('/api/owner/ocr-batch/commit', {
         method: 'POST',
-        body: JSON.stringify({ unit, rows: batchRows })
+        body: JSON.stringify({ unit, summaryUnit: ownerUnit, rows: batchRows })
       });
       if (res.state && bridge()?.applyServerState) bridge().applyServerState(res.state);
       if (res.summary) renderSummary(res.summary);
+      batchRows = [];
+      renderEditableBatchRows();
       toast(`✅ ${res.inserted} movimientos inyectados a SQLite (${unit}).`, 'success');
     } catch (err) {
       if (commitBtn) commitBtn.disabled = false;
@@ -1271,6 +1409,7 @@
 
     const renderCard = (a, isRoleCopilot) => {
       const active = !!a.enabled;
+      const isPublicAdvisor = a.agent_id === 'public_advisor';
       const lastRun = a.last_run_at ? String(a.last_run_at).slice(0, 16).replace('T', ' ') : 'Sin ejecutar aún';
       const findings = Array.isArray(a.latest_findings) ? a.latest_findings : [];
       const details = Array.isArray(a.latest_details) ? a.latest_details : [];
@@ -1281,8 +1420,8 @@
         return `
           <div class="p-2 rounded-lg border ${sevBorder} flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <div class="font-bold text-white text-[11px] truncate">${esc(f.title)}</div>
-              <div class="text-[10px] text-slate-300 truncate">${esc(f.detail)}</div>
+              <div class="font-bold text-white text-[11px] break-words">${esc(f.title)}</div>
+              <div class="text-[10px] text-slate-300 break-words">${esc(f.detail)}</div>
             </div>
             ${f.actionType ? `<button type="button" data-act-type="${esc(f.actionType)}" data-act-payload="${encPayload}" class="own-finding-act min-h-[32px] px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold shrink-0 cursor-pointer">${esc(f.actionLabel || 'Abrir')}</button>` : ''}
           </div>
@@ -1291,10 +1430,12 @@
 
       const roleTag = isRoleCopilot
         ? ` <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-400/30">${esc(ROLE_BADGES[a.agent_id] || 'Copiloto')}</span>`
+        : isPublicAdvisor
+        ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-200 border border-cyan-400/40">Catálogo Público 24/7</span>'
         : (a.is_custom ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-200">Custom</span>' : '');
 
       return `
-        <div class="card p-4 space-y-3 flex flex-col justify-between ${isRoleCopilot ? 'border-amber-400/25' : ''}">
+        <div class="card p-4 space-y-3 flex flex-col justify-between ${isRoleCopilot ? 'border-amber-400/25' : (isPublicAdvisor ? 'border-cyan-400/40' : '')}">
           <div class="space-y-2.5">
             <div class="flex items-start justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
@@ -1320,7 +1461,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
             <button type="button" data-agent-id="${esc(a.agent_id)}" class="own-agent-run btn-neon min-h-[36px] px-3 py-1 text-xs">▶ ${isRoleCopilot ? 'Probar' : 'Ejecutar'}</button>
-            <button type="button" data-agent-id="${esc(a.agent_id)}" class="own-agent-edit btn-secondary min-h-[36px] px-2.5 py-1 rounded-lg text-xs border border-cyan-400/35 text-cyan-200">⚙️ ${isRoleCopilot ? 'Editar Prompt / Reglas' : 'Editar'}</button>
+            <button type="button" data-agent-id="${esc(a.agent_id)}" class="own-agent-edit btn-secondary min-h-[36px] px-2.5 py-1 rounded-lg text-xs border border-cyan-400/35 text-cyan-200">⚙️ ${isRoleCopilot || isPublicAdvisor ? 'Editar Prompt / Reglas' : 'Editar'}</button>
             ${!isRoleCopilot ? `<button type="button" data-agent-id="${esc(a.agent_id)}" data-cur-mode="${esc(a.autonomy_mode)}" class="own-agent-mode btn-secondary min-h-[36px] px-2.5 py-1 rounded-lg text-xs">Modo: ${esc(a.autonomy_mode)}</button>` : ''}
             <button type="button" data-agent-id="${esc(a.agent_id)}" data-next-enabled="${active ? '0' : '1'}" class="own-agent-toggle btn-secondary min-h-[36px] px-2.5 py-1 rounded-lg text-xs">${active ? '⏸ Pausar' : '▶ Activar'}</button>
             ${a.is_custom ? `<button type="button" data-agent-id="${esc(a.agent_id)}" class="own-agent-delete min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-bold cursor-pointer">🗑️</button>` : ''}

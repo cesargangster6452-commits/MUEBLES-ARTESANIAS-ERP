@@ -1,10 +1,12 @@
 /* ==========================================================================
-   A.D.G. MUEBLES & ARTESANÍAS — CLIENT CATALOG, LIGHTBOX, CHECKOUT & UPLOAD
+   A.D.G. MUEBLES & ARTESANÍAS — CLIENT DIGITAL CATALOG, LIGHTBOX & CHECKOUT
    ========================================================================== */
 (function () {
   'use strict';
 
   let publicCatalogCache = [];
+  let publicLayawayPct = 30;
+  let publicWhatsapp = { Matriz: '', Sucursal: '', oficial: '' };
   let publicBranches = {
     Matriz: { name: 'Sucursal Matriz', address: 'Avenida Juárez esq. 2 de Abril, Apizaco, Tlaxcala' },
     Sucursal: { name: 'Sucursal Centro', address: 'Calle Xicohténcatl 701, Apizaco Centro, Tlaxcala' }
@@ -37,6 +39,15 @@
     return '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   }
 
+  function getTlaxcalaDateStr(offsetDays = 0) {
+    try {
+      const dt = new Date(Date.now() + offsetDays * 86400000);
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(dt);
+    } catch (_) {
+      return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
+    }
+  }
+
   function notifyToast(msg, type) {
     if (typeof window.showAdgToast === 'function') {
       window.showAdgToast(msg, type);
@@ -46,7 +57,7 @@
     if (!stack) {
       stack = document.createElement('div');
       stack.id = 'toast-container';
-      stack.className = 'fixed bottom-5 right-5 z-[100] space-y-2 max-w-sm';
+      stack.className = 'fixed bottom-5 right-5 z-[9900] space-y-2 max-w-sm';
       document.body.appendChild(stack);
     }
     const el = document.createElement('div');
@@ -175,6 +186,8 @@
       const data = await res.json();
       if (data && data.ok) {
         publicCatalogCache = data.items || [];
+        if (Number(data.layawayPct) >= 5) publicLayawayPct = Number(data.layawayPct);
+        if (data.whatsapp) publicWhatsapp = data.whatsapp;
         if (data.branches) publicBranches = data.branches;
         if (data.whatsapp) publicWhatsappNumbers = data.whatsapp;
       }
@@ -188,9 +201,11 @@
   function exitClientCatalogMode() {
     isClientCatalogMode = false;
     document.getElementById('adg-client-catalog-view')?.classList.add('hidden');
-    const appHeader = document.getElementById('app-header');
-    const isLoggedIn = appHeader && !appHeader.classList.contains('hidden');
-    if (!isLoggedIn) {
+    const isLoggedIn = Boolean(sessionStorage.getItem('adg_erp_token') || (typeof window.ADG_BRIDGE?.isAuthenticated === 'function' && window.ADG_BRIDGE.isAuthenticated()));
+    if (isLoggedIn) {
+      document.getElementById('app-header')?.classList.remove('hidden');
+      document.getElementById('app-main')?.classList.remove('hidden');
+    } else {
       document.getElementById('login-screen')?.classList.remove('hidden');
     }
   }
@@ -198,7 +213,6 @@
   function renderClientCatalogGrid() {
     if (!isClientCatalogMode) return;
 
-    // Solo mostrar artículos disponibles al cliente (sin apartados, vendidos ni datos internos)
     const availableItems = (publicCatalogCache || []).filter((i) => i.folder_status === 'Disponible');
 
     const catSel = document.getElementById('adg-client-category');
@@ -231,7 +245,7 @@
 
     const filtered = availableItems.filter((it) => {
       if (catFilter !== 'Todas' && it.category !== catFilter) return false;
-      if (q && !`${it.title} ${it.category} ${it.description}`.toLowerCase().includes(q)) return false;
+      if (q && !`${it.title} ${it.sku || ''} ${it.category} ${it.description}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -318,6 +332,7 @@
 
   function closeLightbox() {
     document.getElementById('adg-product-lightbox')?.classList.add('hidden');
+    window.dispatchEvent(new CustomEvent('adg:lightbox-changed', { detail: { open: false } }));
   }
 
   function findCatalogItemById(itemId) {
@@ -338,6 +353,8 @@
       const data = await res.json();
       if (data && data.ok) {
         publicCatalogCache = data.items || [];
+        if (Number(data.layawayPct) >= 5) publicLayawayPct = Number(data.layawayPct);
+        if (data.whatsapp) publicWhatsapp = data.whatsapp;
         if (data.branches) publicBranches = data.branches;
         return findCatalogItemById(itemId);
       }
@@ -351,7 +368,7 @@
     if (!item) return;
 
     activeLightboxItem = item;
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const tomorrow = getTlaxcalaDateStr(1);
     checkoutDraft = {
       orderType: 'Venta',
       deliveryMode: 'Entrega a domicilio',
@@ -367,14 +384,16 @@
 
     renderLightboxStep1();
     document.getElementById('adg-product-lightbox').classList.remove('hidden');
+    window.dispatchEvent(new CustomEvent('adg:lightbox-changed', { detail: { open: true } }));
   }
 
-  // PASO 1: Imagen en Grande + Botón "Comprar" (y "Apartar")
+  // PASO 1: Imagen en Grande + Comprar / Apartar (solo si price > 0) o Cotizar WhatsApp ($0)
   function renderLightboxStep1() {
     const it = activeLightboxItem;
     document.getElementById('lb-step-badge').textContent = `${it.category || 'Catálogo A.D.G.'} · Vista Ampliada`;
     document.getElementById('lb-header-title').textContent = it.title;
     const isAvailable = it.folder_status === 'Disponible';
+    const hasPrice = Number(it.price) > 0;
     const inferredStore = inferItemStore(it);
 
     const isBodega = needsBodegaTransfer(it);
@@ -390,6 +409,23 @@
       ? `<div class="p-3 rounded-xl bg-[#fbf6ec] border border-[#e5d5b7] text-xs font-semibold text-[#7a5d2e]">⏱ <strong>Aviso de entrega (1 a 2 días hábiles):</strong> Este artículo se encuentra en Bodega A.D.G. Su entrega en tienda o a domicilio tarda de 1 a 2 días hábiles.</div>`
       : '';
     const waQuoteUrl = buildQuoteWhatsappUrl(it);
+
+    const actionButtonsHtml = !isAvailable
+      ? `<span class="px-4 py-2 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold text-amber-300">No disponible actualmente</span>`
+      : hasPrice
+        ? `
+          <button type="button" id="lb-btn-comprar" class="btn-neon min-h-[44px] px-6 py-3 text-sm font-extrabold">
+            🛒 Comprar
+          </button>
+          <button type="button" id="lb-btn-apartar" class="min-h-[44px] px-5 py-3 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/50 text-purple-200 text-sm font-bold cursor-pointer transition">
+            📌 Apartar (${publicLayawayPct}%)
+          </button>
+        `
+        : `
+          <a href="${esc(buildQuoteWaUrl(it))}" target="_blank" rel="noopener noreferrer" id="lb-btn-quote-wa" class="min-h-[44px] inline-flex items-center justify-center px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition">
+            💬 Cotizar precio por WhatsApp
+          </a>
+        `;
 
     document.getElementById('lb-body').innerHTML = `
       <div class="space-y-4">
@@ -597,7 +633,7 @@
     const isDelivery = checkoutDraft.deliveryMode === 'Entrega a domicilio';
     const storeInfo = publicBranches[checkoutDraft.storeUnit] || publicBranches.Matriz;
     const total = (Number(it.price) || 0) * checkoutDraft.quantity;
-    const deposit = isApt ? Math.round(total * 0.3) : total;
+    const deposit = isApt ? Math.round(total * (publicLayawayPct / 100)) : total;
 
     document.getElementById('lb-step-badge').textContent = 'Paso 3 de 3 · Pantalla de Compra';
     document.getElementById('lb-header-title').textContent = isApt ? 'Confirmar Apartado' : 'Confirmar Compra';
@@ -611,7 +647,7 @@
               <p class="text-base font-bold text-white">${esc(it.title)}</p>
               <p class="text-xs text-slate-300">Cantidad: <strong>${checkoutDraft.quantity}</strong> · Precio unitario: ${fmtMXN(it.price)}</p>
               <p class="text-lg font-extrabold text-cyan-300 mt-1">Total: ${fmtMXN(total)} MXN</p>
-              ${isApt ? `<p class="text-xs text-purple-300 font-semibold">Anticipo sugerido (30%): ${fmtMXN(deposit)} MXN · Saldo: ${fmtMXN(total - deposit)} MXN</p>` : ''}
+              ${isApt ? `<p class="text-xs text-purple-300 font-semibold">Anticipo mínimo (${publicLayawayPct}%): ${fmtMXN(deposit)} MXN · Saldo: ${fmtMXN(total - deposit)} MXN</p>` : ''}
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-white/10 text-xs">
@@ -834,6 +870,12 @@
       }
     }, 180);
   }
+
+  window.ADG_CLIENT_CATALOG = {
+    closeLightbox,
+    exitClientCatalogMode,
+    openProductLightbox
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initAll);

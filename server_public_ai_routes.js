@@ -2,9 +2,59 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = function registerPublicAiRoutes(app, deps) {
-  const { db, upload, getPriceList, detectPriceAnomalies, aiClient } = deps;
+  const { db, upload, getPriceList, detectPriceAnomalies, aiClient, getTlaxcalaTimestampStr } = deps;
 
   const mxn = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-MX');
+  const nowTs = () => (typeof getTlaxcalaTimestampStr === 'function' ? getTlaxcalaTimestampStr() : new Date().toISOString());
+
+  const DEFAULT_PUBLIC_CONFIG = {
+    name: 'Vendedor Público IA (Catálogo Digital)',
+    icon: '🛍️',
+    enabled: true,
+    ai_enabled: true,
+    welcomeMessage: 'Consulta nuestros 651 Precios de Tienda oficiales, aparta con 30% o visualiza un mueble en tu habitación.',
+    layawayPct: 30,
+    whatsappPhone: '',
+    maxRecommendations: 6,
+    enableTryInRoom: true,
+    system_prompt: 'Eres el asesor virtual de ventas de A.D.G. Muebles & Artesanías (Apizaco y San Antonio Atotonilco, Tlaxcala). Responde en 2-3 frases cálidas y claras en español de México. Reglas estrictas: usa ÚNICAMENTE los modelos, claves y Precios de Tienda listados abajo (nunca inventes precios ni existencias), usa siempre "COMEDOR CON N SILLAS" y menciona el porcentaje de apartado configurado.'
+  };
+
+  function norm(s) {
+    return String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function loadPublicAdvisorConfig() {
+    let row = null;
+    try {
+      row = db.prepare("SELECT * FROM agent_configs WHERE agent_id = 'public_advisor'").get();
+    } catch (_) {}
+    let t = {};
+    try { t = row && row.thresholds_json ? JSON.parse(row.thresholds_json) : {}; } catch (_) {}
+
+    const layawayPct = Number(t.layawayPct) >= 5 && Number(t.layawayPct) <= 90 ? Number(t.layawayPct) : DEFAULT_PUBLIC_CONFIG.layawayPct;
+    const maxRecommendations = Number(t.maxRecommendations) >= 1 && Number(t.maxRecommendations) <= 12 ? Number(t.maxRecommendations) : DEFAULT_PUBLIC_CONFIG.maxRecommendations;
+    const whatsappPhone = String(t.whatsappPhone || '').replace(/\D/g, '');
+
+    return {
+      name: (row && row.name) || DEFAULT_PUBLIC_CONFIG.name,
+      icon: (row && row.icon) || DEFAULT_PUBLIC_CONFIG.icon,
+      enabled: row ? !!row.enabled : true,
+      ai_enabled: row ? row.ai_enabled !== 0 : true,
+      welcomeMessage: (t.welcomeMessage && String(t.welcomeMessage).trim()) || DEFAULT_PUBLIC_CONFIG.welcomeMessage,
+      layawayPct,
+      whatsappPhone,
+      maxRecommendations,
+      enableTryInRoom: t.enableTryInRoom !== false,
+      system_prompt: (row && row.system_prompt && row.system_prompt.trim()) || DEFAULT_PUBLIC_CONFIG.system_prompt
+    };
+  }
 
   function formatAdgTitle(nombre) {
     const clean = String(nombre || '').trim();
@@ -24,14 +74,58 @@ module.exports = function registerPublicAiRoutes(app, deps) {
   function resolveSafePublicImagePath(imageUrl) {
     const rel = String(imageUrl || '').trim();
     if (!rel || !rel.startsWith('/')) return null;
+
+    if (rel.startsWith('/uploads/')) {
+      const uploadsRoot = path.resolve(__dirname, 'uploads');
+      const subRel = rel.replace(/^\/uploads\/+/, '');
+      const resolved = path.resolve(uploadsRoot, subRel);
+      if (!resolved.startsWith(uploadsRoot + path.sep)) return null;
+      return fs.existsSync(resolved) ? resolved : null;
+    }
+
     const publicRoot = path.resolve(__dirname, 'public');
     const resolved = path.resolve(publicRoot, rel.replace(/^\/+/, ''));
     if (!resolved.startsWith(publicRoot + path.sep)) return null;
     return fs.existsSync(resolved) ? resolved : null;
   }
 
+  function buildStockInfo(stockM, stockS, stockB) {
+    const total = Number(stockM || 0) + Number(stockS || 0) + Number(stockB || 0);
+    if (stockM > 0 && stockS > 0) {
+      return { availableStock: total, stockStatus: `Disponible en Matriz (${stockM}) y Sucursal (${stockS})`, branch: 'Sucursal Matriz / Sucursal Centro' };
+    }
+    if (stockM > 0) {
+      return { availableStock: total, stockStatus: `Disponible en Sucursal Matriz (${stockM})`, branch: 'Sucursal Matriz' };
+    }
+    if (stockS > 0) {
+      return { availableStock: total, stockStatus: `Disponible en Sucursal Centro (${stockS})`, branch: 'Sucursal Centro' };
+    }
+    if (stockB > 0) {
+      return { availableStock: total, stockStatus: `Disponible en Bodega Atotonilco / Tlaloc (${stockB})`, branch: 'Bodega San Antonio Atotonilco' };
+    }
+    return { availableStock: 0, stockStatus: 'Bajo pedido (Taller MSF Tlaloc)', branch: 'Taller MSF (Tlaloc, Tlaxcala)' };
+  }
+
   // =========================================================
-  // 1. VENDEDOR IA 24/7 DEL CATÁLOGO PÚBLICO (GEMINI + STOCK REAL)
+  // 0. PUBLIC SAFE CONFIG (Gap #2 — ZERO system_prompt!)
+  // =========================================================
+  app.get('/api/public/ai-config', (_req, res) => {
+    const cfg = loadPublicAdvisorConfig();
+    res.json({
+      ok: true,
+      enabled: cfg.enabled,
+      name: cfg.name,
+      icon: cfg.icon,
+      welcomeMessage: cfg.welcomeMessage,
+      layawayPct: cfg.layawayPct,
+      whatsappPhone: cfg.whatsappPhone,
+      enableTryInRoom: cfg.enableTryInRoom,
+      totalOfficialPrices: getPriceList().length
+    });
+  });
+
+  // =========================================================
+  // 1. VENDEDOR PÚBLICO IA 24/7 (LIVE CONFIG + CATALOG + SAL-* + 651 SKUs)
   // =========================================================
   app.post('/api/public/ai-advisor', async (req, res) => {
     const query = String(req.body?.query || '').trim();
@@ -39,8 +133,27 @@ module.exports = function registerPublicAiRoutes(app, deps) {
       return res.status(400).json({ ok: false, error: 'Escribe qué mueble estás buscando.' });
     }
 
-    const low = query.toLowerCase();
-    const budgetMatch = query.match(/\$?\s*([\d,]{4,7})/);
+    const cfg = loadPublicAdvisorConfig();
+    if (!cfg.enabled) {
+      return res.json({
+        ok: true,
+        paused: true,
+        reply: 'El Vendedor Público IA está pausado temporalmente. Contáctanos directo por WhatsApp para cotizar cualquier modelo.',
+        recommendations: [],
+        ai_used: false
+      });
+    }
+
+    try {
+      db.prepare("UPDATE agent_configs SET runs_count = runs_count + 1, last_run_at = ? WHERE agent_id = 'public_advisor'").run(nowTs());
+    } catch (_) {}
+
+    const low = norm(query);
+    // Currency-cued budget extraction (so dimensions like "1600 mm" or "160x100" are NOT treated as budget!)
+    const budgetMatch =
+      query.match(/\$\s*([\d,]{3,7})/) ||
+      query.match(/(?:presupuesto|menos\s+de|menor\s+a|hasta|m[aá]ximo|debajo\s+de|tope\s+de)\s*\$?\s*([\d,]{3,7})/i) ||
+      query.match(/\b([\d,]{4,7})\s*(?:pesos|mxn)\b/i);
     const maxBudget = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : null;
 
     const wantCho = low.includes('chocolate') || /\bcho\b/.test(low);
@@ -50,29 +163,128 @@ module.exports = function registerPublicAiRoutes(app, deps) {
 
     const categoryTerms = [];
     if (low.includes('comedor') || low.includes('mesa')) categoryTerms.push('comedor', 'mesa', 'mes-', 'com-');
-    if (low.includes('buffet') || low.includes('credenza') || low.includes('trinchador')) categoryTerms.push('buffet', 'credenza', 'trinchador', 'carla');
+    if (low.includes('buffet') || low.includes('credenza') || low.includes('trinchador')) categoryTerms.push('buffet', 'credenza', 'trinchador', 'com-10', 'carla');
     if (low.includes('cabecera')) categoryTerms.push('cabecera', 'cab-');
-    if (low.includes('buro') || low.includes('buró')) categoryTerms.push('buro', 'bur-');
+    if (low.includes('buro')) categoryTerms.push('buro', 'bur-');
     if (low.includes('zapatera')) categoryTerms.push('zapatera', 'zap');
     if (low.includes('librero')) categoryTerms.push('librero', 'lib-');
-    if (low.includes('sala') || low.includes('sillon') || low.includes('sillón')) categoryTerms.push('sala', 'sal-');
-    if (low.includes('ropero') || low.includes('closet') || low.includes('clóset')) categoryTerms.push('ropero', 'closet', 'clo-');
+    if (low.includes('sala') || low.includes('sillon') || low.includes('seccional')) categoryTerms.push('sala', 'sal-', 'seccional', 'houston', 'milan', 'tokio', 'denver');
+    if (low.includes('ropero') || low.includes('closet')) categoryTerms.push('ropero', 'closet', 'clo-');
     if (low.includes('vitrina') || low.includes('alacena') || low.includes('despencero')) categoryTerms.push('vitrina', 'alacena', 'despencero', 'vit-');
     if (low.includes('cantina') || low.includes('bar')) categoryTerms.push('cantina', 'bar');
-    if (low.includes('tv') || low.includes('centro de entretenimiento')) categoryTerms.push('tv', 'entretenimiento', 'mueble tv');
-    if (low.includes('recamara') || low.includes('recámara') || low.includes('base') || low.includes('cama')) categoryTerms.push('recamara', 'base', 'bas-', 'cab-');
+    if (low.includes('tv') || low.includes('entretenimiento')) categoryTerms.push('tv', 'entretenimiento', 'mueble tv');
+    if (low.includes('recamara') || low.includes('base') || low.includes('cama')) categoryTerms.push('recamara', 'base', 'bas-', 'cab-');
 
     const priceList = getPriceList();
     const anomSet = getAnomalousSkus(priceList);
-    const catalog = db.prepare('SELECT * FROM catalog_items').all();
-    const inv = db.prepare('SELECT * FROM inventory').all();
+    const liveCatalog = db.prepare("SELECT * FROM catalog_items WHERE folder_status = 'Disponible'").all();
+    // Exclude glass rows (VID-*) and apartadas/vendidas from furniture inventory!
+    const furnitureInv = db.prepare("SELECT * FROM inventory WHERE UPPER(sku) NOT LIKE 'VID-%'").all()
+      .filter((i) => !/\[APARTAD|APARTADA|VENDID/i.test(i.description || ''));
 
-    const stopWords = new Set(['busco', 'quiero', 'necesito', 'tienen', 'precio', 'precios', 'para', 'unos', 'unas', 'menos', 'hasta', 'debajo', 'pase', 'como', 'algo', 'mueble', 'muebles', 'porfa', 'favor']);
+    const stopWords = new Set([
+      'busco', 'quiero', 'necesito', 'tienen', 'precio', 'precios', 'para', 'unos', 'unas', 'menos',
+      'menor', 'hasta', 'debajo', 'pase', 'como', 'algo', 'mueble', 'muebles', 'porfa', 'favor',
+      'con', 'sin', 'que', 'cual', 'cuales', 'cotizar', 'cotizame', 'disponible', 'disponibles',
+      'hola', 'buenas', 'tardes', 'dias', 'pesos', 'mxn', 'del', 'las', 'los', 'una', 'uno', 'por'
+    ]);
     const tokens = low
-      .replace(/[^a-z0-9áéíóúñ\s-]/gi, ' ')
       .split(/\s+/)
-      .filter((w) => w.length >= 3 && !stopWords.has(w) && !/^\d{4,}$/.test(w));
+      .filter((w) => w.length >= 2 && !stopWords.has(w) && !/^\d{4,}$/.test(w));
 
+    const scoredCandidates = [];
+    const seenSkus = new Set();
+
+    // 1) Live Disponible catalog_items (price > 0) take precedence!
+    for (const c of liveCatalog) {
+      const precio = Number(c.price) || 0;
+      if (precio <= 0) continue;
+      if (maxBudget && precio > maxBudget) continue;
+      const hay = norm(`${c.sku || ''} ${c.title || ''} ${c.category || ''} ${c.description || ''}`);
+      if (wantCho && !hay.includes('cho') && !hay.includes('chocolate')) continue;
+      if (wantMel && !hay.includes('mel') && !hay.includes('melamina')) continue;
+
+      let score = 0;
+      let matchedTok = 0;
+      if (categoryTerms.length && categoryTerms.some((k) => hay.includes(k))) score += 20;
+      for (const tk of tokens) {
+        if (hay.includes(tk)) {
+          score += 14;
+          matchedTok++;
+        }
+      }
+      if (matchedTok === tokens.length && tokens.length >= 2) score += 30;
+      if (score > 0 || (categoryTerms.length === 0 && tokens.length === 0 && maxBudget)) {
+        const stockM = Number(c.stock_matriz || 0);
+        const stockS = Number(c.stock_sucursal || 0);
+        const stockB = Number(c.stock_bodega || 0) + Number(c.stock_tlaloc || 0);
+        if (stockM + stockS + stockB > 0) score += 10;
+        scoredCandidates.push({
+          source: 'catalog',
+          score: score + 12, // precedence boost for live catalog items
+          catalog_id: c.id,
+          clave: c.sku || c.id,
+          nombre: formatAdgTitle(c.title || c.sku || c.id),
+          linea: c.category || 'Catálogo Digital',
+          medidas: '',
+          precio,
+          stockM,
+          stockS,
+          stockB,
+          image_url: c.image_url || ''
+        });
+        if (c.sku) seenSkus.add(String(c.sku).toUpperCase());
+      }
+    }
+
+    // 2) Live furniture inventory (especially SAL-* sofas in stock)
+    for (const inv of furnitureInv) {
+      const skuUp = String(inv.sku || '').toUpperCase();
+      if (seenSkus.has(skuUp)) continue;
+      const stockM = Number(inv.stock_matriz || 0);
+      const stockS = Number(inv.stock_sucursal || 0);
+      const stockB = Number(inv.stock_bodega || 0) + Number(inv.stock_tlaloc || 0);
+      if (stockM + stockS + stockB <= 0) continue;
+
+      const precio = Number(inv.unit_price || 0);
+      if (precio <= 0) continue;
+      if (maxBudget && precio > maxBudget) continue;
+
+      const hay = norm(`${inv.sku || ''} ${inv.description || ''} ${inv.category || ''}`);
+      let score = 0;
+      let matchedTok = 0;
+      if (categoryTerms.length) {
+        if (categoryTerms.some((k) => hay.includes(k))) score += 20;
+        else continue;
+      }
+      for (const tk of tokens) {
+        if (hay.includes(tk)) {
+          score += 12;
+          matchedTok++;
+        }
+      }
+      if (matchedTok === 0 && !/^SAL-/i.test(skuUp)) continue;
+      if (score > 0) {
+        const catImg = liveCatalog.find((c) => c.sku && String(c.sku).toUpperCase() === skuUp);
+        scoredCandidates.push({
+          source: 'inventory',
+          score: score + 8,
+          catalog_id: catImg ? catImg.id : `INV-${skuUp}`,
+          clave: inv.sku,
+          nombre: formatAdgTitle(inv.description),
+          linea: inv.category || 'Muebles',
+          medidas: '',
+          precio,
+          stockM,
+          stockS,
+          stockB,
+          image_url: catImg ? (catImg.image_url || '') : ''
+        });
+        seenSkus.add(skuUp);
+      }
+    }
+
+    // 3) Official 651-SKU Price List (price_list_adg.json)
     const validPrices = priceList.filter((p) => {
       const precio = Number(p.precio) || 0;
       if (precio < 500 || precio > 50000) return false;
@@ -81,9 +293,10 @@ module.exports = function registerPublicAiRoutes(app, deps) {
       return true;
     });
 
-    const scored = [];
     for (const p of validPrices) {
-      const hay = `${p.clave || ''} ${p.nombre || ''} ${p.linea || ''} ${p.medidas || ''} ${p.observaciones || ''}`.toLowerCase();
+      const claveUp = String(p.clave || '').toUpperCase();
+      if (seenSkus.has(claveUp)) continue;
+      const hay = norm(`${p.clave || ''} ${p.nombre || ''} ${p.linea || ''} ${p.tipo || ''} ${p.medidas || ''} ${p.observaciones || ''}`);
       if (wantCho && !hay.includes('cho') && !hay.includes('chocolate')) continue;
       if (wantMel && !hay.includes('mel') && !hay.includes('melamina')) continue;
 
@@ -99,100 +312,109 @@ module.exports = function registerPublicAiRoutes(app, deps) {
         if (hay.includes(tk)) score += 10;
       }
       if (score > 0 || (categoryTerms.length === 0 && tokens.length === 0 && maxBudget)) {
-        // Slight boost if physically in stock in Matriz or Sucursal
-        const catMatch = catalog.find((c) => c.sku && String(c.sku).toLowerCase() === String(p.clave || '').toLowerCase());
-        if (catMatch && (Number(catMatch.stock_matriz) > 0 || Number(catMatch.stock_sucursal) > 0)) {
-          score += 5;
-        }
-        scored.push({ p, score });
+        const catMatch = liveCatalog.find((c) => c.sku && String(c.sku).toUpperCase() === claveUp);
+        const normName = norm(p.nombre || '').slice(0, 14);
+        const invMatch = furnitureInv.find((i) =>
+          (i.sku && String(i.sku).toUpperCase() === claveUp) ||
+          (normName.length >= 6 && norm(i.description || '').includes(normName))
+        );
+        const stockM = catMatch ? Number(catMatch.stock_matriz || 0) : (invMatch ? Number(invMatch.stock_matriz || 0) : 0);
+        const stockS = catMatch ? Number(catMatch.stock_sucursal || 0) : (invMatch ? Number(invMatch.stock_sucursal || 0) : 0);
+        const stockB = (catMatch ? (Number(catMatch.stock_bodega || 0) + Number(catMatch.stock_tlaloc || 0)) : 0) ||
+          (invMatch ? (Number(invMatch.stock_bodega || 0) + Number(invMatch.stock_tlaloc || 0)) : 0);
+        if (stockM + stockS > 0) score += 5;
+
+        scoredCandidates.push({
+          source: 'price_list',
+          score,
+          catalog_id: catMatch ? catMatch.id : `SKU-${p.clave}`,
+          clave: String(p.clave || '').trim(),
+          nombre: formatAdgTitle(p.nombre || p.clave),
+          linea: p.linea || '',
+          medidas: p.medidas || '',
+          precio: Number(p.precio),
+          stockM,
+          stockS,
+          stockB,
+          image_url: catMatch && catMatch.image_url ? String(catMatch.image_url) : ''
+        });
       }
     }
 
-    scored.sort((a, b) => b.score - a.score || Number(a.p.precio) - Number(b.p.precio));
-    let picked = scored.slice(0, 6).map((s) => s.p);
+    scoredCandidates.sort((a, b) => b.score - a.score || a.precio - b.precio);
+    let picked = scoredCandidates.slice(0, cfg.maxRecommendations);
 
     // Relax finish filter if nothing matched strictly
     if (!picked.length && (wantCho || wantMel)) {
       const relaxed = validPrices.filter((p) => {
-        const hay = `${p.clave || ''} ${p.nombre || ''} ${p.linea || ''}`.toLowerCase();
+        const hay = norm(`${p.clave || ''} ${p.nombre || ''} ${p.linea || ''}`);
         return categoryTerms.length
           ? categoryTerms.some((k) => hay.includes(k))
           : tokens.some((t) => hay.includes(t));
-      });
-      picked = relaxed.slice(0, 6);
+      }).slice(0, cfg.maxRecommendations);
+      picked = relaxed.map((p) => ({
+        source: 'price_list',
+        catalog_id: `SKU-${p.clave}`,
+        clave: String(p.clave || '').trim(),
+        nombre: formatAdgTitle(p.nombre || p.clave),
+        linea: p.linea || '',
+        medidas: p.medidas || '',
+        precio: Number(p.precio),
+        stockM: 0,
+        stockS: 0,
+        stockB: 0,
+        image_url: ''
+      }));
     }
 
-    const recommendations = picked.map((p) => {
-      const clave = String(p.clave || '').trim();
-      const nombreFmt = formatAdgTitle(p.nombre || clave);
-      const precio = Number(p.precio);
-      const layaway30 = Math.round(precio * 0.3);
+    const layPct = cfg.layawayPct;
+    const waDigits = cfg.whatsappPhone;
 
-      const catMatch = catalog.find((c) => c.sku && String(c.sku).toLowerCase() === clave.toLowerCase());
-      const normName = String(p.nombre || '').toLowerCase().slice(0, 12);
-      const invMatch = inv.find((i) =>
-        (i.sku && String(i.sku).toLowerCase() === clave.toLowerCase()) ||
-        (normName.length >= 5 && String(i.description || '').toLowerCase().includes(normName) && !/\[APARTAD|VENDID/i.test(i.description || ''))
-      );
-
-      // Strictly real stock — NEVER fake stockM = 1 or fake B69.jpg
-      const stockM = catMatch ? Number(catMatch.stock_matriz || 0) : (invMatch ? Number(invMatch.stock_matriz || 0) : 0);
-      const stockS = catMatch ? Number(catMatch.stock_sucursal || 0) : (invMatch ? Number(invMatch.stock_sucursal || 0) : 0);
-      const stockB = invMatch ? (Number(invMatch.stock_bodega || 0) + Number(invMatch.stock_tlaloc || 0)) : 0;
-
-      let stockStatus = 'Bajo pedido (Taller MSF Tlaloc)';
-      let branch = 'Taller MSF (Tlaloc, Tlaxcala)';
-      if (stockM > 0 && stockS > 0) {
-        stockStatus = `Disponible en Matriz (${stockM}) y Sucursal (${stockS})`;
-        branch = 'Sucursal Matriz / Sucursal Centro';
-      } else if (stockM > 0) {
-        stockStatus = `Disponible en Sucursal Matriz (${stockM})`;
-        branch = 'Sucursal Matriz';
-      } else if (stockS > 0) {
-        stockStatus = `Disponible en Sucursal Centro (${stockS})`;
-        branch = 'Sucursal Centro';
-      } else if (stockB > 0) {
-        stockStatus = `Disponible en Bodega Atotonilco / Tlaloc (${stockB})`;
-        branch = 'Bodega San Antonio Atotonilco';
-      }
-
-      const imageUrl = catMatch && catMatch.image_url ? String(catMatch.image_url) : '';
-      const waText = `Hola A.D.G. Muebles, me interesa cotizar/apartar ${nombreFmt} (${clave}) — Precio de Tienda ${mxn(precio)} MXN (apartado 30%: ${mxn(layaway30)} MXN). ¿Me confirman disponibilidad y envío?`;
-      const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(waText)}`;
+    const recommendations = picked.map((item) => {
+      const precio = Number(item.precio);
+      const layawayDeposit = Math.round(precio * (layPct / 100));
+      const { availableStock, stockStatus, branch } = buildStockInfo(item.stockM, item.stockS, item.stockB);
+      const waText = `Hola A.D.G. Muebles, me interesa cotizar/apartar ${item.nombre} (${item.clave}) — Precio de Tienda ${mxn(precio)} MXN (apartado ${layPct}%: ${mxn(layawayDeposit)} MXN). ¿Me confirman disponibilidad y envío?`;
+      const whatsappUrl = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
 
       return {
-        catalog_id: catMatch ? catMatch.id : `SKU-${clave}`,
-        clave,
-        sku: clave,
-        nombre: nombreFmt,
-        title: `${nombreFmt}${p.linea ? ` (${p.linea})` : ''}`,
-        medidas: p.medidas || '',
+        catalog_id: item.catalog_id,
+        clave: item.clave,
+        sku: item.clave,
+        nombre: item.nombre,
+        title: `${item.nombre}${item.linea ? ` (${item.linea})` : ''}`,
+        medidas: item.medidas || '',
         precio,
         price: precio,
-        layaway30,
-        deposit30: layaway30,
+        layawayPct: layPct,
+        layawayDeposit,
+        layaway30: layawayDeposit,
+        deposit30: layawayDeposit,
+        availableStock,
         stock_status: stockStatus,
         stockLabel: stockStatus,
         branch,
-        image_url: imageUrl,
+        source: item.source,
+        image_url: item.image_url || '',
+        whatsappUrl,
         whatsapp_url: whatsappUrl
       };
     });
 
     let reply = recommendations.length
-      ? `¡Encontré ${recommendations.length} opción(es) con Precio de Tienda oficial en A.D.G. Muebles${maxBudget ? ` dentro de tu presupuesto de ${mxn(maxBudget)}` : ''}! Puedes apartar cualquiera con el 30% y coordinar entrega en Apizaco y Tlaxcala.`
-      : `No encontré una coincidencia exacta para "${query}", pero contamos con ${validPrices.length} modelos con Precio de Tienda oficial. Prueba buscando por ejemplo "comedor con 6 sillas", "buffet carla", "sala" o "cabecera".`;
+      ? `¡Encontré ${recommendations.length} opción(es) con Precio de Tienda oficial en A.D.G. Muebles${maxBudget ? ` dentro de tu presupuesto de ${mxn(maxBudget)}` : ''}! Puedes apartar cualquiera con el ${layPct}% y coordinar entrega en Apizaco y Tlaxcala.`
+      : `No encontré una coincidencia exacta para "${query}", pero contamos con ${validPrices.length} modelos con Precio de Tienda oficial y apartado del ${layPct}%. Prueba buscando por ejemplo "comedor con 6 sillas", "buffet carla", "sala houston" o "cabecera".`;
 
     let aiUsed = false;
     let model = 'deterministic-catalog';
     const apiKey = process.env.VISION_API_KEY;
-    if (recommendations.length && apiKey && !apiKey.startsWith('TU_API_KEY') && aiClient && aiClient.callGeminiText) {
-      const groundedList = recommendations
-        .map((r) => `- ${r.clave}: ${r.nombre} (${r.medidas || 'medida estándar'}) | Precio de Tienda: ${mxn(r.precio)} MXN | Apartado 30%: ${mxn(r.layaway30)} MXN | Estado: ${r.stock_status}`)
-        .join('\n');
+    if (cfg.ai_enabled && apiKey && !apiKey.startsWith('TU_API_KEY') && aiClient && aiClient.callGeminiText) {
+      const groundedList = recommendations.length
+        ? recommendations.map((r) => `- ${r.clave}: ${r.nombre} (${r.medidas || 'medida estándar'}) | Precio de Tienda: ${mxn(r.precio)} MXN | Apartado ${layPct}%: ${mxn(r.layawayDeposit)} MXN | Estado: ${r.stock_status}`).join('\n')
+        : 'Sin coincidencias directas de producto; responde como vendedor amable sobre horarios, sucursales (Apizaco y Atotonilco, Tlaxcala), entregas y apartado del ' + layPct + '%.';
       const aiRes = await aiClient.callGeminiText({
         apiKey,
-        systemInstruction: 'Eres el asesor virtual de ventas de A.D.G. Muebles & Artesanías (Apizaco y San Antonio Atotonilco, Tlaxcala). Responde en 2-3 frases cálidas y claras en español de México. Reglas estrictas: usa ÚNICAMENTE los modelos, claves y Precios de Tienda listados abajo (nunca inventes precios ni existencias), usa siempre "COMEDOR CON N SILLAS" y menciona que se puede apartar con el 30%.',
+        systemInstruction: `${cfg.system_prompt}\nReglas estrictas: usa ÚNICAMENTE los modelos, claves y Precios de Tienda listados abajo (nunca inventes precios ni existencias), usa siempre "COMEDOR CON N SILLAS" y menciona apartado del ${layPct}%.`,
         prompt: `Consulta del cliente: "${query}"\n\nOpciones verificadas:\n${groundedList}`,
         timeoutMs: 8000
       });
@@ -207,13 +429,14 @@ module.exports = function registerPublicAiRoutes(app, deps) {
       ok: true,
       reply,
       recommendations,
+      layawayPct: layPct,
       ai_used: aiUsed,
       model
     });
   });
 
   // =========================================================
-  // 2. "PRUÉBALO EN TU SALA" (GEMINI NANO-BANANA 2.1 -> FLASH-LITE-IMAGE)
+  // 2. "PRUÉBALO EN TU SALA" (GEMINI IMAGE CHAIN + /uploads/ SUPPORT + CLEANUP)
   // =========================================================
   app.post('/api/public/try-in-room', upload.single('room_photo'), async (req, res) => {
     const sku = String(req.body?.sku || '').trim();
@@ -251,13 +474,15 @@ module.exports = function registerPublicAiRoutes(app, deps) {
         });
 
         if (aiImg && aiImg.ok && aiImg.imageBase64) {
+          // Clean up temporary uploaded room_photo now that inline image is rendered
+          try { if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path); } catch (_) {}
           const dataUrl = `data:${aiImg.imageMimeType || 'image/png'};base64,${aiImg.imageBase64}`;
           return res.json({
             ok: true,
             mode: 'gemini_image',
             image_data_url: dataUrl,
             preview_url: dataUrl,
-            room_url: roomUrl,
+            room_url: '',
             furniture_url: catalogImageUrl,
             model: aiImg.model || 'gemini-nano-banana-2.1',
             message: `✨ Vista fotorrealista generada con IA para ${title}.`

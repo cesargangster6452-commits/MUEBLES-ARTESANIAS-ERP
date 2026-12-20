@@ -7,6 +7,7 @@
 
 const TEXT_MODEL_CHAIN = [
   'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
   'gemini-flash-lite-latest',
   'gemini-3.8-flash',
   'gemini-flash-latest'
@@ -20,11 +21,12 @@ const JARVIS_MODEL_CHAIN = [
 
 const IMAGE_MODEL_CHAIN = [
   'gemini-nano-banana-2.1',
-  'gemini-3.1-flash-lite-image'
+  'gemini-3.1-flash-lite-image',
+  'gemini-2.5-flash-image'
 ];
 
-const RETRYABLE_HTTP_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
-const NON_RETRYABLE_HTTP_STATUSES = new Set([400, 401, 403]);
+const RETRYABLE_HTTP_STATUSES = new Set([400, 404, 429, 500, 502, 503, 504]);
+const NON_RETRYABLE_HTTP_STATUSES = new Set([401, 403]);
 
 let moduleFetchImpl = null;
 
@@ -160,6 +162,7 @@ async function callGemini(options = {}) {
     responseMimeType,
     modelChain = TEXT_MODEL_CHAIN,
     timeoutMs = 12000,
+    totalTimeoutMs,
     fetchImpl
   } = options;
 
@@ -198,16 +201,28 @@ async function callGemini(options = {}) {
   const payload = buildRequestBody({ parts, contents, systemInstruction, tools, generationConfig, responseMimeType });
   const keyTrimmed = String(apiKey).trim();
   const safeTimeout = Math.max(100, Number(timeoutMs) || 12000);
+  const overallBudgetMs = Number.isFinite(Number(totalTimeoutMs)) && Number(totalTimeoutMs) > 0
+    ? Math.max(100, Number(totalTimeoutMs))
+    : (chain.length <= 1 ? safeTimeout : Math.max(safeTimeout, Math.min(safeTimeout * 2, 20000)));
+  const deadline = Date.now() + overallBudgetMs;
 
   let lastError = 'All Gemini models in fallback chain failed';
   let lastModel = null;
   let lastRaw = null;
 
-  for (const model of chain) {
+  for (let i = 0; i < chain.length; i++) {
+    const model = chain[i];
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 20) {
+      lastError = `Overall timeout budget (${overallBudgetMs}ms) exhausted before ${model}`;
+      break;
+    }
+
     lastModel = model;
+    const attemptTimeout = Math.min(safeTimeout, remainingMs);
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(keyTrimmed)}`;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), safeTimeout);
+    const timer = setTimeout(() => controller.abort(), attemptTimeout);
 
     try {
       const resp = await fetchFn(endpoint, {
@@ -242,6 +257,7 @@ async function callGemini(options = {}) {
       }
       lastError = `HTTP ${status}${errDetail ? `: ${errDetail}` : ''}`;
 
+      // Stop immediately ONLY on authentication/authorization failures (401/403)
       if (NON_RETRYABLE_HTTP_STATUSES.has(status)) {
         return {
           ok: false,
@@ -256,13 +272,13 @@ async function callGemini(options = {}) {
         };
       }
 
-      if (!RETRYABLE_HTTP_STATUSES.has(status)) {
-        // Unexpected non-2xx status: try next fallback model if available
+      // Retry next model in chain on HTTP 400 (model-specific feature incompatibility) or transient errors
+      if (i < chain.length - 1) {
         continue;
       }
     } catch (err) {
       if (err && err.name === 'AbortError') {
-        lastError = `Timeout after ${safeTimeout}ms on ${model}`;
+        lastError = `Timeout after ${attemptTimeout}ms on ${model}`;
       } else {
         lastError = err?.message ? String(err.message) : 'Network error calling Gemini API';
       }
@@ -293,6 +309,7 @@ async function callGeminiText(options = {}) {
     jsonMode = false,
     modelChain = TEXT_MODEL_CHAIN,
     timeoutMs = 12000,
+    totalTimeoutMs,
     generationConfig,
     fetchImpl
   } = options;
@@ -309,6 +326,7 @@ async function callGeminiText(options = {}) {
     responseMimeType: jsonMode ? 'application/json' : undefined,
     modelChain,
     timeoutMs,
+    totalTimeoutMs,
     fetchImpl
   });
 
@@ -331,7 +349,8 @@ async function callGeminiVisionWithFallback(apiKey, parts, opts = {}) {
     apiKey: apiKey !== undefined ? apiKey : process.env.VISION_API_KEY,
     parts,
     modelChain: opts.modelChain || TEXT_MODEL_CHAIN,
-    timeoutMs: opts.timeoutMs || 12000
+    timeoutMs: opts.timeoutMs || 12000,
+    totalTimeoutMs: opts.totalTimeoutMs
   });
 
   return {
@@ -352,7 +371,8 @@ async function callGeminiImageEdit(options = {}) {
     contents,
     systemInstruction,
     modelChain = IMAGE_MODEL_CHAIN,
-    timeoutMs = 28000,
+    timeoutMs = 24000,
+    totalTimeoutMs,
     generationConfig,
     fetchImpl
   } = options;
@@ -370,6 +390,12 @@ async function callGeminiImageEdit(options = {}) {
   }
 
   const chain = Array.isArray(modelChain) && modelChain.length > 0 ? modelChain : IMAGE_MODEL_CHAIN;
+  const safeTimeout = Math.max(100, Number(timeoutMs) || 24000);
+  const overallBudgetMs = Number.isFinite(Number(totalTimeoutMs)) && Number(totalTimeoutMs) > 0
+    ? Math.max(100, Number(totalTimeoutMs))
+    : (chain.length <= 1 ? safeTimeout : Math.max(safeTimeout, Math.min(safeTimeout * 2, 35000)));
+  const deadline = Date.now() + overallBudgetMs;
+
   const mergedGenConfig = {
     responseModalities: ['TEXT', 'IMAGE'],
     ...(generationConfig && typeof generationConfig === 'object' ? generationConfig : {})
@@ -386,6 +412,16 @@ async function callGeminiImageEdit(options = {}) {
   };
 
   for (const model of chain) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 20) {
+      lastResult = {
+        ...lastResult,
+        error: `Overall timeout budget (${overallBudgetMs}ms) exhausted before ${model}`
+      };
+      break;
+    }
+
+    const attemptTimeout = Math.min(safeTimeout, remainingMs);
     const res = await callGemini({
       apiKey,
       parts,
@@ -393,7 +429,8 @@ async function callGeminiImageEdit(options = {}) {
       systemInstruction,
       generationConfig: mergedGenConfig,
       modelChain: [model],
-      timeoutMs,
+      timeoutMs: attemptTimeout,
+      totalTimeoutMs: attemptTimeout,
       fetchImpl
     });
 
@@ -432,6 +469,8 @@ module.exports = {
   TEXT_MODEL_CHAIN,
   JARVIS_MODEL_CHAIN,
   IMAGE_MODEL_CHAIN,
+  stripJsonFences,
+  tryParseJson,
   callGemini,
   callGeminiText,
   callGeminiVisionWithFallback,
