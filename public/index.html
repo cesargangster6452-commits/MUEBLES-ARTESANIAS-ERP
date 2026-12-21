@@ -425,6 +425,10 @@
             <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
             <span>4. Reportes</span>
           </button>
+          <button type="button" data-tab="audit" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            <span>🔍 Auditoría</span>
+          </button>
           <button type="button" data-tab="deliveries" class="tab-btn text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
             <i data-lucide="package-check" class="w-4 h-4"></i>
             <span>5. Entregas</span>
@@ -1654,6 +1658,10 @@
     <!-- ========================================================= -->
     <!-- MODULE 4: REPORTES AUTOMATIZADOS                          -->
     <!-- ========================================================= -->
+    <section id="view-audit" class="hidden space-y-6">
+      <div id="audit-dashboard-root"></div>
+    </section>
+
     <section id="view-reports" class="hidden space-y-6">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
@@ -3622,6 +3630,7 @@
         calendar: 'verCalendarioOperativo',
         inventory: 'verInventarioAmbasTiendas',
         reports: 'verReportesFinancieros',
+        audit: 'verReportesFinancieros',
         deliveries: 'confirmarEntrega',
         catalogs: 'verCatalogo',
         captura: 'moduloCaptura'
@@ -3750,6 +3759,7 @@
           calendar: 'view-calendar',
           inventory: 'view-inventory',
           reports: 'view-reports',
+          audit: 'view-audit',
           deliveries: 'view-deliveries',
           catalogs: 'view-catalogs'
         };
@@ -3770,6 +3780,7 @@
         if (tabId === 'calendar') renderCalendarModule();
         if (tabId === 'inventory') renderInventoryAndCash();
         if (tabId === 'reports') renderReportsModule();
+        if (tabId === 'audit' && window.renderAuditModule) window.renderAuditModule();
         if (tabId === 'deliveries') renderDeliveriesModule();
         if (tabId === 'catalogs') renderCatalogsModule();
       }
@@ -8044,5 +8055,6 @@ Muebles & Artesanías`
   <script src="owner_mode.js"></script>
   <script src="role_profiles.js"></script>
   <script src="catalog_ai_addon.js"></script>
+  <script src="audit_reconciliation.js?v=1.0"></script>
 </body>
 </html>

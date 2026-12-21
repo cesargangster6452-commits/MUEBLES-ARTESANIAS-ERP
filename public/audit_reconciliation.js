@@ -1,0 +1,500 @@
+(function () {
+  let auditData = null;
+  let activeSubTab = 'crossref';
+  let weekFilter = 'ALL';
+  let statusFilter = 'ALL';
+  let searchTerm = '';
+
+  const esc = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+  const fmtMXN = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-MX');
+
+  function getAuthHeaders() {
+    const tok = sessionStorage.getItem('adg_erp_token') || localStorage.getItem('adg_auth_token') || '';
+    return tok ? { Authorization: `Bearer ${tok}` } : {};
+  }
+
+  async function apiAudit(url, opts = {}) {
+    const res = await fetch(url, {
+      ...opts,
+      headers: {
+        ...getAuthHeaders(),
+        ...(opts.headers || {})
+      }
+    });
+    const data = await res.json().catch(() => ({ ok: false, error: 'Respuesta inválida del servidor.' }));
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function toast(msg, type = 'success') {
+    if (typeof window.showToast === 'function') {
+      window.showToast(msg, type);
+    }
+  }
+
+  async function loadAuditData() {
+    const root = document.getElementById('audit-dashboard-root');
+    if (!root) return;
+    root.innerHTML = '<div class="card p-6 text-center text-sm text-stone-500">Cargando Auditoría Financiera y Cruce de Sucursal Apizaco...</div>';
+    try {
+      auditData = await apiAudit('/api/audit/summary');
+      renderAuditUI();
+    } catch (err) {
+      root.innerHTML = `<div class="card p-6 text-center text-sm text-rose-600 font-semibold">Error cargando auditoría: ${esc(err.message)}</div>`;
+    }
+  }
+
+  function severityBadge(sev, status) {
+    if (status === 'resuelto' || sev === 'resolved') {
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">✓ RESUELTO</span>';
+    }
+    if (sev === 'critical') {
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">🚨 CRÍTICO</span>';
+    }
+    if (sev === 'high') {
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">⚠️ ALTO</span>';
+    }
+    if (sev === 'new') {
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-300">🆕 FALTANTE EN EXCEL</span>';
+    }
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">📌 REVISAR</span>';
+  }
+
+  function renderSubTabContent() {
+    const body = document.getElementById('audit-subtab-body');
+    if (!body || !auditData) return;
+
+    if (activeSubTab === 'crossref') {
+      const items = auditData.cross_reference || [];
+      const filtered = items.filter((it) => {
+        if (statusFilter === 'PENDIENTE' && it.status === 'resuelto') return false;
+        if (statusFilter === 'RESUELTO' && it.status !== 'resuelto') return false;
+        if (searchTerm) {
+          const hay = `${it.nota} ${it.email_subject} ${it.photo_verified} ${it.excel_ref} ${it.summary}`.toLowerCase();
+          if (!hay.includes(searchTerm)) return false;
+        }
+        return true;
+      });
+
+      const autoAlerts = auditData.auto_alerts || [];
+
+      body.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="audit-search" type="search" value="${esc(searchTerm)}" placeholder="Buscar nota, artículo o hallazgo..." class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs w-60 bg-white text-stone-900" />
+            <select id="audit-status-filter" class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs bg-white text-stone-900">
+              <option value="ALL" ${statusFilter === 'ALL' ? 'selected' : ''}>Todos (${items.length})</option>
+              <option value="PENDIENTE" ${statusFilter === 'PENDIENTE' ? 'selected' : ''}>Pendientes (${items.filter((x) => x.status !== 'resuelto').length})</option>
+              <option value="RESUELTO" ${statusFilter === 'RESUELTO' ? 'selected' : ''}>Resueltos (${items.filter((x) => x.status === 'resuelto').length})</option>
+            </select>
+          </div>
+          <button type="button" id="btn-audit-add-cr" class="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold cursor-pointer">
+            + Registrar hallazgo / nota faltante
+          </button>
+        </div>
+
+        <form id="audit-add-cr-form" class="hidden mb-4 p-4 rounded-xl bg-stone-50 border border-stone-200 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <input id="cr-new-nota" type="text" required placeholder="No. Nota (ej. 0512)" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900" />
+          <select id="cr-new-sev" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900">
+            <option value="new">🆕 Faltante en Excel</option>
+            <option value="critical">🚨 Crítico (diferencia dinero)</option>
+            <option value="high">⚠️ Alto (estatus / monto)</option>
+            <option value="medium">📌 Medio (revisar)</option>
+          </select>
+          <input id="cr-new-diff" type="number" step="1" placeholder="Diferencia MXN (opcional)" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900" />
+          <input id="cr-new-subject" type="text" placeholder="Asunto / Fecha correo Sucursal" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 sm:col-span-2" />
+          <input id="cr-new-photo" type="text" placeholder="Artículo en foto (opcional)" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900" />
+          <input id="cr-new-summary" type="text" required placeholder="Descripción del hallazgo o corrección necesaria" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 sm:col-span-2" />
+          <button type="submit" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">Guardar hallazgo</button>
+        </form>
+
+        <div class="space-y-3">
+          ${filtered.map((it) => `
+            <div class="rounded-xl border ${it.status === 'resuelto' ? 'border-emerald-200 bg-emerald-50/40' : (it.severity === 'critical' ? 'border-rose-300 bg-rose-50/40' : 'border-stone-200 bg-white')} p-4 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-sm font-extrabold text-stone-900">Nota ${esc(it.nota)}</span>
+                  ${severityBadge(it.severity, it.status)}
+                  ${Number(it.difference_mxn || 0) !== 0 ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Dif: ${fmtMXN(it.difference_mxn)} MXN</span>` : ''}
+                  <span class="text-[11px] text-stone-500">${esc(it.email_date)}</span>
+                </div>
+                <button type="button" data-toggle-cr="${esc(it.id)}" data-next-status="${it.status === 'resuelto' ? 'pendiente' : 'resuelto'}" class="px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer ${it.status === 'resuelto' ? 'bg-white border-stone-300 text-stone-700 hover:bg-stone-100' : 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'}">
+                  ${it.status === 'resuelto' ? '↩ Reabrir' : '✓ Marcar Resuelto'}
+                </button>
+              </div>
+              <p class="text-xs font-semibold text-stone-800">${esc(it.summary)}</p>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] text-stone-600 pt-1 border-t border-stone-200/70">
+                <div><strong class="text-stone-800">Correo Sucursal:</strong> ${esc(it.email_subject || '—')}</div>
+                <div><strong class="text-stone-800">Foto Verificada:</strong> ${esc(it.photo_verified || '—')}</div>
+                <div><strong class="text-stone-800">Registro Excel:</strong> ${esc(it.excel_ref || '—')}</div>
+              </div>
+              ${it.resolution_note ? `<p class="text-[11px] text-emerald-800 bg-emerald-100/70 rounded-lg px-2.5 py-1"><strong>Nota de cierre:</strong> ${esc(it.resolution_note)}</p>` : ''}
+            </div>
+          `).join('') || '<p class="text-xs text-stone-500 py-6 text-center">No hay hallazgos con ese filtro.</p>'}
+        </div>
+
+        ${autoAlerts.length ? `
+          <div class="mt-6 pt-4 border-t border-stone-200">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-stone-600 mb-2">Alertas matemáticas automáticas detectadas en el Excel (${autoAlerts.length})</h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+              ${autoAlerts.slice(0, 12).map((a) => `
+                <div class="p-2.5 rounded-lg border border-amber-200 bg-amber-50/60 text-stone-800">
+                  <span class="font-mono font-bold">Nota ${esc(a.nota)} (S${a.semana})</span> · ${esc(a.detail)}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+      `;
+
+      document.getElementById('audit-search')?.addEventListener('input', (e) => {
+        searchTerm = (e.target.value || '').toLowerCase().trim();
+        renderSubTabContent();
+      });
+      document.getElementById('audit-status-filter')?.addEventListener('change', (e) => {
+        statusFilter = e.target.value;
+        renderSubTabContent();
+      });
+      document.getElementById('btn-audit-add-cr')?.addEventListener('click', () => {
+        document.getElementById('audit-add-cr-form')?.classList.toggle('hidden');
+      });
+      document.getElementById('audit-add-cr-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await apiAudit('/api/audit/crossref', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nota: document.getElementById('cr-new-nota').value.trim(),
+              severity: document.getElementById('cr-new-sev').value,
+              category: document.getElementById('cr-new-sev').value === 'new' ? 'missing_in_excel' : 'discrepancy',
+              difference_mxn: document.getElementById('cr-new-diff').value || 0,
+              email_subject: document.getElementById('cr-new-subject').value.trim(),
+              photo_verified: document.getElementById('cr-new-photo').value.trim(),
+              summary: document.getElementById('cr-new-summary').value.trim()
+            })
+          });
+          toast('Hallazgo registrado en Auditoría.');
+          await loadAuditData();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+      body.querySelectorAll('[data-toggle-cr]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-toggle-cr');
+          const nextStatus = btn.getAttribute('data-next-status');
+          let note = '';
+          if (nextStatus === 'resuelto') {
+            note = window.prompt('Nota de verificación / corrección (opcional):', '') || '';
+          }
+          try {
+            await apiAudit(`/api/audit/crossref/${encodeURIComponent(id)}/status`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: nextStatus, resolution_note: note })
+            });
+            toast(nextStatus === 'resuelto' ? 'Hallazgo marcado como resuelto.' : 'Hallazgo reabierto.');
+            await loadAuditData();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      });
+      return;
+    }
+
+    if (activeSubTab === 'weekly') {
+      const weeks = auditData.byWeek || [];
+      const k = auditData.kpis || {};
+      body.innerHTML = `
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-stone-300 text-stone-600 uppercase text-[11px]">
+                <th class="py-2 pr-3">Semana</th>
+                <th class="py-2 px-3 text-right">Notas</th>
+                <th class="py-2 px-3 text-right">Total Notas</th>
+                <th class="py-2 px-3 text-right">Abonado / Liq.</th>
+                <th class="py-2 px-3 text-right">Notas A/c</th>
+                <th class="py-2 px-3 text-right">Retiros / Gastos</th>
+                <th class="py-2 pl-3 text-right">Flujo Neto</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-stone-200">
+              ${weeks.map((w) => {
+                const net = (w.totalAbonado || 0) - (w.retirosGastos || 0);
+                return `
+                  <tr class="hover:bg-stone-50">
+                    <td class="py-2.5 pr-3 font-bold text-stone-900">Semana ${w.semana}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">${w.registros}</td>
+                    <td class="py-2.5 px-3 text-right font-mono font-semibold">${fmtMXN(w.totalNotas)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">${fmtMXN(w.totalAbonado)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono">${w.notasAc}</td>
+                    <td class="py-2.5 px-3 text-right font-mono text-rose-700">${fmtMXN(w.retirosGastos)}</td>
+                    <td class="py-2.5 pl-3 text-right font-mono font-bold ${net >= 0 ? 'text-emerald-800' : 'text-rose-700'}">${fmtMXN(net)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="border-t-2 border-stone-400 bg-stone-100 font-bold text-stone-900">
+                <td class="py-2.5 pr-3">TOTAL</td>
+                <td class="py-2.5 px-3 text-right font-mono">${k.notasCount || 0}</td>
+                <td class="py-2.5 px-3 text-right font-mono">${fmtMXN(k.totalNotas)}</td>
+                <td class="py-2.5 px-3 text-right font-mono text-emerald-800">${fmtMXN(k.totalAbonado)}</td>
+                <td class="py-2.5 px-3 text-right font-mono">${weeks.reduce((s, w) => s + w.notasAc, 0)}</td>
+                <td class="py-2.5 px-3 text-right font-mono text-rose-800">${fmtMXN(k.totalRetirosGastos)}</td>
+                <td class="py-2.5 pl-3 text-right font-mono">${fmtMXN(k.flujoNetoEstimado)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      `;
+      return;
+    }
+
+    if (activeSubTab === 'notas') {
+      const weeks = [...new Set((auditData.notas || []).map((n) => n.semana))].sort((a, b) => a - b);
+      const filtered = (auditData.notas || []).filter((n) => {
+        if (weekFilter !== 'ALL' && String(n.semana) !== String(weekFilter)) return false;
+        if (statusFilter === 'AC' && !/a\/c/i.test(n.estatus)) return false;
+        if (statusFilter === 'LIQ' && !/liq/i.test(n.estatus)) return false;
+        if (searchTerm) {
+          const hay = `${n.nota} ${n.fecha} ${n.descripcion} ${n.observaciones}`.toLowerCase();
+          if (!hay.includes(searchTerm)) return false;
+        }
+        return true;
+      });
+      const subTot = filtered.reduce((s, n) => s + Number(n.total_nota || 0), 0);
+      const subAb = filtered.reduce((s, n) => s + Number(n.abono_liq || 0), 0);
+
+      body.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="audit-notas-search" type="search" value="${esc(searchTerm)}" placeholder="Buscar no. nota o mueble..." class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs w-56 bg-white text-stone-900" />
+            <select id="audit-week-filter" class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs bg-white text-stone-900">
+              <option value="ALL">Todas las semanas</option>
+              ${weeks.map((w) => `<option value="${w}" ${String(weekFilter) === String(w) ? 'selected' : ''}>Semana ${w}</option>`).join('')}
+            </select>
+            <select id="audit-notas-st" class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs bg-white text-stone-900">
+              <option value="ALL" ${statusFilter === 'ALL' ? 'selected' : ''}>Estatus: Todos</option>
+              <option value="LIQ" ${statusFilter === 'LIQ' ? 'selected' : ''}>LIQ (Liquidado)</option>
+              <option value="AC" ${statusFilter === 'AC' ? 'selected' : ''}>A/c (Apartado)</option>
+            </select>
+          </div>
+          <div class="text-xs font-semibold text-stone-700">
+            Mostrando ${filtered.length} · Total: <span class="font-mono">${fmtMXN(subTot)}</span> · Abonado: <span class="font-mono text-emerald-700">${fmtMXN(subAb)}</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-[520px] overflow-y-auto border border-stone-200 rounded-xl">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="sticky top-0 bg-stone-100 border-b border-stone-300 text-stone-600 text-[11px]">
+              <tr>
+                <th class="py-2 px-2">Sem</th>
+                <th class="py-2 px-2">Fecha</th>
+                <th class="py-2 px-2">Nota</th>
+                <th class="py-2 px-2">Descripción</th>
+                <th class="py-2 px-2 text-right">Total</th>
+                <th class="py-2 px-2 text-center">Est.</th>
+                <th class="py-2 px-2 text-right">Abono/Liq</th>
+                <th class="py-2 px-2">Observaciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-stone-200 bg-white">
+              ${filtered.map((n) => `
+                <tr class="hover:bg-stone-50">
+                  <td class="py-1.5 px-2 font-mono text-stone-500">S${n.semana}</td>
+                  <td class="py-1.5 px-2 whitespace-nowrap text-stone-600">${esc(n.fecha)}</td>
+                  <td class="py-1.5 px-2 font-mono font-bold text-stone-900 whitespace-nowrap">${esc(n.nota)}${n.in_erp_db ? ' <span title="También existe en BD ERP" class="text-emerald-600">●</span>' : ''}</td>
+                  <td class="py-1.5 px-2 text-stone-800 max-w-xs">${esc(n.descripcion)}</td>
+                  <td class="py-1.5 px-2 text-right font-mono font-semibold whitespace-nowrap">${fmtMXN(n.total_nota)}</td>
+                  <td class="py-1.5 px-2 text-center whitespace-nowrap">
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${/liq/i.test(n.estatus) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${esc(n.estatus)}</span>
+                  </td>
+                  <td class="py-1.5 px-2 text-right font-mono whitespace-nowrap ${n.abono_liq > n.total_nota && n.total_nota > 0 ? 'text-rose-700 font-bold' : 'text-emerald-700'}">${fmtMXN(n.abono_liq)}</td>
+                  <td class="py-1.5 px-2 text-stone-500 text-[11px]">${esc(n.observaciones)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      document.getElementById('audit-notas-search')?.addEventListener('input', (e) => {
+        searchTerm = (e.target.value || '').toLowerCase().trim();
+        renderSubTabContent();
+      });
+      document.getElementById('audit-week-filter')?.addEventListener('change', (e) => {
+        weekFilter = e.target.value;
+        renderSubTabContent();
+      });
+      document.getElementById('audit-notas-st')?.addEventListener('change', (e) => {
+        statusFilter = e.target.value;
+        renderSubTabContent();
+      });
+      return;
+    }
+
+    if (activeSubTab === 'retiros') {
+      const weeks = [...new Set((auditData.retiros_y_gastos || []).map((r) => r.semana))].sort((a, b) => a - b);
+      const filtered = (auditData.retiros_y_gastos || []).filter((r) => {
+        if (weekFilter !== 'ALL' && String(r.semana) !== String(weekFilter)) return false;
+        if (searchTerm) {
+          const hay = `${r.fecha} ${r.tipo} ${r.concepto} ${r.observacion}`.toLowerCase();
+          if (!hay.includes(searchTerm)) return false;
+        }
+        return true;
+      });
+      const tot = filtered.reduce((s, r) => s + Number(r.monto || 0), 0);
+
+      body.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="audit-ret-search" type="search" value="${esc(searchTerm)}" placeholder="Buscar gasto, retiro o persona..." class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs w-56 bg-white text-stone-900" />
+            <select id="audit-ret-week" class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs bg-white text-stone-900">
+              <option value="ALL">Todas las semanas</option>
+              ${weeks.map((w) => `<option value="${w}" ${String(weekFilter) === String(w) ? 'selected' : ''}>Semana ${w}</option>`).join('')}
+            </select>
+          </div>
+          <div class="text-xs font-bold text-rose-700">Mostrando ${filtered.length} · Total Salidas: <span class="font-mono">${fmtMXN(tot)} MXN</span></div>
+        </div>
+        <div class="overflow-x-auto max-h-[520px] overflow-y-auto border border-stone-200 rounded-xl">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="sticky top-0 bg-stone-100 border-b border-stone-300 text-stone-600 text-[11px]">
+              <tr>
+                <th class="py-2 px-2">Sem</th>
+                <th class="py-2 px-2">Fecha</th>
+                <th class="py-2 px-2">Tipo</th>
+                <th class="py-2 px-2">Quién / Concepto</th>
+                <th class="py-2 px-2 text-right">Monto</th>
+                <th class="py-2 px-2">Observación</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-stone-200 bg-white">
+              ${filtered.map((r) => `
+                <tr class="hover:bg-stone-50">
+                  <td class="py-1.5 px-2 font-mono text-stone-500">S${r.semana}</td>
+                  <td class="py-1.5 px-2 whitespace-nowrap text-stone-600">${esc(r.fecha)}</td>
+                  <td class="py-1.5 px-2 whitespace-nowrap font-semibold text-stone-800">${esc(r.tipo)}</td>
+                  <td class="py-1.5 px-2 text-stone-900">${esc(r.concepto)}</td>
+                  <td class="py-1.5 px-2 text-right font-mono font-bold text-rose-700 whitespace-nowrap">${fmtMXN(r.monto)}</td>
+                  <td class="py-1.5 px-2 text-stone-500 text-[11px]">${esc(r.observacion)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      document.getElementById('audit-ret-search')?.addEventListener('input', (e) => {
+        searchTerm = (e.target.value || '').toLowerCase().trim();
+        renderSubTabContent();
+      });
+      document.getElementById('audit-ret-week')?.addEventListener('change', (e) => {
+        weekFilter = e.target.value;
+        renderSubTabContent();
+      });
+    }
+  }
+
+  function renderAuditUI() {
+    const root = document.getElementById('audit-dashboard-root');
+    if (!root || !auditData) return;
+    const m = auditData.meta || {};
+    const k = auditData.kpis || {};
+
+    root.innerHTML = `
+      <div class="space-y-5">
+        <div class="card p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Auditoría Financiera &amp; Cruce de Correos</p>
+            <h2 class="text-xl font-extrabold text-stone-900 mt-0.5">${esc(m.branch || 'Sucursal Apizaco')} · ${esc(m.period || 'Semanas 45–51')}</h2>
+            <p class="text-xs text-stone-500 mt-1">Archivo activo: <span class="font-mono font-semibold text-stone-700">${esc(m.source_file)}</span> · Cruce: ${esc(m.email_crossref_source)}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
+              📤 Subir nuevo Excel (.xlsx)
+              <input id="audit-xlsx-upload" type="file" accept=".xlsx" class="hidden" />
+            </label>
+            <button type="button" id="btn-audit-refresh" class="btn-secondary px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer">🔄 Actualizar</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Total Notas (${k.notasCount || 0})</p>
+            <p class="text-lg font-extrabold text-stone-900 font-mono mt-1">${fmtMXN(k.totalNotas)}</p>
+          </div>
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Abonado / Liq.</p>
+            <p class="text-lg font-extrabold text-emerald-700 font-mono mt-1">${fmtMXN(k.totalAbonado)}</p>
+          </div>
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Retiros y Gastos (${k.retirosCount || 0})</p>
+            <p class="text-lg font-extrabold text-rose-700 font-mono mt-1">${fmtMXN(k.totalRetirosGastos)}</p>
+          </div>
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Flujo Neto Est.</p>
+            <p class="text-lg font-extrabold text-sky-800 font-mono mt-1">${fmtMXN(k.flujoNetoEstimado)}</p>
+          </div>
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Cruce Pendientes</p>
+            <p class="text-lg font-extrabold ${k.openCrossRefAlerts > 0 ? 'text-rose-700' : 'text-emerald-700'} font-mono mt-1">${k.openCrossRefAlerts || 0}</p>
+          </div>
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Cruce Resueltos</p>
+            <p class="text-lg font-extrabold text-emerald-700 font-mono mt-1">${k.resolvedCrossRefAlerts || 0}</p>
+          </div>
+        </div>
+
+        <div class="card p-4 sm:p-5">
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-3 mb-4 border-b border-stone-200 text-xs">
+            <button type="button" data-audit-tab="crossref" class="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${activeSubTab === 'crossref' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">🚨 Cruce Sucursal (${(auditData.cross_reference || []).length})</button>
+            <button type="button" data-audit-tab="weekly" class="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${activeSubTab === 'weekly' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">📊 Resumen Semanal</button>
+            <button type="button" data-audit-tab="notas" class="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${activeSubTab === 'notas' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">🧾 Todas las Notas (${k.notasCount || 0})</button>
+            <button type="button" data-audit-tab="retiros" class="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${activeSubTab === 'retiros' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">💸 Retiros y Gastos (${k.retirosCount || 0})</button>
+          </div>
+          <div id="audit-subtab-body"></div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-audit-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSubTab = btn.getAttribute('data-audit-tab');
+        statusFilter = 'ALL';
+        searchTerm = '';
+        renderAuditUI();
+      });
+    });
+
+    document.getElementById('btn-audit-refresh')?.addEventListener('click', loadAuditData);
+    document.getElementById('audit-xlsx-upload')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      toast(`Procesando ${file.name}...`);
+      try {
+        const res = await apiAudit('/api/audit/upload-xlsx', { method: 'POST', body: fd });
+        toast(`✅ Excel actualizado: ${res.notasCount} notas y ${res.retirosCount} retiros/gastos cargados.`);
+        await loadAuditData();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    renderSubTabContent();
+  }
+
+  window.renderAuditModule = function () {
+    loadAuditData();
+  };
+})();

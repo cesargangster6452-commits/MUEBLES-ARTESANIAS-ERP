@@ -5534,6 +5534,12 @@ if (fs.existsSync(deliveryOrderRoutesPath)) {
   require('./server_delivery_order_routes')(app, sharedDeps);
 }
 
+// Módulo de Auditoría Financiera y Cruce Sucursal (Excel Semanas 45-51 + Correos adgsucursal)
+const auditRoutesPath = path.join(__dirname, 'server_audit_routes.js');
+if (fs.existsSync(auditRoutesPath)) {
+  require('./server_audit_routes')(app, sharedDeps);
+}
+
 // Friendly JSON error handler for multer file upload validation / size errors
 app.use((err, _req, res, next) => {
   if (!err) return next();
