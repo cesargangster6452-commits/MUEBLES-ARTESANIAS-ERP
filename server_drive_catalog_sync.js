@@ -537,5 +537,187 @@ module.exports = function registerDriveCatalogSync(app, deps) {
     res.json(result);
   });
 
+  // 5. PIN-Protected Quick Store Action from Home-Screen Catalog Lightbox ("Venta en tienda / Apartado")
+  app.post('/api/public/catalog/store-action', async (req, res) => {
+    try {
+      const crypto = require('crypto');
+      const b = req.body || {};
+      const itemId = String(b.itemId || b.item_id || '').trim();
+      const pin = String(b.pin || '').trim();
+      const rawAction = String(b.actionType || b.action_type || 'Apartado').trim();
+      const isVendido = /venta|vendid|liquid/i.test(rawAction);
+      const nextFolderStatus = isVendido ? 'Vendido' : 'Apartado';
+      const auditStatus = isVendido ? 'LIQUIDADO' : 'APARTADO';
+      const noteNumber = String(b.noteNumber || b.note_number || '').trim();
+      const staffName = String(b.staffName || b.staff_name || 'Tienda ADG').trim();
+      const clientName = String(b.clientName || b.client_name || '').trim();
+      const notes = String(b.notes || '').trim();
+      const branch = String(b.branch || '').trim();
+      const amountMxn = Number(b.amount) > 0 ? Number(b.amount) : 0;
+      const depositMxn = Number(b.depositAmount) > 0 ? Number(b.depositAmount) : 0;
+      const alsoSchedule = b.alsoScheduleCalendar === true || b.alsoScheduleCalendar === 'true' || b.alsoScheduleCalendar === '1';
+      const scheduleDateRaw = String(b.scheduleDate || '').trim();
+
+      if (!itemId) return res.status(400).json({ ok: false, error: 'Falta el ID del artículo.' });
+      if (!pin) return res.status(400).json({ ok: false, error: 'Ingresa el PIN de autorización.' });
+
+      // Validate PIN against Render env var CATALOG_EDIT_PIN (or admin password hash fallback if env var not set yet)
+      const envPin = String(process.env.CATALOG_EDIT_PIN || process.env.OWNER_ACTION_PIN || '').trim();
+      let authorized = false;
+      if (envPin) {
+        const a = Buffer.from(pin);
+        const c = Buffer.from(envPin);
+        authorized = a.length === c.length && crypto.timingSafeEqual(a, c);
+      } else {
+        const adminRow = db.prepare("SELECT password_hash FROM users WHERE LOWER(username) = 'admin' AND active = 1").get();
+        const sha = crypto.createHash('sha256').update(pin).digest('hex');
+        if (adminRow && (adminRow.password_hash === sha || adminRow.password_hash === pin)) {
+          authorized = true;
+        }
+      }
+
+      if (!authorized) {
+        return res.status(401).json({ ok: false, error: 'PIN incorrecto. Solo personal autorizado puede reportar Venta en tienda / Apartado.' });
+      }
+
+      const item = db.prepare('SELECT * FROM catalog_items WHERE id = ?').get(itemId);
+      if (!item) return res.status(404).json({ ok: false, error: 'Artículo no encontrado en el catálogo.' });
+
+      const resolvedBranch = branch || item.pickup_location || 'Sucursal';
+      const finalPrice = amountMxn || Number(item.price || 0);
+      const nowIso = new Date().toISOString();
+      db.prepare(`
+        UPDATE catalog_items
+        SET folder_status = ?,
+            stock_matriz = 0,
+            stock_sucursal = 0,
+            stock_bodega = 0,
+            layaway_note_no = COALESCE(NULLIF(?, ''), layaway_note_no),
+            layaway_client = COALESCE(NULLIF(?, ''), layaway_client),
+            layaway_decoracion = COALESCE(NULLIF(?, ''), layaway_decoracion),
+            updated_at = ?
+        WHERE id = ?
+      `).run(nextFolderStatus, noteNumber, clientName, notes, nowIso, itemId);
+
+      // Log into Audit Movement Log (🔍 Auditoría -> 📦 Registro de Movimientos) with item photo
+      let movementId = null;
+      const isMatriz = /matriz/i.test(resolvedBranch);
+      const toFolder = isVendido
+        ? (isMatriz ? 'Liquidaciones Matriz' : 'Liquidaciones Sucursal')
+        : (isMatriz ? 'MATRIZ ACC.APARTADO' : 'SUCURSAL ACC.APARTADO');
+
+      try {
+        movementId = `MOV-WEB-${Date.now().toString().slice(-6)}`;
+        const d = new Date();
+        const dd = String(d.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit' })).padStart(2, '0');
+        const mm = String(d.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', month: '2-digit' })).padStart(2, '0');
+        const yyyy = d.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', year: 'numeric' });
+        const hhmm = d.toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hour12: false });
+        const mxStamp = `${dd}-${mm}-${yyyy} ${hhmm} MX`;
+
+        db.prepare(`
+          INSERT INTO audit_movement_log (
+            id, nota, sku, item_description, price_mxn, status, reason,
+            sender_name, sender_email, email_subject, email_received_at,
+            from_folder, to_folder, photo_url, note_photo_url, drive_file_id,
+            drive_url, ocr_extracted_text, ocr_model, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'catalogo@adg-erp', ?, ?, ?, ?, ?, ?, ?, ?, '', 'store_pin', 'store_pin', ?)
+        `).run(
+          movementId,
+          noteNumber || 'S/N',
+          item.sku || item.id,
+          item.title || 'Artículo A.D.G.',
+          finalPrice,
+          auditStatus,
+          `${isVendido ? 'Venta en tienda' : 'Apartado de tienda'} (${resolvedBranch})${clientName ? ` · Cliente: ${clientName}` : ''}${depositMxn > 0 ? ` · Anticipo: $${depositMxn}` : ''}${notes ? ` · ${notes}` : ''}`,
+          staffName,
+          `${isVendido ? 'VENTA EN TIENDA' : 'APARTADO DE TIENDA'}${noteNumber ? ` NOTA ${noteNumber}` : ''}`,
+          mxStamp,
+          item.drive_folder_name || resolvedBranch,
+          toFolder,
+          item.image_url || '',
+          item.image_url || '',
+          item.drive_file_id || '',
+          item.drive_file_id ? `https://drive.google.com/file/d/${item.drive_file_id}/view` : '',
+          nowIso
+        );
+      } catch (logErr) {
+        console.warn('[Store PIN Action -> audit_movement_log]:', logErr.message);
+      }
+
+      // Optionally schedule directly into Agenda Digital + Google Calendar
+      let calendarEventId = null;
+      let gcalSync = null;
+      if (alsoSchedule) {
+        try {
+          const evUnit = isMatriz ? 'Matriz' : 'Sucursal';
+          const evType = isVendido ? 'Entrega' : 'Apartado';
+          const evDate = /^\d{4}-\d{2}-\d{2}$/.test(scheduleDateRaw)
+            ? scheduleDateRaw
+            : (typeof deps.getTlaxcalaDateStr === 'function' ? deps.getTlaxcalaDateStr() : nowIso.slice(0, 10));
+          calendarEventId = `CAP-${Date.now().toString().slice(-6)}`;
+          const evObj = {
+            id: calendarEventId,
+            unit: evUnit,
+            type: evType,
+            date: evDate,
+            title: `${evType}${noteNumber ? ` (Nota ${noteNumber})` : ''}: ${item.title || 'Artículo A.D.G.'}`,
+            client: clientName || staffName,
+            address: typeof deps.resolveOriginAddress === 'function' ? deps.resolveOriginAddress(evUnit) : resolvedBranch,
+            amount: finalPrice,
+            deposit_amount: depositMxn,
+            note_number: noteNumber,
+            decoracion_detalle: notes || `Reportado desde catálogo (${resolvedBranch} → ${toFolder})`,
+            receipt_image_url: item.drive_file_id ? `https://drive.google.com/file/d/${item.drive_file_id}/view` : (item.image_url || ''),
+            dispatch_origin: resolvedBranch
+          };
+          db.prepare(`
+            INSERT INTO calendar_events (
+              id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+              decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, special_dispatch,
+              client_phone, checklist_json, balance_to_collect
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, '', '[]', ?)
+          `).run(
+            evObj.id, evObj.unit, evObj.type, evObj.date, evObj.title, evObj.client, evObj.address,
+            evObj.amount, evObj.deposit_amount, evObj.note_number, evObj.decoracion_detalle,
+            evObj.receipt_image_url, evObj.dispatch_origin, Math.max(0, finalPrice - depositMxn)
+          );
+          if (typeof deps.syncEventToGoogleCalendar === 'function') {
+            gcalSync = await deps.syncEventToGoogleCalendar(evObj);
+          }
+        } catch (calErr) {
+          console.warn('[Store PIN Action -> Calendar]:', calErr.message);
+        }
+      }
+
+      if (typeof recordActivityAndNotify === 'function') {
+        recordActivityAndNotify(
+          { username: staffName, display_name: staffName, unit: resolvedBranch },
+          {
+            unit: resolvedBranch,
+            action: isVendido ? 'catalogo.venta_tienda_pin' : 'catalogo.apartado_tienda_pin',
+            entityType: 'catalog_item',
+            entityId: itemId,
+            detail: `${isVendido ? 'Venta en tienda' : 'Apartado de tienda'} (${item.title} · ${item.sku || itemId}) → ${toFolder}${noteNumber ? ` · Nota ${noteNumber}` : ''}${clientName ? ` · Cliente: ${clientName}` : ''}`,
+            sendEmail: false
+          }
+        );
+      }
+
+      res.json({
+        ok: true,
+        itemId,
+        folder_status: nextFolderStatus,
+        to_folder: toFolder,
+        movement_log_id: movementId,
+        calendar_event_id: calendarEventId,
+        gcalSync,
+        pin_source: envPin ? 'CATALOG_EDIT_PIN' : 'admin_password'
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
   return { syncCatalogFromGoogleDrive };
 };

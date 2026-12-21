@@ -508,9 +508,18 @@
               🏠 Pruébalo en tu Sala
             </button>
           </div>
+          <div class="pt-2 border-t border-[#e9e1d6]">
+            <button type="button" id="lb-btn-store-pin-toggle" class="w-full py-2.5 px-3 rounded-lg border border-dashed border-[#c7b8a1] bg-[#f4efe6] hover:bg-[#ebe3d5] text-[#5b472b] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+              🔒 Venta en tienda / Apartado →
+            </button>
+          </div>
         </div>
       </div>
     `;
+
+    document.getElementById('lb-btn-store-pin-toggle')?.addEventListener('click', () => {
+      renderLightboxStoreReportScreen();
+    });
 
     document.getElementById('lb-btn-try-in-room')?.addEventListener('click', () => {
       if (window.ADG_PUBLIC_AI && typeof window.ADG_PUBLIC_AI.openTryInRoom === 'function') {
@@ -529,6 +538,183 @@
     document.getElementById('lb-btn-apartar')?.addEventListener('click', () => {
       checkoutDraft.orderType = 'Apartado';
       renderLightboxStep2();
+    });
+  }
+
+  // PANTALLA DEDICADA: Reportar "Venta en tienda / Apartado" con PIN + Registro + Agenda
+  function renderLightboxStoreReportScreen() {
+    const it = activeLightboxItem;
+    if (!it) return;
+    const locMeta = getStoreLocationMeta(it);
+    const defaultBranch = /sucursal/i.test(locMeta.label) ? 'Sucursal' : (/bodega/i.test(locMeta.label) ? 'Bodega' : 'Matriz');
+    let selectedAction = 'Apartado';
+
+    document.getElementById('lb-step-badge').textContent = '🔒 Reporte de Tienda · Autorización PIN';
+    document.getElementById('lb-header-title').textContent = 'Venta en tienda / Apartado';
+
+    document.getElementById('lb-body').innerHTML = `
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" id="sr-back-btn" class="text-xs font-bold text-[#7a6348] hover:underline cursor-pointer">
+            ← Volver al artículo
+          </button>
+          <span class="text-[11px] font-mono text-[#8c7a66]">Código: ${esc(it.sku || it.id)}</span>
+        </div>
+
+        <div class="flex items-center gap-3 p-3 rounded-xl bg-[#faf8f5] border border-[#e7dfd3]">
+          <img src="${esc(it.image_url)}" alt="${esc(it.title)}" class="w-16 h-16 rounded-lg object-cover border border-[#dcd2c3] shrink-0 bg-white" />
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-bold text-[#1b1714] truncate">${esc(it.title)}</p>
+            <p class="text-[11px] text-[#6d5a42] truncate">📍 ${esc(locMeta.label)}</p>
+            <p class="text-xs font-bold text-[#8c6429] mt-0.5">${Number(it.price || 0) > 0 ? `${fmtMXN(it.price)} MXN` : 'Sin precio fijo'}</p>
+          </div>
+        </div>
+
+        <form id="sr-report-form" class="space-y-3.5 text-xs">
+          <div>
+            <label class="block font-bold text-[#3a3129] mb-1.5">1. ¿Qué deseas reportar?</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="sr-opt-apartado" class="py-2.5 px-3 rounded-xl border-2 border-[#b8860b] bg-[#fbf6ec] text-[#5b472b] font-extrabold text-xs cursor-pointer transition">
+                📌 Apartado de tienda
+              </button>
+              <button type="button" id="sr-opt-venta" class="py-2.5 px-3 rounded-xl border-2 border-[#e3dacb] bg-white text-[#5c5248] font-bold text-xs cursor-pointer transition">
+                ✅ Venta en tienda (Liquidado)
+              </button>
+            </div>
+            <p id="sr-folder-hint" class="text-[11px] text-[#7a6348] mt-1">
+              Ruta destino: <strong>SUCURSAL / MATRIZ ACC.APARTADO</strong> · Se oculta del catálogo público al confirmar.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="sr-branch" class="block font-semibold text-[#3a3129] mb-1">Sucursal / Tienda</label>
+              <select id="sr-branch" class="w-full rounded-xl border border-[#d6cbb8] px-3 py-2 bg-white text-[#1b1714] font-semibold">
+                <option value="Sucursal" ${defaultBranch === 'Sucursal' ? 'selected' : ''}>🏬 Sucursal Centro (Xicohténcatl 701)</option>
+                <option value="Matriz" ${defaultBranch === 'Matriz' ? 'selected' : ''}>🏢 Sucursal Matriz (Av. Juárez)</option>
+                <option value="Bodega" ${defaultBranch === 'Bodega' ? 'selected' : ''}>📦 Bodega Atotonilco</option>
+              </select>
+            </div>
+            <div>
+              <label for="sr-nota" class="block font-semibold text-[#3a3129] mb-1">No. de Nota</label>
+              <input id="sr-nota" type="text" placeholder="Ej. 0512" class="w-full rounded-xl border border-[#d6cbb8] px-3 py-2 text-[#1b1714]" />
+            </div>
+            <div>
+              <label for="sr-staff" class="block font-semibold text-[#3a3129] mb-1">Quién reporta</label>
+              <input id="sr-staff" type="text" placeholder="Ej. Araceli / Cesar" class="w-full rounded-xl border border-[#d6cbb8] px-3 py-2 text-[#1b1714]" />
+            </div>
+            <div>
+              <label for="sr-client" class="block font-semibold text-[#3a3129] mb-1">Cliente (opcional)</label>
+              <input id="sr-client" type="text" placeholder="Nombre del cliente" class="w-full rounded-xl border border-[#d6cbb8] px-3 py-2 text-[#1b1714]" />
+            </div>
+            <div>
+              <label for="sr-amount" class="block font-semibold text-[#3a3129] mb-1">Total ($ MXN)</label>
+              <input id="sr-amount" type="number" min="0" step="1" value="${Number(it.price || 0)}" class="w-full rounded-xl border border-[#d6cbb8] px-3 py-2 text-[#1b1714]" />
+            </div>
+            <div>
+              <label for="sr-deposit" class="block font-semibold text-[#3a3129] mb-1">Anticipo ($ MXN)</label>
+              <input id="sr-deposit" type="number" min="0" step="1" value="0" class="w-full rounded-xl border border-[#d6cbb8] px-3 py-2 text-[#1b1714]" />
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e7dfd3] space-y-2">
+            <label class="flex items-center gap-2 text-[11px] font-semibold text-[#3a3129] cursor-pointer">
+              <input id="sr-sched-cal" type="checkbox" checked class="w-4 h-4 rounded accent-[#1b1714]" />
+              <span>📅 Agendar también en Agenda Digital + Google Calendar (AGENDA ADG)</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <label for="sr-date" class="text-[11px] text-[#6d5a42] whitespace-nowrap">Fecha entrega / apartado:</label>
+              <input id="sr-date" type="date" value="${esc(getTlaxcalaDateStr(0))}" class="rounded-lg border border-[#d6cbb8] px-2.5 py-1 text-xs text-[#1b1714] bg-white" />
+            </div>
+            <p class="text-[10.5px] text-[#7a6348]">📦 También se guardará automáticamente con foto en <strong>🔍 Auditoría → Registro de Movimientos</strong>.</p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-[#1b1714] text-white space-y-2">
+            <label for="sr-pin" class="block text-[11px] font-bold uppercase tracking-wider text-[#ebd08e]">
+              🔒 PIN de autorización requerido
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="sr-pin" type="password" required autocomplete="off" placeholder="Ingresa tu PIN de tienda / dueño *" class="flex-1 rounded-lg border border-[#5c5248] bg-white px-3 py-2.5 text-xs font-mono text-[#1b1714]" />
+              <button type="submit" id="sr-submit" class="px-5 py-2.5 rounded-lg bg-[#d4a853] hover:bg-[#c29640] text-[#1b1714] text-xs font-extrabold cursor-pointer whitespace-nowrap">
+                Confirmar Reporte
+              </button>
+            </div>
+            <p id="sr-error" class="hidden text-[11px] font-bold text-rose-300"></p>
+          </div>
+        </form>
+      </div>
+    `;
+
+    function updateActionButtons() {
+      const btnAp = document.getElementById('sr-opt-apartado');
+      const btnVe = document.getElementById('sr-opt-venta');
+      const hint = document.getElementById('sr-folder-hint');
+      if (selectedAction === 'Apartado') {
+        btnAp.className = 'py-2.5 px-3 rounded-xl border-2 border-[#b8860b] bg-[#fbf6ec] text-[#5b472b] font-extrabold text-xs cursor-pointer transition';
+        btnVe.className = 'py-2.5 px-3 rounded-xl border-2 border-[#e3dacb] bg-white text-[#5c5248] font-bold text-xs cursor-pointer transition';
+        if (hint) hint.innerHTML = 'Ruta destino: <strong>ACC.APARTADO</strong> · Se oculta del catálogo público al confirmar.';
+      } else {
+        btnVe.className = 'py-2.5 px-3 rounded-xl border-2 border-emerald-700 bg-emerald-50 text-emerald-900 font-extrabold text-xs cursor-pointer transition';
+        btnAp.className = 'py-2.5 px-3 rounded-xl border-2 border-[#e3dacb] bg-white text-[#5c5248] font-bold text-xs cursor-pointer transition';
+        if (hint) hint.innerHTML = 'Ruta destino: <strong>Liquidaciones</strong> · Se marca como vendido y sale del catálogo público.';
+      }
+    }
+
+    document.getElementById('sr-back-btn')?.addEventListener('click', renderLightboxStep1);
+    document.getElementById('sr-opt-apartado')?.addEventListener('click', () => { selectedAction = 'Apartado'; updateActionButtons(); });
+    document.getElementById('sr-opt-venta')?.addEventListener('click', () => { selectedAction = 'Vendido'; updateActionButtons(); });
+    document.getElementById('sr-pin')?.focus();
+
+    document.getElementById('sr-report-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('sr-error');
+      const btn = document.getElementById('sr-submit');
+      if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Reportando...'; }
+      try {
+        const res = await fetch('/api/public/catalog/store-action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            itemId: it.id,
+            actionType: selectedAction,
+            branch: document.getElementById('sr-branch')?.value || defaultBranch,
+            noteNumber: document.getElementById('sr-nota')?.value.trim() || '',
+            staffName: document.getElementById('sr-staff')?.value.trim() || 'Tienda ADG',
+            clientName: document.getElementById('sr-client')?.value.trim() || '',
+            amount: Number(document.getElementById('sr-amount')?.value || 0),
+            depositAmount: Number(document.getElementById('sr-deposit')?.value || 0),
+            alsoScheduleCalendar: !!document.getElementById('sr-sched-cal')?.checked,
+            scheduleDate: document.getElementById('sr-date')?.value || '',
+            pin: document.getElementById('sr-pin')?.value.trim() || ''
+          })
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: 'Respuesta inválida.' }));
+        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        publicCatalogCache = publicCatalogCache.filter((x) => String(x.id) !== String(it.id));
+        renderClientCatalogGrid();
+
+        document.getElementById('lb-step-badge').textContent = '✅ Reporte Completado';
+        document.getElementById('lb-body').innerHTML = `
+          <div class="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3 text-xs text-emerald-950">
+            <p class="text-base font-extrabold text-emerald-900">✅ ${data.folder_status === 'Vendido' ? 'Venta en tienda' : 'Apartado de tienda'} reportado correctamente</p>
+            <p><strong>Artículo:</strong> ${esc(it.title)} (${esc(it.sku || it.id)})</p>
+            <p><strong>Estatus / Carpeta:</strong> ${esc(data.folder_status)} → <strong>${esc(data.to_folder || '')}</strong> (ocultado del catálogo público)</p>
+            <p><strong>Registro de Movimientos:</strong> Guardado con foto (${esc(data.movement_log_id || 'OK')})</p>
+            ${data.calendar_event_id ? `<p><strong>Agenda Digital + Calendar:</strong> Agendado (${esc(data.calendar_event_id)})${data.gcalSync?.synced ? ' · Sincronizado con Google Calendar ✓' : ''}</p>` : ''}
+            <button type="button" id="sr-done-close" class="w-full py-2.5 rounded-xl bg-[#1b1714] text-white font-bold cursor-pointer mt-2">
+              Volver al Catálogo
+            </button>
+          </div>
+        `;
+        document.getElementById('sr-done-close')?.addEventListener('click', closeLightbox);
+        notifyToast(`✅ ${data.folder_status === 'Vendido' ? 'Venta en tienda' : 'Apartado de tienda'} registrado.`);
+      } catch (err) {
+        if (errEl) { errEl.textContent = err.message; errEl.classList.remove('hidden'); }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Confirmar Reporte'; }
+      }
     });
   }
 
