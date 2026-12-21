@@ -3650,28 +3650,39 @@
         captura: 'moduloCaptura'
       };
 
+      function canAccessTab(user, tabId) {
+        if (!user) return false;
+        if (tabId === 'inventory') {
+          return verificarAccesoChofer(user, 'verInventarioAmbasTiendas') || verificarAccesoChofer(user, 'gestionarCaja');
+        }
+        const perm = TAB_PERMISSIONS[tabId];
+        return perm ? verificarAccesoChofer(user, perm) : false;
+      }
+
       function applyUserPermissions() {
         if (!currentUser) return;
+        const isAdminOnly = currentUser.rol === 'ADMIN' || currentUser.rol === 'DESARROLLADOR' || verificarAccesoChofer(currentUser, 'verModoDueno');
         const isDriver = currentUser.rol === 'CHOFER_LOGISTICA';
         const isCapturaOnly = currentUser.rol === 'CAPTURA_AGENDA';
         const canManageUsers = verificarAccesoChofer(currentUser, 'gestionarUsuarios');
         const canEditCatalog = verificarAccesoChofer(currentUser, 'editarCatalogoFotos');
+        const canSeeInv = verificarAccesoChofer(currentUser, 'verInventarioAmbasTiendas');
+        const canSeeCash = verificarAccesoChofer(currentUser, 'gestionarCaja');
 
         document.getElementById('current-user-label').textContent = `${currentUser.nombre} · ${currentUser.unit || 'Global'}`;
         const branchBadge = document.getElementById('header-branch-badge');
         if (branchBadge) branchBadge.textContent = isCapturaOnly ? 'CAPTURA' : (currentUser.unit || 'GLOBAL').toUpperCase();
         const notifWrap = document.getElementById('notif-wrapper');
-        if (notifWrap) notifWrap.classList.toggle('hidden', isCapturaOnly);
+        if (notifWrap) notifWrap.classList.toggle('hidden', !isAdminOnly);
 
-        const isExecutive = ['DESARROLLADOR', 'ADMIN', 'ADMINISTRADORA'].includes(currentUser.rol);
         const m1UploadBtn = document.getElementById('btn-m1-upload-image');
-        if (m1UploadBtn) m1UploadBtn.classList.toggle('hidden', !isExecutive);
+        if (m1UploadBtn) m1UploadBtn.classList.toggle('hidden', !verificarAccesoChofer(currentUser, 'subirNotas'));
         const studioUploadBtn = document.getElementById('btn-studio-upload-image');
-        if (studioUploadBtn) studioUploadBtn.classList.toggle('hidden', !isExecutive);
+        if (studioUploadBtn) studioUploadBtn.classList.toggle('hidden', !isAdminOnly);
         const unitSwitcher = document.getElementById('global-unit-switcher');
         if (unitSwitcher) {
-          unitSwitcher.classList.toggle('hidden', !isExecutive);
-          if (isExecutive) unitSwitcher.value = 'Ambas';
+          unitSwitcher.classList.toggle('hidden', !isAdminOnly);
+          if (isAdminOnly) unitSwitcher.value = 'Ambas';
         }
         const usersBtn = document.getElementById('btn-open-users');
         if (usersBtn) usersBtn.classList.toggle('hidden', !canManageUsers);
@@ -3684,16 +3695,31 @@
           document.getElementById('ocr-studio-panel')?.classList.add('hidden');
           document.getElementById('ocr-notes-panel')?.classList.remove('hidden');
         }
-        const canSeeCash = verificarAccesoChofer(currentUser, 'gestionarCaja');
+
+        // Module 3: Admin sees Inventory + Caja; non-admin store workers see ONLY Caja balance
         const cashCard = document.getElementById('cash-register-card');
         const invCard = document.getElementById('inventory-table-card');
         const cashRestr = document.getElementById('cash-restricted-banner');
-        if (cashCard) cashCard.classList.toggle('hidden', !canSeeCash);
-        if (cashRestr) cashRestr.classList.toggle('hidden', canSeeCash);
+        const invTabBtnSpan = document.querySelector('[data-tab="inventory"] span');
+        const invHeading = document.querySelector('#view-inventory h2');
+        const invSub = document.querySelector('#view-inventory p.text-sm');
         if (invCard) {
-          invCard.classList.toggle('xl:col-span-7', canSeeCash);
-          invCard.classList.toggle('xl:col-span-12', !canSeeCash);
+          invCard.classList.toggle('hidden', !canSeeInv);
+          invCard.classList.toggle('xl:col-span-7', canSeeInv && canSeeCash);
+          invCard.classList.toggle('xl:col-span-12', canSeeInv && !canSeeCash);
         }
+        if (cashCard) {
+          cashCard.classList.toggle('hidden', !canSeeCash);
+          cashCard.classList.toggle('xl:col-span-5', canSeeInv && canSeeCash);
+          cashCard.classList.toggle('xl:col-span-12', !canSeeInv && canSeeCash);
+        }
+        if (cashRestr) cashRestr.classList.toggle('hidden', canSeeCash);
+        if (invTabBtnSpan) invTabBtnSpan.textContent = canSeeInv ? '3. Inventario y Caja' : '3. Caja (Saldo)';
+        if (invHeading) invHeading.textContent = canSeeInv ? 'Módulo 3 · Inventario y Control de Caja' : 'Saldo Esperado en Caja';
+        if (invSub) invSub.textContent = canSeeInv
+          ? 'Stock físico actualizado en tiempo real y arqueo de caja diario exclusivo para ingresos en efectivo.'
+          : 'Consulta el saldo exacto que debe haber en caja (Fondo Inicial + Ingresos Efectivo − Egresos).';
+
         const calVerifyBtn = document.getElementById('btn-cal-verify-note');
         if (calVerifyBtn) calVerifyBtn.classList.toggle('hidden', !verificarAccesoChofer(currentUser, 'subirNotas'));
         const driverFilter = document.getElementById('del-driver-filter');
@@ -3708,13 +3734,12 @@
         if (catReadonly) catReadonly.classList.toggle('hidden', canEditCatalog);
 
         document.querySelectorAll('.tab-btn').forEach((btn) => {
-          const perm = TAB_PERMISSIONS[btn.dataset.tab];
-          const allowed = verificarAccesoChofer(currentUser, perm);
+          const allowed = canAccessTab(currentUser, btn.dataset.tab);
           btn.classList.toggle('hidden', !allowed);
         });
 
         const driverPanel = document.getElementById('driver-panel');
-        if (driverPanel) driverPanel.classList.toggle('hidden', !isDriver);
+        if (driverPanel) driverPanel.classList.toggle('hidden', !verificarAccesoChofer(currentUser, 'copilotoChofer'));
 
         if (isCapturaOnly) {
           switchTab('captura');
@@ -3741,24 +3766,18 @@
           return;
         }
 
-        if (isDriver) {
-          if (!selectedCalUnit) selectedCalUnit = 'Matriz';
-          switchTab(verificarAccesoChofer(currentUser, 'copilotoChofer') ? 'driver_copilot' : 'calendar');
-        } else {
-          if (currentUser.unit === 'Sucursal') {
-            const fUnit = document.getElementById('f-unit');
-            if (fUnit) fUnit.value = 'Sucursal';
-            activeCashUnit = 'Sucursal';
-          }
-          const priorityOrder = ['owner', 'admin_exec', 'matriz_copilot', 'driver_copilot', 'ocr', 'captura', 'catalogs', 'calendar', 'inventory', 'deliveries', 'reports'];
-          const firstAllowed = priorityOrder.find((t) => verificarAccesoChofer(currentUser, TAB_PERMISSIONS[t]));
-          switchTab(firstAllowed || 'ocr');
+        if (currentUser.unit === 'Sucursal') {
+          const fUnit = document.getElementById('f-unit');
+          if (fUnit) fUnit.value = 'Sucursal';
+          activeCashUnit = 'Sucursal';
         }
+        const priorityOrder = ['owner', 'ocr', 'calendar', 'inventory', 'admin_exec', 'matriz_copilot', 'driver_copilot', 'captura', 'catalogs', 'deliveries', 'reports'];
+        const firstAllowed = priorityOrder.find((t) => canAccessTab(currentUser, t));
+        switchTab(firstAllowed || 'ocr');
       }
 
       function switchTab(tabId) {
-        const perm = TAB_PERMISSIONS[tabId];
-        if (perm && !verificarAccesoChofer(currentUser, perm)) {
+        if (!canAccessTab(currentUser, tabId)) {
           showToast('Acceso restringido para tu rol actual.', 'error');
           return;
         }

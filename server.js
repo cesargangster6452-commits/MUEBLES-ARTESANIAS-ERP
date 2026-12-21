@@ -461,72 +461,20 @@ const FULL_ADMIN_PERMS = {
   moduloCaptura: true
 };
 
-const ADMINISTRADORA_PERMS = {
-  subirNotas: true,
-  editarFotosNotas: true,
-  estudioFotografico: true,
-  verCatalogo: true,
-  editarCatalogoFotos: false,
-  reportarDesdeCatalogo: true,
-  liberarApartado: true,
-  verInventarioAmbasTiendas: true,
-  gestionarCaja: true,
-  verCalendarioOperativo: true,
-  verRutaAsignadaGoogleMaps: true,
-  confirmarEntrega: true,
-  verDetalleCargaDimensiones: true,
-  verReportesFinancieros: true,
-  verBitacora: true,
-  gestionarUsuarios: false,
-  devTools: false,
-  verModoDueno: false,
-  autorizarDescuentos: false,
-  panelAdministracion: true,
-  copilotoMatriz: false,
-  copilotoChofer: false,
-  moduloCaptura: true
-};
-
-const VENDEDORA_PERMS = {
-  subirNotas: true,
-  editarFotosNotas: true,
-  estudioFotografico: false, // Solo Admin y Administradora
-  verCatalogo: true,
-  editarCatalogoFotos: false,
-  reportarDesdeCatalogo: true,
-  liberarApartado: false,
-  verInventarioAmbasTiendas: true,
-  gestionarCaja: true, // Permite ver cuánto deben tener en Caja (sin Reportes Financieros ni Auditoría interna)
-  verCalendarioOperativo: true,
-  verRutaAsignadaGoogleMaps: true,
-  confirmarEntrega: true,
-  verDetalleCargaDimensiones: true,
-  verReportesFinancieros: false,
-  verBitacora: false,
-  gestionarUsuarios: false,
-  devTools: false,
-  verModoDueno: false,
-  autorizarDescuentos: false,
-  panelAdministracion: false,
-  copilotoMatriz: true,
-  copilotoChofer: false,
-  moduloCaptura: true // OCR rápido directo a Agenda Digital
-};
-
-const DRIVER_PERMS = {
-  subirNotas: true, // OCR de notas habilitado para los 4 usuarios (sin Estudio Fotográfico ni Caja)
+const STORE_WORKER_STRICT_PERMS = {
+  subirNotas: true, // 1. Captura OCR (solo notas, sin Estudio Fotográfico)
   editarFotosNotas: false,
   estudioFotografico: false,
-  verCatalogo: true,
+  verCatalogo: false,
   editarCatalogoFotos: false,
   reportarDesdeCatalogo: false,
   liberarApartado: false,
   verInventarioAmbasTiendas: false,
-  gestionarCaja: false,
-  verCalendarioOperativo: true,
-  verRutaAsignadaGoogleMaps: true,
-  confirmarEntrega: true,
-  verDetalleCargaDimensiones: true,
+  gestionarCaja: true, // 3. Saldo / Arqueo de Caja esperado (sin Inventario ni Reportes internos)
+  verCalendarioOperativo: true, // 2. Calendario / Agenda Digital
+  verRutaAsignadaGoogleMaps: false,
+  confirmarEntrega: false,
+  verDetalleCargaDimensiones: false,
   verReportesFinancieros: false,
   verBitacora: false,
   gestionarUsuarios: false,
@@ -535,9 +483,13 @@ const DRIVER_PERMS = {
   autorizarDescuentos: false,
   panelAdministracion: false,
   copilotoMatriz: false,
-  copilotoChofer: true,
+  copilotoChofer: false,
   moduloCaptura: false
 };
+
+const ADMINISTRADORA_PERMS = { ...STORE_WORKER_STRICT_PERMS };
+const VENDEDORA_PERMS = { ...STORE_WORKER_STRICT_PERMS };
+const DRIVER_PERMS = { ...STORE_WORKER_STRICT_PERMS };
 
 const CAPTURA_PERMS = {
   subirNotas: false,
