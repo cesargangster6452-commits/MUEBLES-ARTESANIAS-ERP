@@ -4091,6 +4091,166 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown):
   }
 });
 
+// Lista de muebles reales ADG (FOTOS SELECIONADAS / Catálogo) para usar como base en Editar Fotos -> Escena Luxury IA
+app.get('/api/studio/reference-furniture', requireAuth, requirePermission('estudioFotografico'), (_req, res) => {
+  try {
+    const rows = db.prepare(`
+      SELECT id, sku, title, category, image_url, drive_file_id, drive_folder_name
+      FROM catalog_items
+      WHERE image_url IS NOT NULL AND image_url != ''
+        AND (
+          UPPER(COALESCE(drive_folder_name, '')) LIKE '%SELEC%'
+          OR UPPER(COALESCE(category, '')) LIKE '%SELECC%'
+          OR UPPER(COALESCE(category, '')) IN ('MUEBLES', 'CONSOLAS', 'COMEDORES', 'BUFFETS', 'SALAS', 'RECAMARAS', 'CREDENZAS')
+        )
+      ORDER BY
+        CASE WHEN UPPER(COALESCE(drive_folder_name, '')) LIKE '%SELEC%' THEN 0 ELSE 1 END,
+        title ASC
+      LIMIT 80
+    `).all();
+    res.json({ ok: true, count: rows.length, items: rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Generar escena fotorrealista de hogar de lujo combinando el artículo + mueble real de FOTOS SELECIONADAS
+app.post('/api/studio/generate-luxury-stage', requireAuth, requirePermission('estudioFotografico'), async (req, res) => {
+  try {
+    const {
+      itemImageDataUrl,
+      furnitureCatalogId,
+      furnitureTitle,
+      roomStyle,
+      itemTitle,
+      scaleHint
+    } = req.body || {};
+
+    if (!itemImageDataUrl || !String(itemImageDataUrl).includes('base64,')) {
+      return res.status(400).json({ ok: false, error: 'Primero carga o toma la foto del artículo que deseas ambientar.' });
+    }
+    const apiKey = process.env.VISION_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    if (!apiKey || /^TU_API_KEY/i.test(apiKey)) {
+      return res.status(500).json({ ok: false, error: 'Falta configurar VISION_API_KEY / GEMINI_API_KEY en Render.' });
+    }
+
+    const itemMimeMatch = String(itemImageDataUrl).match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/);
+    const itemMime = itemMimeMatch ? itemMimeMatch[1] : 'image/jpeg';
+    const itemB64 = String(itemImageDataUrl).split('base64,')[1];
+
+    // Load real ADG furniture reference photo if selected
+    let furnB64 = null;
+    let furnMime = 'image/jpeg';
+    let resolvedFurnTitle = String(furnitureTitle || '').trim();
+    if (furnitureCatalogId) {
+      const furnRow = db.prepare('SELECT id, title, image_url, drive_file_id FROM catalog_items WHERE id = ?').get(String(furnitureCatalogId));
+      if (furnRow) {
+        resolvedFurnTitle = resolvedFurnTitle || furnRow.title || 'Mueble ADG';
+        if (furnRow.drive_file_id) {
+          try {
+            const auth = await getGoogleAuthClient();
+            if (auth) {
+              const drive = google.drive({ version: 'v3', auth });
+              const dl = await drive.files.get(
+                { fileId: furnRow.drive_file_id, alt: 'media', supportsAllDrives: true },
+                { responseType: 'arraybuffer' }
+              );
+              const buf = Buffer.from(dl.data);
+              if (buf.length > 0) {
+                furnB64 = buf.toString('base64');
+                furnMime = dl.headers?.['content-type'] || 'image/jpeg';
+              }
+            }
+          } catch (driveErr) {
+            console.warn('[Studio Luxury Stage] Drive furniture fetch warning:', driveErr.message);
+          }
+        }
+        if (!furnB64 && furnRow.image_url && String(furnRow.image_url).startsWith('/')) {
+          const cleanRel = String(furnRow.image_url).split('?')[0].replace(/^\/+/, '');
+          const diskPath = path.join(__dirname, 'public', cleanRel);
+          if (fs.existsSync(diskPath)) {
+            const buf = fs.readFileSync(diskPath);
+            furnB64 = buf.toString('base64');
+            furnMime = /\.png$/i.test(diskPath) ? 'image/png' : /\.webp$/i.test(diskPath) ? 'image/webp' : 'image/jpeg';
+          }
+        }
+      }
+    }
+
+    const roomPresets = {
+      luxury_living: 'a sun-drenched contemporary luxury Mexican living room with warm architectural lime-plaster walls, polished travertine marble flooring, sheer linen curtains, and subtle warm interior daylight',
+      luxury_entryway: 'an upscale modern luxury home foyer and entryway with travertine tile, soft indirect cove lighting, warm oak accents, and minimalist neutral plaster walls',
+      luxury_dining: 'an elegant contemporary luxury dining room with warm neutral plaster walls, natural stone flooring, architectural pendant glow, and soft afternoon sunlight',
+      luxury_study: 'a refined boutique residential study and lounge with built-in dark walnut millwork, warm architectural lighting, and neutral travertine surfaces',
+      luxury_bedroom: 'a serene luxury boutique primary suite with soft textured plaster walls, warm hardwood flooring, and diffused morning sunlight'
+    };
+    const roomDesc = roomPresets[roomStyle] || roomPresets.luxury_living;
+
+    const scaleDescriptions = {
+      small: 'small tabletop accent (~15–22 cm tall), occupying roughly 15–18% of the furniture top surface width with generous empty breathing space around it',
+      medium: 'medium tabletop decorative centerpiece (~25–35 cm tall), occupying roughly 20–26% of the furniture top surface width with realistic proportional clearance',
+      large: 'large statement decor piece (~40–60 cm tall), grounded naturally at true physical scale relative to the furniture piece',
+      full_furniture: 'standalone full-scale piece of furniture positioned naturally on the floor of the luxury interior at true architectural scale'
+    };
+    const scaleDesc = scaleDescriptions[scaleHint] || scaleDescriptions.medium;
+
+    const parts = [];
+    if (furnB64 && scaleHint !== 'full_furniture') {
+      parts.push({
+        text: `Photorealistic luxury interior catalog staging for A.D.G. Muebles & Artesanías.
+Image 1 is the EXACT product/accessory to sell (${itemTitle || 'decorative item'}).
+Image 2 is the EXACT real A.D.G. furniture piece (${resolvedFurnTitle || 'ADG console/furniture'}) from our showroom.
+
+CRITICAL RULES:
+1. Keep Image 1's exact geometry, finish, color, texture, and silhouette 100% faithful. Completely remove its original white/studio background and any paper price tags or stickers.
+2. Keep Image 2's exact real A.D.G. furniture design, wood grain, finish, hardware, and structure intact.
+3. Place Image 1 resting naturally on top of Image 2 at STRICT true-to-life physical scale: ${scaleDesc}. Cast crisp, realistic contact shadows and subtle reflections on the furniture surface.
+4. Seamlessly place Image 2 (with Image 1 styled on top) inside ${roomDesc}.
+5. Clean editorial architectural digest photography, 4:3 horizontal framing, natural depth of field, NO text, NO prices, NO logos, NO watermarks anywhere in the generated image.`
+      });
+      parts.push({ inline_data: { mime_type: itemMime, data: itemB64 } });
+      parts.push({ inline_data: { mime_type: furnMime, data: furnB64 } });
+    } else {
+      parts.push({
+        text: `Photorealistic luxury interior catalog staging for A.D.G. Muebles & Artesanías.
+Image 1 is the EXACT product/furniture piece to sell (${itemTitle || 'A.D.G. piece'}).
+
+CRITICAL RULES:
+1. Keep Image 1's exact geometry, wood/metal finish, color, texture, and proportions 100% faithful. Completely remove its original background and any paper price tags or stickers.
+2. Stage Image 1 naturally inside ${roomDesc} at realistic true-to-life scale (${scaleDesc}), with natural contact shadows and soft warm daylight.
+3. Clean editorial architectural digest photography, 4:3 horizontal framing, natural depth of field, NO text, NO prices, NO logos, NO watermarks anywhere in the generated image.`
+      });
+      parts.push({ inline_data: { mime_type: itemMime, data: itemB64 } });
+    }
+
+    const genRes = await aiClient.callGeminiImageEdit({
+      apiKey,
+      parts,
+      timeoutMs: 42000,
+      totalTimeoutMs: 65000
+    });
+
+    if (!genRes.ok || !genRes.imageBase64) {
+      return res.status(502).json({
+        ok: false,
+        error: genRes.error || 'El modelo de imagen IA no devolvió fotografía en este intento. Intenta de nuevo en unos segundos.'
+      });
+    }
+
+    const outMime = genRes.imageMimeType || 'image/png';
+    res.json({
+      ok: true,
+      imageDataUrl: `data:${outMime};base64,${genRes.imageBase64}`,
+      model: genRes.model,
+      furnitureTitle: resolvedFurnTitle || 'Ambiente directo sin mueble base',
+      roomStyle: roomStyle || 'luxury_living'
+    });
+  } catch (err) {
+    console.error('[Studio Luxury Stage] Error:', err);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // Subir foto editada del Estudio ADG (Studio Blanco + Showroom Ambientación opcional) a la carpeta Drive seleccionada
 app.post('/api/studio/upload', requireAuth, requirePermission('estudioFotografico'), async (req, res) => {
   try {

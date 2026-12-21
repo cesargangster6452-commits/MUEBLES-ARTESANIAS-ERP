@@ -411,7 +411,7 @@
           </button>
           <button type="button" data-tab="ocr" class="tab-btn active flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
             <i data-lucide="scan-text" class="w-4 h-4"></i>
-            <span>1. Captura OCR</span>
+            <span>1. Capturar Nota</span>
           </button>
           <button type="button" data-tab="calendar" class="tab-btn text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
             <i data-lucide="calendar-days" class="w-4 h-4"></i>
@@ -720,14 +720,14 @@
     <section id="view-ocr" class="space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 class="text-xl font-bold text-stone-900">Módulo 1 · Captura OCR y Estudio Fotográfico ADG</h2>
-          <p class="text-sm text-stone-500">Digitaliza notas con verificación exacta contra LISTA DE PRECIOS ADG o edita y cotiza fotos de muebles/artesanías para Drive.</p>
+          <h2 class="text-xl font-bold text-stone-900">Módulo 1 · Capturar Nota y Editar Fotos con IA de MACEYA</h2>
+          <p class="text-sm text-stone-500">Digitaliza notas con verificación exacta contra LISTA DE PRECIOS ADG o edita y ambienta fotos de muebles/artesanías con IA para Drive.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex flex-wrap bg-slate-900/80 border border-white/15 p-1 rounded-xl gap-1">
-            <button type="button" id="btn-mode-ocr" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition">📄 1A. Subir Nota OCR</button>
-            <button type="button" id="btn-mode-studio" class="hidden px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">🎨 1B. Estudio Fotos ADG + IA</button>
-            <button type="button" id="btn-mode-delivery-order" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">📋 1C. Orden de Entrega A4 (PDF)</button>
+            <button type="button" id="btn-mode-ocr" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition">📄 Capturar Nota</button>
+            <button type="button" id="btn-mode-studio" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition"><img id="maceya-btn-logo" src="" alt="MACEYA" class="hidden w-5 h-5 rounded object-contain bg-white/95 p-0.5 shrink-0" /><span id="maceya-btn-fallback-icon">🎨</span><span>Editar Fotos con IA de MACEYA</span></button>
+            <button type="button" id="btn-mode-delivery-order" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">📋 Orden de Entrega A4 (PDF)</button>
           </div>
           <span id="ocr-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
@@ -847,12 +847,83 @@
             </div>
           </div>
 
-          <!-- Right: Editing Controls, AI Quoter, Notes & Drive Folder Picker -->
+          <!-- Right: Editing Controls, Luxury AI Staging, AI Quoter, Notes & Drive Folder Picker -->
           <div class="lg:col-span-6 card p-5 space-y-4">
             <h3 class="text-sm font-bold text-white flex items-center gap-2 border-b border-white/10 pb-2.5">
               <i data-lucide="sliders" class="w-4 h-4 text-cyan-400"></i>
-              2. Tarjeta Dual ADG (B69), Flechas 3D, Cotización IA y Carpeta Drive
+              2. Editar Fotos con IA de MACEYA · Ambientación Luxury, Medidas 3D y Drive
             </h3>
+
+            <!-- Luxury Home + Real ADG Furniture AI Staging (FOTOS SELECIONADAS) -->
+            <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/40 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-xs font-extrabold text-amber-200">🏛️ Ambientación Luxury IA + Mueble Real ADG</p>
+                  <p class="text-[11px] text-slate-300">Coloca tu accesorio/artículo a escala real sobre un mueble de <strong>FOTOS SELECIONADAS</strong> dentro de una casa de lujo.</p>
+                </div>
+                <button type="button" id="btn-st-refresh-furn" class="btn-secondary px-2 py-1 rounded-lg text-[10px] font-semibold">↻ Muebles</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label for="st-luxury-furn-select" class="block text-[11px] font-semibold text-amber-200 mb-1">Mueble Base (FOTOS SELECIONADAS)</label>
+                  <select id="st-luxury-furn-select" class="w-full px-2.5 py-1.5 text-xs">
+                    <option value="">✨ Sin mueble base (solo ambiente de lujo)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="st-luxury-room-style" class="block text-[11px] font-semibold text-amber-200 mb-1">Estilo de Hogar de Lujo</label>
+                  <select id="st-luxury-room-style" class="w-full px-2.5 py-1.5 text-xs">
+                    <option value="luxury_living">🛋️ Sala de Lujo Contemporánea</option>
+                    <option value="luxury_entryway">🏛️ Recibidor Elegante (Travertino)</option>
+                    <option value="luxury_dining">🍽️ Comedor Moderno Iluminado</option>
+                    <option value="luxury_study">📚 Estudio / Librero Boutique</option>
+                    <option value="luxury_bedroom">🛏️ Recámara Residencial de Lujo</option>
+                  </select>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <img id="st-luxury-furn-thumb" src="" alt="Mueble base" class="hidden w-12 h-12 rounded-lg object-cover border border-amber-400/50 bg-slate-900 shrink-0" />
+                <div class="flex-1 min-w-[140px]">
+                  <label for="st-luxury-scale" class="block text-[10px] font-semibold text-slate-300 mb-1">Escala del Artículo</label>
+                  <select id="st-luxury-scale" class="w-full px-2.5 py-1.5 text-xs">
+                    <option value="medium" selected>📐 Mediano (~25–35 cm, ej. elefante / jarrón)</option>
+                    <option value="small">📐 Pequeño (~15–22 cm, acento de mesa)</option>
+                    <option value="large">📐 Grande (~40–60 cm, lámpara / cuadro)</option>
+                    <option value="full_furniture">🛋️ Mueble completo (sobre piso de lujo)</option>
+                  </select>
+                </div>
+                <div class="flex items-center gap-1.5 pt-4">
+                  <button type="button" id="btn-studio-ai-luxury" class="btn-neon px-3.5 py-2 text-xs font-extrabold whitespace-nowrap">
+                    ✨ Generar Escena Luxury IA
+                  </button>
+                  <button type="button" id="btn-studio-clear-luxury" class="hidden btn-secondary px-2.5 py-2 rounded-lg text-[11px] font-semibold" title="Volver al fondo 2D">
+                    ↩ 2D
+                  </button>
+                </div>
+              </div>
+              <p id="st-luxury-status" class="hidden text-[11px] font-semibold text-cyan-200 bg-slate-900/80 border border-cyan-400/30 rounded-lg px-2.5 py-1.5"></p>
+            </div>
+
+            <!-- MACEYA Button Logo Uploader -->
+            <div class="p-3 rounded-xl bg-slate-900/70 border border-white/15 flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img id="st-custom-logo-preview" src="" alt="Logo MACEYA" class="hidden w-10 h-10 rounded-lg object-contain bg-white p-1 border border-white/20 shrink-0" />
+                <div id="st-custom-logo-placeholder" class="w-10 h-10 rounded-lg bg-slate-800 border border-white/15 flex items-center justify-center text-base shrink-0">🎨</div>
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-white">🏷️ Logo del botón "Editar Fotos con IA de MACEYA"</p>
+                  <p id="st-custom-logo-label" class="text-[11px] text-slate-400 truncate">Sube tu logo MACEYA (PNG/JPG) para mostrarlo en el botón.</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <label class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-200 text-xs font-bold cursor-pointer transition">
+                  📤 Subir Logo
+                  <input id="st-logo-file-input" type="file" accept="image/*" class="sr-only" />
+                </label>
+                <button type="button" id="btn-st-logo-reset" class="hidden btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-semibold" title="Quitar logo personalizado del botón">
+                  ↺ Quitar
+                </button>
+              </div>
+            </div>
 
             <!-- Showroom Presets & Sliders -->
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -7265,12 +7336,75 @@ Muebles & Artesanías`
       // (SOLO Desarrollador, Admin y Administradora)
       // =========================================================
       let studioSourceImg = null;
+      let studioAiShowroomImg = null;
+      let studioRefFurnitureList = [];
       let studioLogoImg = null;
       let studioActivePreset = 'showroom_white';
       let studioDriveGroups = {};
       let studioSeqPrefix = 'ADG';
       let studioSeqNumber = 1;
       let studioViewTab = 'studio';
+
+      function applyMaceyaButtonLogo(dataUrl) {
+        const btnImg = document.getElementById('maceya-btn-logo');
+        const btnFallback = document.getElementById('maceya-btn-fallback-icon');
+        const prevImg = document.getElementById('st-custom-logo-preview');
+        const prevFallback = document.getElementById('st-custom-logo-placeholder');
+        const label = document.getElementById('st-custom-logo-label');
+        const resetBtn = document.getElementById('btn-st-logo-reset');
+        const hasLogo = !!(dataUrl && String(dataUrl).startsWith('data:image/'));
+        if (btnImg) {
+          btnImg.src = hasLogo ? dataUrl : '';
+          btnImg.classList.toggle('hidden', !hasLogo);
+        }
+        if (btnFallback) btnFallback.classList.toggle('hidden', hasLogo);
+        if (prevImg) {
+          prevImg.src = hasLogo ? dataUrl : '';
+          prevImg.classList.toggle('hidden', !hasLogo);
+        }
+        if (prevFallback) prevFallback.classList.toggle('hidden', hasLogo);
+        if (label) {
+          label.textContent = hasLogo
+            ? '✅ Logo MACEYA activo en el botón "Editar Fotos con IA de MACEYA".'
+            : 'Sube tu logo MACEYA (PNG/JPG) para mostrarlo en el botón.';
+        }
+        if (resetBtn) resetBtn.classList.toggle('hidden', !hasLogo);
+      }
+
+      (function initMaceyaButtonLogo() {
+        try {
+          const saved = localStorage.getItem('maceya_button_logo');
+          if (saved) applyMaceyaButtonLogo(saved);
+        } catch (_) {}
+        document.getElementById('st-logo-file-input')?.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              // Downscale to crisp 160px icon so it fits cleanly in localStorage & renders sharp on the button
+              const maxSide = 160;
+              const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+              const c = document.createElement('canvas');
+              c.width = Math.max(1, Math.round(img.width * scale));
+              c.height = Math.max(1, Math.round(img.height * scale));
+              c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+              const compactUrl = c.toDataURL('image/png');
+              try { localStorage.setItem('maceya_button_logo', compactUrl); } catch (_) {}
+              applyMaceyaButtonLogo(compactUrl);
+              showToast('✅ Logo MACEYA aplicado al botón "Editar Fotos con IA de MACEYA".');
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+        document.getElementById('btn-st-logo-reset')?.addEventListener('click', () => {
+          try { localStorage.removeItem('maceya_button_logo'); } catch (_) {}
+          applyMaceyaButtonLogo('');
+          showToast('Logo del botón restablecido.');
+        });
+      })();
 
       (function preloadAdgLogo() {
         const img = new Image();
@@ -7487,6 +7621,8 @@ Muebles & Artesanías`
         img.crossOrigin = 'anonymous';
         img.onload = () => {
           studioSourceImg = img;
+          studioAiShowroomImg = null;
+          document.getElementById('btn-studio-clear-luxury')?.classList.add('hidden');
           renderStudioCanvas();
           if (autoAnalyze) {
             runStudioAutoAnalyze(true);
@@ -7728,6 +7864,23 @@ Muebles & Artesanías`
         const workH = H - 108;
         ctx.clearRect(0, 0, W, H);
 
+        // If a real Gemini Luxury Home AI scene was generated, render it full-bleed with clean ADG footer
+        if (studioAiShowroomImg) {
+          ctx.save();
+          const scale = Math.max(W / studioAiShowroomImg.width, workH / studioAiShowroomImg.height);
+          const drawW = studioAiShowroomImg.width * scale;
+          const drawH = studioAiShowroomImg.height * scale;
+          const dx = (W - drawW) / 2;
+          const dy = (workH - drawH) / 2;
+          ctx.beginPath();
+          ctx.rect(0, 0, W, workH);
+          ctx.clip();
+          ctx.drawImage(studioAiShowroomImg, dx, dy, drawW, drawH);
+          ctx.restore();
+          drawDualAdgFooter(ctx, W, H, meta);
+          return;
+        }
+
         // Warm luxury plaster wall
         const wallGrad = ctx.createLinearGradient(0, 0, W, workH * 0.78);
         wallGrad.addColorStop(0, '#cfc0ac');
@@ -7948,6 +8101,124 @@ Muebles & Artesanías`
       }
 
       document.getElementById('btn-studio-ai-price')?.addEventListener('click', () => runStudioAutoAnalyze(false));
+
+      // Ambientación Luxury IA + Mueble Real ADG (FOTOS SELECIONADAS)
+      async function loadStudioReferenceFurniture() {
+        const sel = document.getElementById('st-luxury-furn-select');
+        if (!sel || !authToken) return;
+        try {
+          const res = await apiCall('/api/studio/reference-furniture');
+          const items = Array.isArray(res.items) ? res.items : [];
+          studioRefFurnitureList = items;
+          const prevVal = sel.value;
+          sel.innerHTML = '<option value="">✨ Sin mueble base (solo ambiente de lujo)</option>' + items.map((it) => {
+            const folderHint = /SELEC/i.test(String(it.drive_folder_name || '')) ? '⭐ ' : '';
+            return `<option value="${escapeHtml(it.id)}" data-img="${escapeHtml(it.image_url || '')}">${folderHint}${escapeHtml(it.title || it.sku || 'Mueble ADG')}</option>`;
+          }).join('');
+          if (prevVal && items.some((x) => String(x.id) === String(prevVal))) sel.value = prevVal;
+          else if (items.length) sel.value = items[0].id;
+          updateLuxuryFurnitureThumb();
+        } catch (err) {
+          console.warn('[Studio Ref Furniture] Error:', err.message);
+        }
+      }
+
+      function updateLuxuryFurnitureThumb() {
+        const sel = document.getElementById('st-luxury-furn-select');
+        const thumb = document.getElementById('st-luxury-furn-thumb');
+        if (!sel || !thumb) return;
+        const found = studioRefFurnitureList.find((x) => String(x.id) === String(sel.value));
+        if (found && found.image_url) {
+          thumb.src = found.image_url;
+          thumb.classList.remove('hidden');
+        } else {
+          thumb.src = '';
+          thumb.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('st-luxury-furn-select')?.addEventListener('change', updateLuxuryFurnitureThumb);
+      document.getElementById('btn-st-refresh-furn')?.addEventListener('click', loadStudioReferenceFurniture);
+      document.getElementById('btn-mode-studio')?.addEventListener('click', () => {
+        if (!studioRefFurnitureList.length) loadStudioReferenceFurniture();
+      });
+
+      document.getElementById('btn-studio-clear-luxury')?.addEventListener('click', () => {
+        studioAiShowroomImg = null;
+        document.getElementById('btn-studio-clear-luxury')?.classList.add('hidden');
+        const st = document.getElementById('st-luxury-status');
+        if (st) st.classList.add('hidden');
+        renderStudioCanvas();
+        showToast('Vista Showroom restablecida a fondo 2D.');
+      });
+
+      document.getElementById('btn-studio-ai-luxury')?.addEventListener('click', async () => {
+        if (!studioSourceImg) {
+          showToast('Primero carga o toma la foto del artículo en el paso 1.', 'error');
+          return;
+        }
+        const btn = document.getElementById('btn-studio-ai-luxury');
+        const st = document.getElementById('st-luxury-status');
+        const sel = document.getElementById('st-luxury-furn-select');
+        const roomSel = document.getElementById('st-luxury-room-style');
+        const scaleSel = document.getElementById('st-luxury-scale');
+        const furnId = sel ? sel.value : '';
+        const furnObj = studioRefFurnitureList.find((x) => String(x.id) === String(furnId));
+
+        // Export clean raw source image (without overlays/arrows) for crisp AI compositing
+        const tmpC = document.createElement('canvas');
+        const maxDim = 1024;
+        const sc = Math.min(1, maxDim / Math.max(studioSourceImg.width || 1, studioSourceImg.height || 1));
+        tmpC.width = Math.max(1, Math.round(studioSourceImg.width * sc));
+        tmpC.height = Math.max(1, Math.round(studioSourceImg.height * sc));
+        tmpC.getContext('2d').drawImage(studioSourceImg, 0, 0, tmpC.width, tmpC.height);
+        const rawItemDataUrl = tmpC.toDataURL('image/jpeg', 0.9);
+
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Generando Escena Luxury IA...'; }
+        if (st) {
+          st.textContent = `Generando ambientación fotorrealista con Gemini IA${furnObj ? ` sobre "${furnObj.title}"` : ''}... (10–25 seg)`;
+          st.classList.remove('hidden');
+        }
+        try {
+          const res = await apiCall('/api/studio/generate-luxury-stage', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              itemImageDataUrl: rawItemDataUrl,
+              furnitureCatalogId: furnId || '',
+              furnitureTitle: furnObj ? furnObj.title : '',
+              roomStyle: roomSel ? roomSel.value : 'luxury_living',
+              scaleHint: scaleSel ? scaleSel.value : 'medium',
+              itemTitle: document.getElementById('st-title')?.value?.trim() || ''
+            })
+          });
+          if (!res.ok || !res.imageDataUrl) throw new Error(res.error || 'No se recibió imagen generada.');
+          const genImg = new Image();
+          genImg.onload = () => {
+            studioAiShowroomImg = genImg;
+            document.getElementById('btn-studio-clear-luxury')?.classList.remove('hidden');
+            setStudioViewTab('showroom');
+            renderStudioCanvas();
+            if (st) {
+              st.textContent = `✅ Escena Luxury IA lista (${res.model || 'Gemini'}) · Base: ${res.furnitureTitle || 'Hogar de lujo'}. Ya puedes subirla a Drive.`;
+              st.classList.remove('hidden');
+            }
+            showToast('✅ Escena Luxury IA generada en vivo en tu Showroom.');
+          };
+          genImg.onerror = () => {
+            throw new Error('No se pudo cargar la imagen generada.');
+          };
+          genImg.src = res.imageDataUrl;
+        } catch (err) {
+          if (st) {
+            st.textContent = `⚠️ ${err.message}`;
+            st.classList.remove('hidden');
+          }
+          showToast(err.message, 'error');
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = '✨ Generar Escena Luxury IA'; }
+        }
+      });
 
       // Subir foto editada del Estudio (+ Showroom opcional) a Google Drive
       document.getElementById('btn-studio-upload')?.addEventListener('click', async () => {

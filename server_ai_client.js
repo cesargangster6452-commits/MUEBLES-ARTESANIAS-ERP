@@ -24,6 +24,8 @@ const JARVIS_MODEL_CHAIN = [
 ];
 
 const IMAGE_MODEL_CHAIN = [
+  'gemini-nano-banana-2.1',
+  'gemini-3.1-flash-lite-image',
   'gemini-2.5-flash-image',
   'gemini-2.0-flash-exp-image-generation'
 ];
