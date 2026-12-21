@@ -2091,6 +2091,9 @@
           <button type="button" id="btn-sync-drive-catalog" onclick="window.triggerDriveCatalogSync && window.triggerDriveCatalogSync()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition">
             🔄 Sincronizar Drive Ahora
           </button>
+          <button type="button" id="btn-extract-drive-prices" onclick="window.triggerDrivePriceExtract && window.triggerDrivePriceExtract()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition">
+            💰 Leer Precios de Fotos (IA)
+          </button>
           <button type="button" id="btn-open-add-catalog" class="hidden btn-neon inline-flex items-center gap-1.5 px-4 py-2 text-xs">
             <i data-lucide="image-plus" class="w-4 h-4"></i>
             Agregar Foto / Artículo
@@ -8215,7 +8218,7 @@ Muebles & Artesanías`
       })();
     })();
   </script>
-  <script src="intro_catalog_checkout.js?v=6.0"></script>
+  <script src="intro_catalog_checkout.js?v=6.1"></script>
   <script src="orden_entrega_adg.js"></script>
   <script src="owner_mode.js"></script>
   <script src="role_profiles.js"></script>
@@ -8244,6 +8247,30 @@ Muebles & Artesanías`
         if (typeof window.showToast === 'function') window.showToast('Error Drive Sync: ' + err.message, 'error');
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = '🔄 Sincronizar Drive Ahora'; }
+      }
+    };
+    window.triggerDrivePriceExtract = async function () {
+      const btn = document.getElementById('btn-extract-drive-prices');
+      const pill = document.getElementById('drive-sync-pill');
+      const tok = sessionStorage.getItem('adg_erp_token') || localStorage.getItem('adg_auth_token') || '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Leyendo precios con IA...'; }
+      try {
+        const res = await fetch('/api/catalog/extract-drive-prices', {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}),
+          body: JSON.stringify({ limit: 30 })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        if (pill) pill.textContent = '💰 Precios IA: ' + data.priced + ' detectados de ' + data.scanned + ' fotos (pendientes: ' + data.remaining + ')';
+        if (typeof window.showToast === 'function') {
+          window.showToast('💰 ' + data.priced + ' precios extraídos y guardados en el catálogo.');
+        }
+        if (typeof window.refreshBackendState === 'function') window.refreshBackendState();
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast('Error leyendo precios: ' + err.message, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '💰 Leer Precios de Fotos (IA)'; }
       }
     };
   </script>

@@ -107,12 +107,13 @@
 
   function getStoreLocationMeta(item) {
     if (isConsultOnlyItem(item)) {
+      const atotAddr = 'Calle Domingo Arenas, San Antonio Atotonilco, Tlaxcala';
       return {
         consultOnly: true,
         badge: '🔍 Consultar',
         label: 'Catálogo de Muestra · Consultar disponibilidad',
-        address: 'A.D.G. Muebles Apizaco (Matriz: Av. Juárez esq. 2 de Abril · Sucursal: C. Xicohténcatl 701)',
-        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Avenida Juárez esq. 2 de Abril, Apizaco, Tlaxcala')
+        address: atotAddr,
+        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(atotAddr)
       };
     }
     if (needsBodegaTransfer(item)) {
@@ -327,7 +328,10 @@
               <span class="text-xs uppercase tracking-wider font-bold adg-gold-text whitespace-nowrap pt-1">${consultOnly ? 'Consultar' : fmtPriceOrQuote(it.price)}</span>
             </div>
             ${skuText ? `<p class="text-[10px] font-mono uppercase tracking-wider text-[#8c7a66]">Código: ${esc(skuText)}</p>` : ''}
-            <p class="text-xs text-[#4a4036] leading-relaxed bg-[#faf8f5] border border-[#efe9df] rounded-lg px-2.5 py-2">${esc(detailsText)}</p>
+            <div class="text-xs text-[#4a4036] leading-relaxed bg-[#faf8f5] border border-[#efe9df] rounded-lg px-2.5 py-2 space-y-1">
+              <p class="font-extrabold text-[#1b1714]">💰 Precio: ${hasPrice ? `<span class="text-[#8c6429]">${fmtMXN(it.price)} MXN</span>` : '<span class="text-[#7a6348]">Ver precio en foto / Consultar</span>'}</p>
+              <p>${esc(detailsText)}</p>
+            </div>
             <div class="text-[11px] text-[#5b472b] bg-[#fbf6ec] border border-[#eadcc4] rounded-lg px-2.5 py-1.5 space-y-0.5">
               <p class="font-bold">${esc(locMeta.label)}</p>
               <p class="text-[10.5px] text-[#6d5a42]">📍 ${esc(locMeta.address)} · <a href="${esc(locMeta.mapsUrl)}" target="_blank" rel="noopener noreferrer" class="underline font-semibold text-[#8c6429]">Ver mapa ↗</a></p>

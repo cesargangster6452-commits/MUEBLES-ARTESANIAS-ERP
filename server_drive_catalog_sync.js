@@ -103,13 +103,16 @@ module.exports = function registerDriveCatalogSync(app, deps) {
     requireAuth,
     requireAnyPermission,
     getGoogleAuthClient,
-    recordActivityAndNotify
+    recordActivityAndNotify,
+    matchOfficialPriceItem,
+    aiClient
   } = deps;
 
   // Ensure tracking columns and metadata table exist
   try { db.exec("ALTER TABLE catalog_items ADD COLUMN drive_file_id TEXT DEFAULT ''"); } catch (_) {}
   try { db.exec("ALTER TABLE catalog_items ADD COLUMN drive_folder_name TEXT DEFAULT ''"); } catch (_) {}
   try { db.exec("ALTER TABLE catalog_items ADD COLUMN drive_modified_time TEXT DEFAULT ''"); } catch (_) {}
+  try { db.exec("ALTER TABLE catalog_items ADD COLUMN drive_price_scanned INTEGER DEFAULT 0"); } catch (_) {}
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS drive_catalog_sync_meta (
@@ -299,10 +302,19 @@ module.exports = function registerDriveCatalogSync(app, deps) {
           const modMs = file.modifiedTime ? Date.parse(file.modifiedTime) || Date.now() : Date.now();
           const imageUrl = `/api/public/drive-image/${encodeURIComponent(fileId)}?v=${modMs}`;
           const title = cleanFileTitle(file.name);
-          const parsedPrice = parsePriceFromFilename(file.name);
+          let parsedPrice = parsePriceFromFilename(file.name);
+          if (!parsedPrice && typeof matchOfficialPriceItem === 'function' && !/^whatsapp\s+image/i.test(title)) {
+            try {
+              const matched = matchOfficialPriceItem(title);
+              if (matched && Number(matched.precio || matched.price) > 0) {
+                parsedPrice = Number(matched.precio || matched.price);
+              }
+            } catch (_) {}
+          }
+          const priceNote = parsedPrice > 0 ? ` · Precio de tienda: $${parsedPrice.toLocaleString('es-MX')} MXN` : '';
           const desc = consultOnly
-            ? `Galería de muestra A.D.G. (${folderName}) · Pregunta disponibilidad y fabricación en tienda.`
-            : `Sincronizado en vivo desde Google Drive (${folderName}) · Ubicación: ${branchUnit === 'Sucursal' ? 'Sucursal Centro (Apizaco)' : (branchUnit === 'Bodega' ? 'Bodega San Antonio Atotonilco' : 'Sucursal Matriz (Apizaco)')}`;
+            ? `Galería de muestra A.D.G. (${folderName})${priceNote} · Pregunta disponibilidad y fabricación en tienda.`
+            : `Sincronizado en vivo desde Google Drive (${folderName})${priceNote} · Ubicación: ${branchUnit === 'Sucursal' ? 'Sucursal Centro (Apizaco)' : (branchUnit === 'Bodega' ? 'Bodega San Antonio Atotonilco' : 'Sucursal Matriz (Apizaco)')}`;
           const stockM = !consultOnly && branchUnit === 'Matriz' ? 1 : 0;
           const stockS = !consultOnly && branchUnit === 'Sucursal' ? 1 : 0;
           const stockB = !consultOnly && branchUnit === 'Bodega' ? 1 : 0;
@@ -719,5 +731,124 @@ module.exports = function registerDriveCatalogSync(app, deps) {
     }
   });
 
-  return { syncCatalogFromGoogleDrive };
+  // 6. Automatic Gemini Vision Price Reader (reads printed "$750" tags right off Drive catalog photos!)
+  let priceScanRunning = false;
+  async function extractPricesFromDrivePhotos(limit = 20) {
+    if (priceScanRunning) return { ok: true, skipped: true, reason: 'already_running' };
+    const auth = typeof getGoogleAuthClient === 'function' ? getGoogleAuthClient() : null;
+    const apiKey = process.env.VISION_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    if (!auth || !aiClient || !apiKey || apiKey.startsWith('TU_API_KEY')) {
+      return { ok: false, error: 'Falta Google Service Account o VISION_API_KEY para leer precios de fotos.' };
+    }
+
+    priceScanRunning = true;
+    const maxBatch = Math.min(40, Math.max(1, Number(limit) || 20));
+    let scanned = 0;
+    let priced = 0;
+    let renamed = 0;
+
+    try {
+      const drive = google.drive({ version: 'v3', auth });
+      const rows = db.prepare(`
+        SELECT id, title, category, description, price, drive_file_id, drive_folder_name
+        FROM catalog_items
+        WHERE folder_status = 'Disponible'
+          AND drive_file_id IS NOT NULL AND drive_file_id != ''
+          AND (price IS NULL OR price <= 0)
+          AND (drive_price_scanned IS NULL OR drive_price_scanned = 0)
+        ORDER BY updated_at DESC
+        LIMIT ?
+      `).all(maxBatch);
+
+      const updStmt = db.prepare(`
+        UPDATE catalog_items
+        SET price = ?, title = ?, description = ?, drive_price_scanned = 1, updated_at = ?
+        WHERE id = ?
+      `);
+      const markScanned = db.prepare('UPDATE catalog_items SET drive_price_scanned = 1 WHERE id = ?');
+
+      for (const row of rows) {
+        scanned += 1;
+        try {
+          const media = await drive.files.get(
+            { fileId: row.drive_file_id, alt: 'media', supportsAllDrives: true },
+            { responseType: 'arraybuffer' }
+          );
+          const buf = Buffer.from(media.data);
+          const mime = media.headers?.['content-type'] || 'image/jpeg';
+          const needsTitle = /^whatsapp\s+image|^img[_-]|^\d+$/i.test(String(row.title || '').trim());
+
+          const prompt = `Mira esta foto de catálogo de A.D.G. Muebles & Artesanías.
+Extrae EXCLUSIVAMENTE JSON válido:
+{
+  "price_mxn": 0,
+  "short_title": ""
+}
+Reglas:
+- "price_mxn": número entero del precio impreso en la foto (ej. si dice "$750" o "$2,500" pon 750 o 2500). Si NO hay precio visible en la foto, pon 0.
+- "short_title": ${needsTitle ? 'nombre comercial corto en español del artículo (ej. "Elefante Dorado Corazón", "Cuadro Abstracto Dorado", "Jarrón Blanco con Flores")' : 'dejar vacío ""'}.`;
+
+          const aiRes = await aiClient.callGeminiVisionWithFallback(apiKey, [
+            { text: prompt },
+            { inline_data: { mime_type: mime, data: buf.toString('base64') } }
+          ], {
+            modelChain: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'],
+            responseMimeType: 'application/json',
+            timeoutMs: 14000,
+            totalTimeoutMs: 22000
+          });
+
+          const parsed = aiRes.ok ? (aiRes.json || aiClient.tryParseJson(aiRes.text || '')) : null;
+          const foundPrice = parsed && Number(parsed.price_mxn) >= 50 && Number(parsed.price_mxn) <= 250000
+            ? Math.round(Number(parsed.price_mxn))
+            : 0;
+          const newTitle = needsTitle && parsed?.short_title && String(parsed.short_title).trim().length >= 3
+            ? String(parsed.short_title).trim()
+            : row.title;
+
+          if (foundPrice > 0 || newTitle !== row.title) {
+            const baseDesc = String(row.description || '').replace(/\s*·\s*Precio de tienda:\s*\$[0-9,]+(\.\d+)?\s*MXN/gi, '').trim();
+            const nextDesc = foundPrice > 0
+              ? `${baseDesc} · Precio de tienda: $${foundPrice.toLocaleString('es-MX')} MXN`
+              : baseDesc;
+            updStmt.run(foundPrice, newTitle, nextDesc, new Date().toISOString(), row.id);
+            if (foundPrice > 0) priced += 1;
+            if (newTitle !== row.title) renamed += 1;
+          } else {
+            markScanned.run(row.id);
+          }
+        } catch (_) {
+          // Leave drive_price_scanned = 0 so next run retries transient network issues
+        }
+      }
+
+      const remaining = db.prepare(`
+        SELECT COUNT(*) AS cnt FROM catalog_items
+        WHERE folder_status = 'Disponible' AND drive_file_id != ''
+          AND (price IS NULL OR price <= 0) AND (drive_price_scanned IS NULL OR drive_price_scanned = 0)
+      `).get()?.cnt || 0;
+
+      return { ok: true, scanned, priced, renamed, remaining };
+    } finally {
+      priceScanRunning = false;
+    }
+  }
+
+  app.post('/api/catalog/extract-drive-prices', requireAuth, requireAnyPermission('editarCatalogoFotos', 'panelAdministracion', 'verModoDueno'), async (req, res) => {
+    const limit = Number(req.body?.limit || req.query?.limit || 20);
+    const result = await extractPricesFromDrivePhotos(limit);
+    res.status(result.ok ? 200 : 500).json(result);
+  });
+
+  // Trigger a gentle background price scan right after syncCatalogFromGoogleDrive succeeds
+  const origSync = syncCatalogFromGoogleDrive;
+  async function syncAndExtractPrices(trigger = 'manual') {
+    const res = await origSync(trigger);
+    if (res && res.ok && !res.skipped) {
+      setTimeout(() => { extractPricesFromDrivePhotos(15).catch(() => {}); }, 2000);
+    }
+    return res;
+  }
+
+  return { syncCatalogFromGoogleDrive: syncAndExtractPrices, extractPricesFromDrivePhotos };
 };
