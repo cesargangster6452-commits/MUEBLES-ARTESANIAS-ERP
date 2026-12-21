@@ -868,8 +868,22 @@ async function uploadToGoogleDrive(filePath, fileName, mimeType, unit, toApartad
   }
 }
 
+const UNIFIED_GOOGLE_CALENDAR_ID = (
+  process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG.trim())
+    ? process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG.trim()
+    : (process.env.GOOGLE_CALENDAR_ID && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID.trim())
+        ? process.env.GOOGLE_CALENDAR_ID.trim()
+        : 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com')
+);
+const UNIFIED_GOOGLE_CALENDAR_ICS_URL = (
+  process.env.GOOGLE_CALENDAR_ICS_URL && /^https?:\/\//i.test(process.env.GOOGLE_CALENDAR_ICS_URL.trim())
+    ? process.env.GOOGLE_CALENDAR_ICS_URL.trim()
+    : `https://calendar.google.com/calendar/ical/${encodeURIComponent(UNIFIED_GOOGLE_CALENDAR_ID)}/public/basic.ics`
+);
+const UNIFIED_GOOGLE_CALENDAR_EMBED_URL = `https://calendar.google.com/calendar/embed?src=${encodeURIComponent(UNIFIED_GOOGLE_CALENDAR_ID)}&ctz=America%2FMexico_City`;
+
 let cachedAgendaAdgCalendarId = null;
-const DEFAULT_AGENDA_ADG_CALENDAR_ID = 'mueblesadgoficial@gmail.com';
+const DEFAULT_AGENDA_ADG_CALENDAR_ID = UNIFIED_GOOGLE_CALENDAR_ID;
 
 async function resolveAgendaAdgCalendarId() {
   const configured = process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG
@@ -891,9 +905,6 @@ async function resolveAgendaAdgCalendarId() {
   }
   return null;
 }
-
-async function syncEventToGoogleCalendar(ev) {
-  const calendarId = await resolveAgendaAdgCalendarId();
 
 let lastGoogleCalendarSync = {
   ok: false,
@@ -1219,52 +1230,20 @@ async function syncEventToGoogleCalendar(ev) {
   }
 }
 
-async function callGeminiVisionWithFallback(apiKey, parts, { jsonMode = true } = {}) {
-  const models = [
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-    'gemini-3.8-flash'
-  ];
-  let lastErr = 'Sin respuesta de Gemini Vision';
-  for (const model of models) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const payload = { contents: [{ parts }] };
-    if (jsonMode) {
-      payload.generationConfig = { responseMimeType: 'application/json', temperature: 0.1 };
-    }
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        const resp = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(25000)
-        });
-        if (resp.ok) {
-          const json = await resp.json();
-          return { json, model };
-        }
-        const errBody = await resp.text().catch(() => '');
-        lastErr = `${model}: HTTP ${resp.status} ${errBody.slice(0, 120)}`;
-        if ((resp.status === 503 || resp.status === 429) && attempt === 1) {
-          await new Promise((r) => setTimeout(r, 1500));
-          continue;
-        }
-        if (![404, 429, 500, 503].includes(resp.status)) {
-          throw new Error(lastErr);
-        }
-        break;
-      } catch (err) {
-        lastErr = `${model}: ${err.message}`;
-        if (attempt === 1 && /timeout|503|429/i.test(lastErr)) {
-          await new Promise((r) => setTimeout(r, 1200));
-          continue;
-        }
-        if (model === models[models.length - 1] && attempt === 2) throw new Error(lastErr);
-        break;
-      }
+async function syncAllWithUnifiedGoogleCalendar(targetUnit = null) {
+  const pull = await syncFromUnifiedGoogleCalendarIcs();
+  let pushed = 0;
+  const pushErrors = [];
+
+  if (googleAuthClient) {
+    const rows = targetUnit
+      ? db.prepare(`SELECT * FROM calendar_events WHERE unit = ? AND (external_source IS NULL OR external_source = '') AND (gcal_event_id IS NULL OR gcal_event_id = '')`).all(targetUnit)
+      : db.prepare(`SELECT * FROM calendar_events WHERE (external_source IS NULL OR external_source = '') AND (gcal_event_id IS NULL OR gcal_event_id = '')`).all();
+
+    for (const ev of rows) {
+      const r = await syncEventToGoogleCalendar(ev);
+      if (r.synced && !r.alreadySynced) pushed++;
+      else if (!r.synced && r.error) pushErrors.push(`${ev.id}: ${r.error}`);
     }
   }
 
