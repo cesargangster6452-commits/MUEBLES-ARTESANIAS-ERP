@@ -674,4 +674,213 @@
   window.renderAuditModule = function () {
     loadAuditData();
   };
+
+  // =========================================================
+  // ADMIN EMAIL INBOX MODULE (📬 Correo / Inbox)
+  // =========================================================
+  let inboxData = null;
+  let inboxFilter = 'ALL';
+  let inboxSearch = '';
+
+  function updateNavInboxBadge(unread) {
+    const badge = document.getElementById('inbox-unread-badge');
+    if (!badge) return;
+    const count = Number(unread || 0);
+    badge.textContent = count > 99 ? '99+' : String(count);
+    badge.classList.toggle('hidden', count <= 0);
+  }
+
+  async function loadAdminInbox() {
+    const root = document.getElementById('admin-inbox-root');
+    if (!root) return;
+    root.innerHTML = '<div class="card p-6 text-center text-sm text-stone-500">Cargando bandeja de correo de Administrador...</div>';
+    try {
+      inboxData = await apiAudit('/api/admin/inbox');
+      updateNavInboxBadge(inboxData.unreadCount);
+      renderAdminInboxUI();
+    } catch (err) {
+      root.innerHTML = `<div class="card p-6 text-center text-sm text-rose-600 font-semibold">Error cargando Correo Admin: ${esc(err.message)}</div>`;
+    }
+  }
+
+  function renderAdminInboxList() {
+    const listEl = document.getElementById('admin-inbox-list');
+    if (!listEl || !inboxData) return;
+    const msgs = inboxData.messages || [];
+    const q = inboxSearch.trim().toLowerCase();
+    const filtered = msgs.filter((m) => {
+      if (inboxFilter === 'UNREAD' && m.is_read) return false;
+      if (inboxFilter === 'APARTADO' && m.status_tag !== 'APARTADO') return false;
+      if (inboxFilter === 'LIQUIDADO' && m.status_tag !== 'LIQUIDADO') return false;
+      if (inboxFilter === 'PHOTO' && !m.photo_url) return false;
+      if (q) {
+        const hay = `${m.subject} ${m.sender_name} ${m.sender_email} ${m.body_preview} ${m.nota} ${m.status_tag}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="card p-8 text-center text-xs text-stone-500">No hay correos que coincidan con este filtro.</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((m) => {
+      const isUnread = !m.is_read;
+      const isAp = String(m.status_tag || '').toUpperCase() === 'APARTADO';
+      const tagBadge = isAp
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">APARTADO</span>'
+        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">LIQUIDADO</span>';
+      const unreadDot = isUnread
+        ? '<span class="inline-block w-2 h-2 rounded-full bg-sky-500 shrink-0" title="No leído"></span>'
+        : '';
+
+      return `
+        <div class="rounded-2xl border ${isUnread ? 'border-sky-300 bg-sky-50/40' : 'border-stone-200 bg-white'} p-4 shadow-sm flex flex-col sm:flex-row gap-4 items-start justify-between transition">
+          <div class="flex gap-3.5 items-start min-w-0 flex-1">
+            ${m.photo_url ? `
+              <button type="button" class="inbox-photo-btn shrink-0 w-20 h-20 rounded-xl overflow-hidden border border-stone-200 bg-stone-100 hover:ring-2 hover:ring-amber-500 transition cursor-pointer" data-photo="${esc(m.photo_url)}" data-caption="${esc(`${m.subject} · Nota ${m.nota || 'S/N'} · ${m.received_at || ''}`)}">
+                <img src="${esc(m.photo_url)}" alt="Adjunto correo" class="w-full h-full object-cover" loading="lazy" />
+              </button>
+            ` : `
+              <div class="shrink-0 w-12 h-12 rounded-xl bg-stone-100 border border-stone-200 flex items-center justify-center text-lg">✉️</div>
+            `}
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${unreadDot}
+                ${tagBadge}
+                ${m.nota ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-stone-900 text-white">Nota ${esc(m.nota)}</span>` : ''}
+                <span class="text-[11px] font-mono text-stone-500">${esc(m.received_at || '')}</span>
+              </div>
+              <h4 class="text-sm ${isUnread ? 'font-extrabold text-stone-950' : 'font-semibold text-stone-800'} leading-snug break-words">${esc(m.subject)}</h4>
+              <p class="text-xs text-stone-600">
+                <strong class="text-stone-800">${esc(m.sender_name || 'Sucursal')}</strong>
+                <span class="text-stone-400">&lt;${esc(m.sender_email || '')}&gt;</span>
+              </p>
+              <p class="text-xs text-stone-700 leading-relaxed break-words">${esc(m.body_preview || '')}</p>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                ${m.photo_url ? `<button type="button" class="inbox-photo-btn text-[11px] font-bold text-amber-700 hover:underline cursor-pointer" data-photo="${esc(m.photo_url)}" data-caption="${esc(`${m.subject} · Nota ${m.nota || 'S/N'}`)}">🔍 Ver foto adjunta</button>` : ''}
+                ${m.drive_url ? `<a href="${esc(m.drive_url)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-sky-700 hover:underline">☁️ Abrir en Drive ↗</a>` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="flex sm:flex-col items-end gap-2 shrink-0">
+            <button type="button" class="inbox-read-toggle px-3 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${isUnread ? 'bg-stone-900 text-white border-stone-900 hover:bg-stone-800' : 'bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200'}" data-id="${esc(m.id)}" data-next="${isUnread ? '1' : '0'}">
+              ${isUnread ? '✓ Marcar leído' : '↩ Marcar no leído'}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('.inbox-photo-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openPhotoLightbox(btn.getAttribute('data-photo'), btn.getAttribute('data-caption'));
+      });
+    });
+
+    listEl.querySelectorAll('.inbox-read-toggle').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const nextRead = btn.getAttribute('data-next') === '1';
+        btn.disabled = true;
+        try {
+          await apiAudit(`/api/admin/inbox/${encodeURIComponent(id)}/read`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_read: nextRead })
+          });
+          const target = (inboxData.messages || []).find((x) => x.id === id);
+          if (target) target.is_read = nextRead ? 1 : 0;
+          inboxData.unreadCount = (inboxData.messages || []).filter((x) => !x.is_read).length;
+          updateNavInboxBadge(inboxData.unreadCount);
+          renderAdminInboxUI();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
+  function renderAdminInboxUI() {
+    const root = document.getElementById('admin-inbox-root');
+    if (!root || !inboxData) return;
+    const unread = inboxData.unreadCount || 0;
+    const total = inboxData.totalCount || 0;
+    const syncOk = !!inboxData.syncSecretConfigured;
+
+    root.innerHTML = `
+      <div class="space-y-5">
+        <div class="card p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Solo Administrador · Sincronización Gmail</p>
+            <h2 class="text-xl font-extrabold text-stone-900 mt-0.5">📬 Correo de Sucursal y Ventas (Inbox ADG)</h2>
+            <p class="text-xs text-stone-500 mt-1">
+              Los correos nuevos de <span class="font-mono font-semibold text-stone-700">mueblesadgoficial@gmail.com</span> llegan aquí automáticamente con foto, fecha exacta de recepción y clasificación sin salir de tu app.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-3 py-1.5 rounded-xl text-xs font-bold border ${syncOk ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-300'}">
+              ${syncOk ? '🟢 Webhook Gmail Activo' : '⚠️ Falta configurar ADG_SYNC_SECRET en Render'}
+            </span>
+            <button type="button" id="btn-inbox-refresh" class="btn-secondary px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer">🔄 Actualizar Bandeja</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Total Correos</p>
+            <p class="text-lg font-extrabold text-stone-900 font-mono mt-1">${total}</p>
+          </div>
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">No Leídos</p>
+            <p class="text-lg font-extrabold ${unread > 0 ? 'text-sky-700' : 'text-emerald-700'} font-mono mt-1">${unread}</p>
+          </div>
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Apartados</p>
+            <p class="text-lg font-extrabold text-amber-700 font-mono mt-1">${(inboxData.messages || []).filter((m) => m.status_tag === 'APARTADO').length}</p>
+          </div>
+          <div class="card p-3.5">
+            <p class="text-[11px] text-stone-500 font-semibold">Liquidaciones</p>
+            <p class="text-lg font-extrabold text-emerald-700 font-mono mt-1">${(inboxData.messages || []).filter((m) => m.status_tag === 'LIQUIDADO').length}</p>
+          </div>
+        </div>
+
+        <div class="card p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200">
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="admin-inbox-search" type="search" value="${esc(inboxSearch)}" placeholder="Buscar asunto, nota, remitente o artículo..." class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs w-64 bg-white text-stone-900" />
+              <select id="admin-inbox-filter" class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs bg-white text-stone-900 font-semibold">
+                <option value="ALL" ${inboxFilter === 'ALL' ? 'selected' : ''}>Todos (${total})</option>
+                <option value="UNREAD" ${inboxFilter === 'UNREAD' ? 'selected' : ''}>No leídos (${unread})</option>
+                <option value="APARTADO" ${inboxFilter === 'APARTADO' ? 'selected' : ''}>Solo APARTADO</option>
+                <option value="LIQUIDADO" ${inboxFilter === 'LIQUIDADO' ? 'selected' : ''}>Solo LIQUIDADO</option>
+                <option value="PHOTO" ${inboxFilter === 'PHOTO' ? 'selected' : ''}>Con foto adjunta</option>
+              </select>
+            </div>
+            <span class="text-[11px] text-stone-500 font-mono">Endpoint: ${esc(inboxData.webhookUrl || '/api/audit/ingest-webhook')}</span>
+          </div>
+          <div id="admin-inbox-list" class="space-y-3"></div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-inbox-refresh')?.addEventListener('click', loadAdminInbox);
+    document.getElementById('admin-inbox-search')?.addEventListener('input', (e) => {
+      inboxSearch = e.target.value || '';
+      renderAdminInboxList();
+    });
+    document.getElementById('admin-inbox-filter')?.addEventListener('change', (e) => {
+      inboxFilter = e.target.value || 'ALL';
+      renderAdminInboxList();
+    });
+
+    renderAdminInboxList();
+  }
+
+  window.renderAdminInboxModule = function () {
+    loadAdminInbox();
+  };
 })();
+

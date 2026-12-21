@@ -437,6 +437,11 @@
             <i data-lucide="book-open" class="w-4 h-4"></i>
             <span>6. Catálogos</span>
           </button>
+          <button type="button" data-tab="inbox" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="mail" class="w-4 h-4"></i>
+            <span>📬 Correo</span>
+            <span id="inbox-unread-badge" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-sky-600 text-white text-[10px] font-bold inline-flex items-center justify-center">0</span>
+          </button>
           <button type="button" data-tab="captura" class="tab-btn hidden text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
             <i data-lucide="camera" class="w-4 h-4"></i>
             <span>CAPTURA</span>
@@ -1668,6 +1673,10 @@
     <!-- ========================================================= -->
     <section id="view-audit" class="hidden space-y-6">
       <div id="audit-dashboard-root"></div>
+    </section>
+
+    <section id="view-inbox" class="hidden space-y-6">
+      <div id="admin-inbox-root"></div>
     </section>
 
     <section id="view-reports" class="hidden space-y-6">
@@ -3650,8 +3659,11 @@
         audit: 'verReportesFinancieros',
         deliveries: 'confirmarEntrega',
         catalogs: 'verCatalogo',
+        inbox: 'verModoDueno',
         captura: 'moduloCaptura'
       };
+
+      const ADMIN_STREAMLINED_HIDDEN_TABS = new Set(['admin_exec', 'matriz_copilot', 'driver_copilot', 'captura']);
 
       function canAccessTab(user, tabId) {
         if (!user) return false;
@@ -3729,17 +3741,35 @@
         if (driverFilter && isDriver && (currentUser.username === 'conductor1' || currentUser.username === 'conductor2')) {
           driverFilter.value = currentUser.username;
         }
+        // Keep risky demo-reset button permanently hidden from top header to avoid accidental clicks
         const resetBtn = document.getElementById('btn-reset-demo');
-        if (resetBtn) resetBtn.classList.toggle('hidden', !canManageUsers);
+        if (resetBtn) resetBtn.classList.add('hidden');
         const addCatBtn = document.getElementById('btn-open-add-catalog');
         if (addCatBtn) addCatBtn.classList.toggle('hidden', !canEditCatalog);
         const catReadonly = document.getElementById('cat-readonly-banner');
         if (catReadonly) catReadonly.classList.toggle('hidden', canEditCatalog);
 
         document.querySelectorAll('.tab-btn').forEach((btn) => {
-          const allowed = canAccessTab(currentUser, btn.dataset.tab);
-          btn.classList.toggle('hidden', !allowed);
+          const tabId = btn.dataset.tab;
+          const allowed = canAccessTab(currentUser, tabId);
+          const hideClutterForAdmin = isAdminOnly && ADMIN_STREAMLINED_HIDDEN_TABS.has(tabId);
+          btn.classList.toggle('hidden', !allowed || hideClutterForAdmin);
         });
+
+        // Preload Admin unread inbox badge in the background
+        if (isAdminOnly && authToken) {
+          fetch('/api/admin/inbox', { headers: { Authorization: `Bearer ${authToken}` } })
+            .then((r) => r.json())
+            .then((d) => {
+              const badge = document.getElementById('inbox-unread-badge');
+              if (badge && d && d.ok) {
+                const c = Number(d.unreadCount || 0);
+                badge.textContent = c > 99 ? '99+' : String(c);
+                badge.classList.toggle('hidden', c <= 0);
+              }
+            })
+            .catch(() => {});
+        }
 
         const driverPanel = document.getElementById('driver-panel');
         if (driverPanel) driverPanel.classList.toggle('hidden', !verificarAccesoChofer(currentUser, 'copilotoChofer'));
@@ -3774,7 +3804,7 @@
           if (fUnit) fUnit.value = 'Sucursal';
           activeCashUnit = 'Sucursal';
         }
-        const priorityOrder = ['owner', 'ocr', 'calendar', 'inventory', 'admin_exec', 'matriz_copilot', 'driver_copilot', 'captura', 'catalogs', 'deliveries', 'reports'];
+        const priorityOrder = ['owner', 'ocr', 'calendar', 'inventory', 'inbox', 'audit', 'catalogs', 'deliveries', 'reports'];
         const firstAllowed = priorityOrder.find((t) => canAccessTab(currentUser, t));
         switchTab(firstAllowed || 'ocr');
       }
@@ -3796,6 +3826,7 @@
           inventory: 'view-inventory',
           reports: 'view-reports',
           audit: 'view-audit',
+          inbox: 'view-inbox',
           deliveries: 'view-deliveries',
           catalogs: 'view-catalogs'
         };
@@ -3817,6 +3848,7 @@
         if (tabId === 'inventory') renderInventoryAndCash();
         if (tabId === 'reports') renderReportsModule();
         if (tabId === 'audit' && window.renderAuditModule) window.renderAuditModule();
+        if (tabId === 'inbox' && window.renderAdminInboxModule) window.renderAdminInboxModule();
         if (tabId === 'deliveries') renderDeliveriesModule();
         if (tabId === 'catalogs') renderCatalogsModule();
       }
@@ -8223,8 +8255,41 @@ Muebles & Artesanías`
   <script src="owner_mode.js"></script>
   <script src="role_profiles.js"></script>
   <script src="catalog_ai_addon.js"></script>
-  <script src="audit_reconciliation.js?v=2.0"></script>
+  <script src="audit_reconciliation.js?v=2.1"></script>
   <script>
+    (function wireStudioMarketingCopy() {
+      const btn = document.getElementById('btn-studio-gen-copy');
+      if (!btn || btn.dataset.wired) return;
+      btn.dataset.wired = '1';
+      btn.addEventListener('click', async () => {
+        const title = (document.getElementById('st-title')?.value || document.getElementById('st-category')?.value || 'Mueble / Artesanía A.D.G.').trim();
+        const cat = (document.getElementById('st-category')?.value || 'Catálogo A.D.G.').trim();
+        const price = Number(document.getElementById('st-price')?.value || 0);
+        const largo = (document.getElementById('st-dim-largo')?.value || '').trim();
+        const alto = (document.getElementById('st-dim-alto')?.value || '').trim();
+        const fondo = (document.getElementById('st-dim-fondo')?.value || '').trim();
+        const note = (document.getElementById('st-note')?.value || '').trim();
+        const dims = [largo && `${largo}cm largo`, alto && `${alto}cm alto`, fondo && `${fondo}cm fondo`].filter(Boolean).join(' × ');
+        const lines = [
+          `✨ ${title} — A.D.G. Muebles & Artesanías`,
+          `📂 Categoría: ${cat}`,
+          price > 0 ? `💰 Precio: $${Math.round(price).toLocaleString('es-MX')} MXN` : '💰 Precio: Cotizar por WhatsApp',
+          dims ? `📐 Medidas: ${dims}` : '',
+          note ? `📝 Detalles: ${note}` : '',
+          '📍 Apizaco y San Antonio Atotonilco, Tlaxcala · Envíos locales y apartados disponibles.',
+          '📲 Mándanos mensaje directo para apartarlo hoy mismo.'
+        ].filter(Boolean).join('\n');
+        const out = document.getElementById('st-marketing-copy');
+        if (out) out.value = lines;
+        try {
+          await navigator.clipboard.writeText(lines);
+          if (typeof window.showToast === 'function') window.showToast('✅ Texto de marketing generado y copiado al portapapeles.');
+        } catch (_) {
+          if (out) { out.focus(); out.select(); }
+          if (typeof window.showToast === 'function') window.showToast('✅ Texto de marketing generado.');
+        }
+      });
+    })();
     window.triggerDriveCatalogSync = async function () {
       const btn = document.getElementById('btn-sync-drive-catalog');
       const pill = document.getElementById('drive-sync-pill');

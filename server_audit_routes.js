@@ -308,6 +308,21 @@ module.exports = function registerAuditRoutes(app, deps) {
       source TEXT DEFAULT 'gmail_sync',
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS admin_email_inbox (
+      id TEXT PRIMARY KEY,
+      sender_name TEXT DEFAULT '',
+      sender_email TEXT DEFAULT '',
+      subject TEXT NOT NULL,
+      body_preview TEXT DEFAULT '',
+      received_at TEXT DEFAULT '',
+      status_tag TEXT DEFAULT 'GENERAL',
+      nota TEXT DEFAULT '',
+      photo_url TEXT DEFAULT '',
+      drive_url TEXT DEFAULT '',
+      is_read INTEGER DEFAULT 0,
+      source TEXT DEFAULT 'gmail_webhook',
+      created_at TEXT NOT NULL
+    );
   `);
 
   const SEED_MOVEMENTS = [
@@ -479,12 +494,32 @@ module.exports = function registerAuditRoutes(app, deps) {
         drive_url, ocr_extracted_text, ocr_model, source, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
+    const insInbox = db.prepare(`
+      INSERT OR IGNORE INTO admin_email_inbox (
+        id, sender_name, sender_email, subject, body_preview, received_at,
+        status_tag, nota, photo_url, drive_url, is_read, source, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+    `);
     for (const m of SEED_MOVEMENTS) {
       insMov.run(
         m.id, m.nota, m.sku, m.item_description, m.price_mxn, m.status, m.reason,
         m.sender_name, m.sender_email, m.email_subject, m.email_received_at,
         m.from_folder, m.to_folder, m.photo_url, m.note_photo_url, m.drive_file_id,
         m.drive_url, m.ocr_extracted_text, m.ocr_model, m.source, m.created_at
+      );
+      insInbox.run(
+        `EML-${m.id}`,
+        m.sender_name,
+        m.sender_email,
+        m.email_subject,
+        `${m.item_description} ($${Number(m.price_mxn || 0).toLocaleString('es-MX')} MXN) · ${m.to_folder}`,
+        m.email_received_at,
+        m.status,
+        m.nota,
+        m.photo_url,
+        m.drive_url,
+        m.source,
+        m.created_at
       );
     }
   }
@@ -762,6 +797,14 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
       const id = `MOV-WH-${nota.replace(/[^A-Za-z0-9]/g, '') || 'ADG'}-${Date.now().toString().slice(-5)}`;
       const toFolder = status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal';
 
+      const nowIso = new Date().toISOString();
+      const senderName = String(b.sender_name || 'Sucursal Apizaco').trim();
+      const senderEmail = String(b.sender_email || 'adgsucursal.apizaco@gmail.com').trim();
+      const receivedAt = String(b.email_received_at || formatMxTimestamp()).trim();
+      const driveUrl = String(b.drive_url || '').trim();
+      const itemDesc = String(b.item_description || ext.item_description || subject || `Nota ${nota}`).trim();
+      const reasonText = String(b.reason || `Ingesta automática de correo: ${subject}`).trim();
+
       db.prepare(`
         INSERT INTO audit_movement_log (
           id, nota, sku, item_description, price_mxn, status, reason,
@@ -773,26 +816,80 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
         id,
         nota,
         String(b.sku || '').trim(),
-        String(b.item_description || ext.item_description || subject || `Nota ${nota}`).trim(),
+        itemDesc,
         parseNum(b.price_mxn ?? ext.price_mxn ?? 0),
         status,
-        String(b.reason || `Ingesta automática de correo: ${subject}`).trim(),
-        String(b.sender_name || 'Sucursal Apizaco').trim(),
-        String(b.sender_email || 'adgsucursal.apizaco@gmail.com').trim(),
+        reasonText,
+        senderName,
+        senderEmail,
         subject,
-        String(b.email_received_at || formatMxTimestamp()).trim(),
+        receivedAt,
         String(b.from_folder || 'SUCURSAL ACCESORIO').trim(),
         toFolder,
         savedPhotoUrl,
         savedPhotoUrl,
         String(b.drive_file_id || '').trim(),
-        String(b.drive_url || '').trim(),
+        driveUrl,
         String(ext.raw_text || '').slice(0, 1500),
         ocrMeta.model || '',
-        new Date().toISOString()
+        nowIso
       );
 
-      res.json({ ok: true, id, nota, status, to_folder: toFolder, photo_url: savedPhotoUrl, ocr_model: ocrMeta.model });
+      // Also save directly into Admin Email Inbox tab (📬 Correo / Inbox)
+      const emailId = `EML-${Date.now().toString().slice(-7)}-${Math.random().toString(36).slice(2, 5)}`;
+      try {
+        db.prepare(`
+          INSERT INTO admin_email_inbox (
+            id, sender_name, sender_email, subject, body_preview, received_at,
+            status_tag, nota, photo_url, drive_url, is_read, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'gmail_webhook', ?)
+        `).run(
+          emailId,
+          senderName,
+          senderEmail,
+          subject || `Nota ${nota}`,
+          String(ext.raw_text || reasonText || itemDesc).slice(0, 600),
+          receivedAt,
+          status,
+          nota,
+          savedPhotoUrl,
+          driveUrl,
+          nowIso
+        );
+      } catch (_) {}
+
+      res.json({ ok: true, id, email_id: emailId, nota, status, to_folder: toFolder, photo_url: savedPhotoUrl, ocr_model: ocrMeta.model });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Admin-only Email Inbox API (strictly verModoDueno)
+  app.get('/api/admin/inbox', requireAuth, requirePermission('verModoDueno'), (_req, res) => {
+    try {
+      ensureAuditSeeded();
+      const messages = db.prepare('SELECT * FROM admin_email_inbox ORDER BY created_at DESC LIMIT 250').all();
+      const unreadCount = messages.filter((m) => !m.is_read).length;
+      const syncSecretConfigured = !!String(process.env.ADG_SYNC_SECRET || process.env.WEBHOOK_SECRET || '').trim();
+      res.json({
+        ok: true,
+        unreadCount,
+        totalCount: messages.length,
+        syncSecretConfigured,
+        webhookUrl: '/api/audit/ingest-webhook',
+        messages
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  app.post('/api/admin/inbox/:id/read', requireAuth, requirePermission('verModoDueno'), (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const isRead = req.body?.is_read === false || req.body?.is_read === 0 ? 0 : 1;
+      db.prepare('UPDATE admin_email_inbox SET is_read = ? WHERE id = ?').run(isRead, id);
+      res.json({ ok: true, id, is_read: isRead });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
