@@ -308,7 +308,7 @@
   <!-- ========================================================= -->
   <!-- PANTALLA DE ARRANQUE OBLIGATORIA (LOGIN USUARIO / CLAVE)  -->
   <!-- ========================================================= -->
-  <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: radial-gradient(at 0% 0%, rgba(0,242,254,0.14) 0px, transparent 55%), radial-gradient(at 100% 100%, rgba(121,40,202,0.18) 0px, transparent 55%), #0a0e17;">
+  <div id="login-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background: radial-gradient(at 0% 0%, rgba(0,242,254,0.14) 0px, transparent 55%), radial-gradient(at 100% 100%, rgba(121,40,202,0.18) 0px, transparent 55%), #0a0e17;">
     <div class="card w-full max-w-md p-7 space-y-6">
       <div class="text-center space-y-3">
         <div class="logo-original-wrap mx-auto" style="padding: 10px 20px;">
@@ -3885,6 +3885,61 @@
         showToast('Texto OCR reprocesado en el formulario de agenda.', 'info');
       });
 
+      async function cleanOrientAndZoomNoteImage(imgSrc, rotationDeg, bboxNorm1000) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const rot = ((Number(rotationDeg) || 0) % 360 + 360) % 360;
+              const swap = rot === 90 || rot === 270;
+              const rW = swap ? img.naturalHeight : img.naturalWidth;
+              const rH = swap ? img.naturalWidth : img.naturalHeight;
+
+              const rotCanvas = document.createElement('canvas');
+              rotCanvas.width = rW;
+              rotCanvas.height = rH;
+              const rCtx = rotCanvas.getContext('2d');
+              rCtx.translate(rW / 2, rH / 2);
+              rCtx.rotate((rot * Math.PI) / 180);
+              rCtx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+
+              let ymin = 0, xmin = 0, ymax = 1000, xmax = 1000;
+              if (Array.isArray(bboxNorm1000) && bboxNorm1000.length === 4) {
+                const vals = bboxNorm1000.map(Number);
+                if (vals.every((v) => Number.isFinite(v)) && vals[2] > vals[0] + 60 && vals[3] > vals[1] + 60) {
+                  const pad = 18;
+                  ymin = Math.max(0, vals[0] - pad);
+                  xmin = Math.max(0, vals[1] - pad);
+                  ymax = Math.min(1000, vals[2] + pad);
+                  xmax = Math.min(1000, vals[3] + pad);
+                }
+              }
+
+              const sx = Math.round((xmin / 1000) * rW);
+              const sy = Math.round((ymin / 1000) * rH);
+              const sw = Math.max(60, Math.round(((xmax - xmin) / 1000) * rW));
+              const sh = Math.max(60, Math.round(((ymax - ymin) / 1000) * rH));
+
+              const maxDim = 1600;
+              const scale = Math.min(1, maxDim / Math.max(sw, sh));
+              const outCanvas = document.createElement('canvas');
+              outCanvas.width = Math.max(1, Math.round(sw * scale));
+              outCanvas.height = Math.max(1, Math.round(sh * scale));
+              const oCtx = outCanvas.getContext('2d');
+              oCtx.fillStyle = '#ffffff';
+              oCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+              oCtx.filter = 'contrast(1.12) brightness(1.04)';
+              oCtx.drawImage(rotCanvas, sx, sy, sw, sh, 0, 0, outCanvas.width, outCanvas.height);
+              resolve(outCanvas.toDataURL('image/jpeg', 0.90));
+            } catch (_) {
+              resolve(null);
+            }
+          };
+          img.onerror = () => resolve(null);
+          img.src = imgSrc;
+        });
+      }
+
       document.getElementById('cap-file-input')?.addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
@@ -3894,16 +3949,18 @@
         const scanOverlay = document.getElementById('cap-scan-overlay');
         const statusEl = document.getElementById('cap-ocr-status');
 
+        let rawDataUrl = '';
         const reader = new FileReader();
         reader.onload = (ev) => {
-          previewImg.src = ev.target.result;
+          rawDataUrl = ev.target.result;
+          previewImg.src = rawDataUrl;
           placeholder.classList.add('hidden');
           previewWrap.classList.remove('hidden');
         };
         reader.readAsDataURL(file);
 
         scanOverlay.classList.remove('hidden');
-        if (statusEl) statusEl.textContent = 'Procesando imagen con OCR...';
+        if (statusEl) statusEl.textContent = 'Procesando imagen con OCR (enderezando y recortando nota)...';
 
         try {
           const fd = new FormData();
@@ -3933,6 +3990,26 @@
             if (ext.decoracion_detalle) document.getElementById('cap-notes').value = ext.decoracion_detalle;
             if (Array.isArray(ext.items) && ext.items.length) {
               document.getElementById('cap-title').value = ext.items.map((it) => `${Number(it.quantity) || 1}x ${it.description || 'Mueble'}`).join(' + ');
+            }
+            if (rawDataUrl || previewImg.src) {
+              const cleaned = await cleanOrientAndZoomNoteImage(rawDataUrl || previewImg.src, ext.rotation_degrees, ext.note_bbox_norm_1000);
+              if (cleaned) {
+                previewImg.src = cleaned;
+                try {
+                  const saveRes = await apiCall('/api/ocr/save-cleaned', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      cleaned_base64: cleaned,
+                      calendar_event_id: res.calendar_event?.id || '',
+                      movement_log_id: res.movement_log_id || ''
+                    })
+                  });
+                  if (saveRes?.local_image_url) {
+                    document.getElementById('cap-receipt-url').value = saveRes.local_image_url;
+                  }
+                } catch (_) {}
+              }
             }
           } else {
             applyCapturaTextHeuristics(res.raw_text || '');
@@ -4473,6 +4550,21 @@
                 if (ext.payment_method) document.getElementById('f-payment').value = ext.payment_method;
                 if (ext.deposit_amount != null && document.getElementById('f-deposit')) document.getElementById('f-deposit').value = ext.deposit_amount;
                 if (ext.layaway_date && document.getElementById('f-layaway-date')) document.getElementById('f-layaway-date').value = ext.layaway_date;
+                // Auto-orient, tight crop & zoom to show ONLY the physical note cleanly
+                const cleanedM1 = await cleanOrientAndZoomNoteImage(ev.target.result, ext.rotation_degrees, ext.note_bbox_norm_1000);
+                if (cleanedM1) {
+                  setPreviewImage(cleanedM1, false);
+                  try {
+                    const saveRes = await apiCall('/api/ocr/save-cleaned', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ cleaned_base64: cleanedM1 })
+                    });
+                    if (saveRes?.local_image_url) {
+                      document.getElementById('f-drive-url').value = saveRes.local_image_url;
+                    }
+                  } catch (_) {}
+                }
                 if (ext.layaway_due_date && document.getElementById('f-layaway-due')) document.getElementById('f-layaway-due').value = ext.layaway_due_date;
                 if (ext.decoracion_detalle && document.getElementById('f-decoracion')) document.getElementById('f-decoracion').value = ext.decoracion_detalle;
                 document.getElementById('f-requires-delivery').checked = !!ext.requires_delivery;
@@ -8077,7 +8169,9 @@ Muebles & Artesanías`
 
       (async function initSession() {
         if (!authToken) {
-          showLoginGate();
+          // Client-First: dejar #login-screen oculto para abrir el Catálogo Boutique sin parpadeo
+          document.getElementById('app-header')?.classList.add('hidden');
+          document.getElementById('app-main')?.classList.add('hidden');
           return;
         }
         try {
@@ -8089,12 +8183,20 @@ Muebles & Artesanías`
           startNotifPolling();
           updatePushButton();
         } catch (_) {
-          showLoginGate();
+          sessionStorage.removeItem('adg_erp_token');
+          localStorage.removeItem('adg_auth_token');
+          authToken = '';
+          if (window.ADG_CLIENT_CATALOG) {
+            document.getElementById('app-header')?.classList.add('hidden');
+            document.getElementById('app-main')?.classList.add('hidden');
+          } else {
+            showLoginGate();
+          }
         }
       })();
     })();
   </script>
-  <script src="intro_catalog_checkout.js?v=5.9"></script>
+  <script src="intro_catalog_checkout.js?v=6.0"></script>
   <script src="orden_entrega_adg.js"></script>
   <script src="owner_mode.js"></script>
   <script src="role_profiles.js"></script>

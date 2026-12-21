@@ -484,7 +484,7 @@ const ADMINISTRADORA_PERMS = {
   panelAdministracion: true,
   copilotoMatriz: false,
   copilotoChofer: false,
-  moduloCaptura: false
+  moduloCaptura: true
 };
 
 const VENDEDORA_PERMS = {
@@ -496,7 +496,7 @@ const VENDEDORA_PERMS = {
   reportarDesdeCatalogo: true,
   liberarApartado: false,
   verInventarioAmbasTiendas: true,
-  gestionarCaja: false, // MÓDULO 3: Caja exclusiva de Admin y Administradora
+  gestionarCaja: true, // Permite ver cuánto deben tener en Caja (sin Reportes Financieros ni Auditoría interna)
   verCalendarioOperativo: true,
   verRutaAsignadaGoogleMaps: true,
   confirmarEntrega: true,
@@ -510,11 +510,11 @@ const VENDEDORA_PERMS = {
   panelAdministracion: false,
   copilotoMatriz: true,
   copilotoChofer: false,
-  moduloCaptura: false
+  moduloCaptura: true // OCR rápido directo a Agenda Digital
 };
 
 const DRIVER_PERMS = {
-  subirNotas: false,
+  subirNotas: true, // OCR de notas habilitado para los 4 usuarios (sin Estudio Fotográfico ni Caja)
   editarFotosNotas: false,
   estudioFotografico: false,
   verCatalogo: true,
@@ -1291,10 +1291,15 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
   "delivery_date": "YYYY-MM-DD o vacío",
   "delivery_address": "dirección si aparece o vacío",
   "decoracion_detalle": "toda la decoración, accesorios, tapiz, color, medidas o notas especiales",
+  "rotation_degrees": 0,
+  "note_bbox_norm_1000": [0, 0, 1000, 1000],
   "items": [
     { "category": "Muebles" | "Artesanías", "description": "descripción con regla COMEDOR CON N SILLAS y variante exacta", "quantity": 1, "unit_price": 0 }
   ]
-}`;
+}
+NOTA SOBRE ORIENTACIÓN Y RECORTE:
+- "rotation_degrees": grados en sentido horario (0, 90, 180 o 270) necesarios para dejar la nota escrita derecha y legible.
+- "note_bbox_norm_1000": [ymin, xmin, ymax, xmax] en escala 0 a 1000 (después de aplicar rotation_degrees) delimitando EXCLUSIVAMENTE el papel de la nota o recibo, recortando mesa, piso, manos y fondo alrededor.`;
 
     const aiRes = await callGeminiVisionWithFallback(apiKey, [
       { text: prompt },
@@ -2915,6 +2920,41 @@ app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'm
       calendarEmbedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
       state: autoScheduled ? buildFrontendState(req.user) : undefined
     });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Guardar versión limpia (enderezada, recortada y con zoom solo en la nota)
+app.post('/api/ocr/save-cleaned', requireAuth, requireAnyPermission('subirNotas', 'moduloCaptura'), (req, res) => {
+  try {
+    const dataUrl = String(req.body?.cleaned_base64 || '').trim();
+    const calendarEventId = String(req.body?.calendar_event_id || '').trim();
+    const movementLogId = String(req.body?.movement_log_id || '').trim();
+    if (!dataUrl || !dataUrl.includes('base64,')) {
+      return res.status(400).json({ ok: false, error: 'Imagen limpia inválida.' });
+    }
+    const base64 = dataUrl.split('base64,')[1];
+    const buf = Buffer.from(base64, 'base64');
+    if (!buf.length || buf.length > 10 * 1024 * 1024) {
+      return res.status(400).json({ ok: false, error: 'Tamaño de imagen limpia fuera de rango.' });
+    }
+    const fileName = `nota_limpia_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`;
+    const outPath = path.join(UPLOADS_DIR, fileName);
+    fs.writeFileSync(outPath, buf);
+    const localUrl = `/uploads/${fileName}`;
+
+    if (calendarEventId) {
+      try {
+        db.prepare('UPDATE calendar_events SET receipt_image_url = ? WHERE id = ?').run(localUrl, calendarEventId);
+      } catch (_) {}
+    }
+    if (movementLogId) {
+      try {
+        db.prepare('UPDATE audit_movement_log SET photo_url = ?, note_photo_url = ? WHERE id = ?').run(localUrl, localUrl, movementLogId);
+      } catch (_) {}
+    }
+    res.json({ ok: true, local_image_url: localUrl });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }

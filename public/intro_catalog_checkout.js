@@ -1085,15 +1085,13 @@
     mountLightboxModal();
     bindCatalogDelegation();
     bindModule1UploadButtons();
-    // Client-First: mostrar el Catálogo Boutique por defecto si no hay sesión de empleado activa
-    setTimeout(() => {
-      const appHeader = document.getElementById('app-header');
-      const isLoggedIn = appHeader && !appHeader.classList.contains('hidden');
-      const hasToken = !!localStorage.getItem('adg_auth_token');
-      if (!isLoggedIn && !hasToken) {
-        openClientCatalogMode();
-      }
-    }, 180);
+    // Client-First: abrir Catálogo Boutique de inmediato sin parpadeo del login si no hay sesión activa
+    const appHeader = document.getElementById('app-header');
+    const isLoggedIn = appHeader && !appHeader.classList.contains('hidden');
+    const hasToken = !!(sessionStorage.getItem('adg_erp_token') || localStorage.getItem('adg_auth_token'));
+    if (!isLoggedIn && !hasToken) {
+      openClientCatalogMode();
+    }
   }
 
   window.ADG_CLIENT_CATALOG = {
