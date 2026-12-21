@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>A.D.G. Muebles — Catálogo Digital y Sistema Operativo</title>
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#0a0e17" />
+  <meta name="theme-color" content="#1b1714" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ADG ERP" />
@@ -14,102 +14,108 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <!-- ESTILOS FUTURISTAS & CYBER-DARK PARA ERP MUEBLES & ARTESANÍAS -->
+  <!-- PALETA EDITORIAL LUXURY DEL CATÁLOGO A.D.G. (Alabaster #F8F5F0 + Espresso #1B1714 + Champagne Gold #B08D57) -->
   <style>
     :root {
-      --bg-main: #0a0e17;
-      --bg-card: rgba(18, 26, 43, 0.72);
-      --border-card: rgba(255, 255, 255, 0.09);
-      --accent-cyan: #00f2fe;
-      --accent-purple: #7928ca;
+      --bg-main: #1b1714;
+      --bg-surface: #251f1b;
+      --bg-card: rgba(38, 31, 26, 0.88);
+      --border-card: rgba(201, 166, 107, 0.24);
+      --accent-gold: #c9a66b;
+      --accent-gold-deep: #b08d57;
+      --accent-gold-soft: #e8d2a6;
+      --accent-cyan: #c9a66b;
+      --accent-purple: #8c6d3b;
       --accent-emerald: #10b981;
-      --text-primary: #f8fafc;
-      --text-muted: #94a3b8;
+      --alabaster: #f8f5f0;
+      --text-primary: #faf6ef;
+      --text-muted: #c8bcb0;
     }
 
-    /* Fondo principal y tipografía general */
+    /* Fondo principal y tipografía editorial unificada con el Catálogo */
     body {
       background-color: var(--bg-main) !important;
       background-image:
-        radial-gradient(at 0% 0%, rgba(0, 242, 254, 0.09) 0px, transparent 50%),
-        radial-gradient(at 100% 100%, rgba(121, 40, 202, 0.10) 0px, transparent 50%) !important;
+        radial-gradient(at 0% 0%, rgba(201, 166, 107, 0.14) 0px, transparent 52%),
+        radial-gradient(at 100% 100%, rgba(140, 109, 59, 0.15) 0px, transparent 55%) !important;
       background-attachment: fixed;
       color: var(--text-primary) !important;
       min-height: 100vh;
-      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
 
-    /* Barra de navegación superior futurista */
+    /* Barra de navegación superior en Espresso + Dorado Champagne */
     header, nav, .navbar-container {
-      background: rgba(10, 14, 23, 0.85) !important;
+      background: rgba(27, 23, 20, 0.94) !important;
       backdrop-filter: blur(16px) !important;
       -webkit-backdrop-filter: blur(16px) !important;
-      border-bottom: 1px solid var(--border-card) !important;
+      border-bottom: 1px solid rgba(201, 166, 107, 0.28) !important;
     }
     header nav {
-      background: rgba(15, 23, 42, 0.75) !important;
-      border: 1px solid var(--border-card) !important;
+      background: rgba(40, 33, 27, 0.9) !important;
+      border: 1px solid rgba(201, 166, 107, 0.24) !important;
     }
 
-    /* Integración y resplandor del Logotipo */
+    /* Integración y resplandor dorado del Logotipo */
     .logo-futurista {
       height: 44px;
       width: auto;
       object-fit: contain;
-      filter: drop-shadow(0 0 10px rgba(0, 242, 254, 0.55));
+      filter: drop-shadow(0 0 10px rgba(201, 166, 107, 0.45));
       transition: transform 0.3s ease, filter 0.3s ease;
     }
     .logo-futurista:hover {
       transform: scale(1.05);
-      filter: drop-shadow(0 0 18px rgba(0, 242, 254, 0.85));
+      filter: drop-shadow(0 0 16px rgba(201, 166, 107, 0.72));
     }
 
-    /* Tarjetas y Paneles tipo Glassmorphism (Bento Grid) */
+    /* Tarjetas y Paneles de Usuario (Espresso cálido + borde Champagne Gold) */
     .card, .panel, .module-card, div[class*="bg-white"] {
       background: var(--bg-card) !important;
       backdrop-filter: blur(14px) !important;
       -webkit-backdrop-filter: blur(14px) !important;
       border: 1px solid var(--border-card) !important;
       border-radius: 1rem !important;
-      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.55) !important;
+      box-shadow: 0 12px 30px -10px rgba(10, 8, 6, 0.55) !important;
       color: var(--text-primary) !important;
     }
 
-    /* Superficies secundarias en modo cyber-dark */
-    .bg-stone-50, .bg-stone-50\/70, .bg-stone-50\/50, .bg-stone-100 {
-      background: rgba(15, 23, 42, 0.65) !important;
-      border-color: rgba(255, 255, 255, 0.08) !important;
+    /* Superficies secundarias en tono Espresso / Arena */
+    .bg-stone-50, .bg-stone-50\/70, .bg-stone-50\/50, .bg-stone-100,
+    .bg-slate-900\/70, .bg-slate-900\/80, .bg-slate-950\/80, .bg-slate-950\/95 {
+      background: rgba(29, 24, 20, 0.82) !important;
+      border-color: rgba(201, 166, 107, 0.22) !important;
     }
     .bg-amber-50, .bg-amber-50\/40, .bg-amber-50\/50 {
-      background: rgba(245, 158, 11, 0.12) !important;
-      border-color: rgba(245, 158, 11, 0.32) !important;
+      background: rgba(176, 141, 87, 0.16) !important;
+      border-color: rgba(201, 166, 107, 0.42) !important;
     }
     .bg-blue-50, .bg-blue-50\/40, .bg-blue-50\/60 {
-      background: rgba(0, 242, 254, 0.08) !important;
-      border-color: rgba(0, 242, 254, 0.25) !important;
+      background: rgba(201, 166, 107, 0.13) !important;
+      border-color: rgba(201, 166, 107, 0.35) !important;
     }
     .bg-emerald-50, .bg-emerald-50\/40, .bg-emerald-50\/70 {
-      background: rgba(16, 185, 129, 0.12) !important;
-      border-color: rgba(16, 185, 129, 0.32) !important;
+      background: rgba(16, 185, 129, 0.14) !important;
+      border-color: rgba(16, 185, 129, 0.35) !important;
     }
     .bg-purple-50, .bg-purple-50\/40 {
-      background: rgba(121, 40, 202, 0.16) !important;
-      border-color: rgba(168, 85, 247, 0.38) !important;
+      background: rgba(140, 109, 59, 0.2) !important;
+      border-color: rgba(201, 166, 107, 0.42) !important;
     }
     .bg-rose-50 {
-      background: rgba(244, 63, 94, 0.14) !important;
+      background: rgba(225, 29, 72, 0.14) !important;
       border-color: rgba(244, 63, 94, 0.35) !important;
     }
     .border-stone-100, .border-stone-200, .border-stone-300,
     .divide-stone-100 > :not([hidden]) ~ :not([hidden]) {
-      border-color: rgba(255, 255, 255, 0.09) !important;
+      border-color: rgba(201, 166, 107, 0.2) !important;
     }
 
-    /* Textos principales, secundarios y títulos */
+    /* Textos principales, secundarios y acentos dorados del Catálogo */
     h1, h2, h3, h4, strong, th {
       color: var(--text-primary);
     }
@@ -117,131 +123,131 @@
       color: var(--text-primary);
     }
     .text-stone-900, .text-stone-800, .text-slate-900, .text-blue-950, .text-blue-900, .text-purple-950, .text-amber-950, .text-amber-900, .text-emerald-950, .text-emerald-900 {
-      color: #f8fafc !important;
+      color: #faf6ef !important;
     }
     .text-stone-700, .text-slate-700, .text-slate-600 {
-      color: #cbd5e1 !important;
+      color: #dfd5c7 !important;
     }
-    .text-stone-600, .text-stone-500, .text-stone-400, .text-gray-500, .text-gray-600, .text-slate-500 {
+    .text-stone-600, .text-stone-500, .text-stone-400, .text-gray-500, .text-gray-600, .text-slate-500, .text-slate-400 {
       color: var(--text-muted) !important;
     }
-    .text-amber-800, .text-amber-700 {
-      color: #fbbf24 !important;
+    .text-amber-800, .text-amber-700, .text-cyan-400, .text-cyan-300, .text-cyan-200 {
+      color: #e8d2a6 !important;
     }
     .text-blue-800, .text-blue-700 {
-      color: #38bdf8 !important;
+      color: #d8b87a !important;
     }
     .text-emerald-800, .text-emerald-700 {
       color: #34d399 !important;
     }
-    .text-purple-800, .text-purple-700 {
-      color: #c084fc !important;
+    .text-purple-800, .text-purple-700, .text-purple-400, .text-purple-300 {
+      color: #d8b87a !important;
     }
     .text-rose-700, .text-rose-600 {
       color: #fb7185 !important;
     }
 
-    /* Pills y badges legibles en fondo oscuro */
-    .bg-blue-100 { background: rgba(56, 189, 248, 0.18) !important; }
+    /* Pills y badges en armonía cálida */
+    .bg-blue-100 { background: rgba(201, 166, 107, 0.2) !important; }
     .bg-emerald-100 { background: rgba(16, 185, 129, 0.18) !important; }
-    .bg-orange-100, .bg-orange-50 { background: rgba(251, 146, 60, 0.18) !important; color: #fdba74 !important; }
-    .bg-amber-100 { background: rgba(245, 158, 11, 0.22) !important; }
-    .bg-purple-100 { background: rgba(168, 85, 247, 0.22) !important; }
+    .bg-orange-100, .bg-orange-50 { background: rgba(217, 119, 6, 0.2) !important; color: #fde68a !important; }
+    .bg-amber-100 { background: rgba(201, 166, 107, 0.24) !important; }
+    .bg-purple-100 { background: rgba(176, 141, 87, 0.22) !important; }
     .bg-rose-100 { background: rgba(244, 63, 94, 0.22) !important; }
-    .bg-slate-100 { background: rgba(148, 163, 184, 0.18) !important; color: #e2e8f0 !important; }
+    .bg-slate-100 { background: rgba(214, 202, 184, 0.16) !important; color: #f3ece1 !important; }
 
     /* Inputs, selects y campos de captura */
     input, select, textarea {
-      background: rgba(15, 23, 42, 0.85) !important;
-      border: 1px solid rgba(255, 255, 255, 0.16) !important;
-      color: #ffffff !important;
-      border-radius: 0.5rem !important;
+      background: rgba(24, 20, 17, 0.92) !important;
+      border: 1px solid rgba(201, 166, 107, 0.32) !important;
+      color: #faf6ef !important;
+      border-radius: 0.6rem !important;
       transition: all 0.2s ease-in-out;
     }
     input::placeholder, textarea::placeholder {
-      color: #64748b !important;
+      color: #9e9183 !important;
     }
     input:focus, select:focus, textarea:focus {
-      border-color: var(--accent-cyan) !important;
-      box-shadow: 0 0 12px rgba(0, 242, 254, 0.35) !important;
+      border-color: var(--accent-gold) !important;
+      box-shadow: 0 0 0 3px rgba(201, 166, 107, 0.22) !important;
       outline: none !important;
     }
     select option {
-      background: #0f172a;
-      color: #f8fafc;
+      background: #1b1714;
+      color: #faf6ef;
     }
 
-    /* Botones de pestañas de navegación */
+    /* Botones de pestañas de navegación (Champagne Gold activo) */
     .tab-btn {
       transition: all 0.2s ease;
-      color: #94a3b8 !important;
+      color: #c8bcb0 !important;
     }
     .tab-btn:hover {
-      color: #f8fafc !important;
-      background: rgba(255, 255, 255, 0.06);
+      color: #faf6ef !important;
+      background: rgba(201, 166, 107, 0.14);
     }
     .tab-btn.active {
-      background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%) !important;
-      color: #050b14 !important;
+      background: linear-gradient(135deg, #c9a66b 0%, #b08d57 100%) !important;
+      color: #1b1714 !important;
       font-weight: 700 !important;
-      box-shadow: 0 0 14px rgba(0, 242, 254, 0.4) !important;
+      box-shadow: 0 4px 16px rgba(176, 141, 87, 0.35) !important;
     }
     .tab-btn.active span, .tab-btn.active svg {
-      color: #050b14 !important;
+      color: #1b1714 !important;
     }
 
-    /* Botones de acción principales (Cian Neón) */
+    /* Botones de acción principales (Dorado Champagne Luxury) */
     button.btn-primary, button[type="submit"], .btn-neon {
-      background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%) !important;
-      color: #050b14 !important;
+      background: linear-gradient(135deg, #d8b87a 0%, #b08d57 100%) !important;
+      color: #1b1714 !important;
       font-weight: 700 !important;
-      border: none !important;
+      border: 1px solid rgba(232, 210, 166, 0.55) !important;
       border-radius: 0.65rem !important;
-      box-shadow: 0 0 15px rgba(0, 242, 254, 0.4) !important;
-      transition: all 0.25s ease-in-out !important;
+      box-shadow: 0 6px 18px rgba(176, 141, 87, 0.32) !important;
+      transition: all 0.22s ease-in-out !important;
     }
     button.btn-primary *, button[type="submit"] *, .btn-neon * {
-      color: #050b14 !important;
+      color: #1b1714 !important;
     }
     button.btn-primary:hover, button[type="submit"]:hover, .btn-neon:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 0 24px rgba(0, 242, 254, 0.72) !important;
+      transform: translateY(-1.5px);
+      box-shadow: 0 8px 24px rgba(201, 166, 107, 0.48) !important;
     }
 
-    /* Botones secundarios y de salida */
+    /* Botones secundarios */
     button.btn-secondary {
-      background: rgba(255, 255, 255, 0.05) !important;
-      border: 1px solid rgba(255, 255, 255, 0.15) !important;
+      background: rgba(250, 246, 239, 0.06) !important;
+      border: 1px solid rgba(201, 166, 107, 0.3) !important;
       color: var(--text-primary) !important;
     }
     button.btn-secondary:hover {
-      background: rgba(255, 255, 255, 0.1) !important;
-      border-color: var(--accent-cyan) !important;
+      background: rgba(201, 166, 107, 0.16) !important;
+      border-color: var(--accent-gold) !important;
     }
 
-    /* Botones de lista/calendario en dark mode */
+    /* Botones de lista/calendario en tema Espresso */
     button.bg-white, .sample-ocr-btn, .cal-unit-btn, .del-queue-item {
-      background: rgba(15, 23, 42, 0.7) !important;
-      border-color: rgba(255, 255, 255, 0.1) !important;
+      background: rgba(31, 26, 22, 0.85) !important;
+      border-color: rgba(201, 166, 107, 0.24) !important;
     }
     button.bg-white:hover, .sample-ocr-btn:hover, .cal-unit-btn:hover, .del-queue-item:hover {
-      border-color: rgba(0, 242, 254, 0.5) !important;
-      background: rgba(0, 242, 254, 0.08) !important;
+      border-color: rgba(201, 166, 107, 0.65) !important;
+      background: rgba(201, 166, 107, 0.12) !important;
     }
     .cal-unit-btn.bg-stone-900 {
-      background: linear-gradient(135deg, rgba(0, 242, 254, 0.22), rgba(121, 40, 202, 0.25)) !important;
-      border-color: var(--accent-cyan) !important;
-      box-shadow: 0 0 18px rgba(0, 242, 254, 0.25) !important;
+      background: linear-gradient(135deg, rgba(201, 166, 107, 0.28), rgba(140, 109, 59, 0.32)) !important;
+      border-color: var(--accent-gold) !important;
+      box-shadow: 0 4px 16px rgba(176, 141, 87, 0.28) !important;
     }
     tr:hover {
-      background: rgba(0, 242, 254, 0.04) !important;
+      background: rgba(201, 166, 107, 0.06) !important;
     }
 
-    /* Insignia / Badges de Sucursal (Matriz / Sucursal) */
+    /* Insignia / Badges de Sucursal (Dorado Champagne) */
     .badge-branch {
-      background: rgba(0, 242, 254, 0.15);
-      border: 1px solid var(--accent-cyan);
-      color: var(--accent-cyan) !important;
+      background: rgba(201, 166, 107, 0.16);
+      border: 1px solid var(--accent-gold);
+      color: #e8d2a6 !important;
       padding: 0.15rem 0.6rem;
       border-radius: 9999px;
       font-size: 0.65rem;
@@ -250,9 +256,109 @@
       text-transform: uppercase;
     }
 
+    /* Pantalla de Login en Paleta Alabaster (#F8F5F0) + Espresso (#1B1714) + Champagne Gold (#B08D57) igual al Catálogo */
+    #login-screen {
+      background:
+        radial-gradient(at 0% 0%, rgba(201, 166, 107, 0.22) 0px, transparent 52%),
+        radial-gradient(at 100% 100%, rgba(140, 109, 59, 0.16) 0px, transparent 55%),
+        #f8f5f0 !important;
+      color: #1b1714 !important;
+    }
+    #login-screen .adg-login-card {
+      background: #fffdf9 !important;
+      border: 1px solid #e6ded2 !important;
+      border-radius: 1.25rem !important;
+      box-shadow: 0 24px 60px rgba(27, 23, 20, 0.12) !important;
+      color: #1b1714 !important;
+    }
+    #login-screen h1, #login-screen strong {
+      color: #1b1714 !important;
+    }
+    #login-screen label, #login-screen span, #login-screen p {
+      color: #4a3f35 !important;
+    }
+    #login-screen .adg-login-subtitle {
+      color: #8c6d3b !important;
+    }
+    #login-screen input[type="text"], #login-screen input[type="password"] {
+      background: #f8f5f0 !important;
+      border: 1px solid #d6cab8 !important;
+      color: #1b1714 !important;
+    }
+    #login-screen input::placeholder {
+      color: #9b8e80 !important;
+    }
+    #login-screen input:focus {
+      border-color: #b08d57 !important;
+      background: #ffffff !important;
+      box-shadow: 0 0 0 3px rgba(176, 141, 87, 0.2) !important;
+    }
+    #login-screen #btn-login-submit {
+      background: linear-gradient(135deg, #1d1916 0%, #2c241d 100%) !important;
+      color: #faf6ef !important;
+      border: 1px solid rgba(201, 166, 107, 0.55) !important;
+      box-shadow: 0 10px 24px rgba(27, 23, 20, 0.22) !important;
+    }
+    #login-screen #btn-login-submit *, #login-screen #btn-login-submit svg {
+      color: #faf6ef !important;
+    }
+    #login-screen #btn-login-view-catalogs {
+      background: linear-gradient(135deg, #d8b87a 0%, #b08d57 100%) !important;
+      color: #1b1714 !important;
+      border: 1px solid #b08d57 !important;
+      box-shadow: 0 6px 18px rgba(176, 141, 87, 0.24) !important;
+    }
+    #login-screen #btn-login-view-catalogs *, #login-screen #btn-login-view-catalogs svg {
+      color: #1b1714 !important;
+    }
+    #login-screen .adg-login-install-pill {
+      background: #f3efe8 !important;
+      border: 1px solid #dfd5c5 !important;
+      color: #2b2520 !important;
+    }
+    #login-screen .adg-login-install-pill:hover {
+      border-color: #b08d57 !important;
+      background: #efe7da !important;
+    }
+
+    /* Panel de Gestión de Usuarios en Paleta Editorial del Catálogo (Alabaster + Espresso + Gold) */
+    #users-modal .adg-users-card {
+      background: #fffdf9 !important;
+      border: 1px solid #e6ded2 !important;
+      color: #1b1714 !important;
+      box-shadow: 0 28px 65px rgba(27, 23, 20, 0.38) !important;
+    }
+    #users-modal .adg-users-card h3,
+    #users-modal .adg-users-card strong {
+      color: #1b1714 !important;
+    }
+    #users-modal .adg-users-card p,
+    #users-modal .adg-users-card span,
+    #users-modal .adg-users-card label {
+      color: #4a3f35 !important;
+    }
+    #users-modal .adg-users-card .adg-users-accent {
+      color: #8c6d3b !important;
+    }
+    #users-modal .adg-users-card input,
+    #users-modal .adg-users-card select {
+      background: #f8f5f0 !important;
+      border: 1px solid #d6cab8 !important;
+      color: #1b1714 !important;
+    }
+    #users-modal .adg-users-card select option {
+      background: #ffffff;
+      color: #1b1714;
+    }
+    #users-modal #users-list-container > div {
+      background: #f8f5f0 !important;
+      border: 1px solid #e6ded2 !important;
+      color: #1b1714 !important;
+    }
+
     /* Lienzo de firma táctil */
     #signature-canvas {
-      background: #0f172a !important;
+      background: #251f1b !important;
       border: 1px solid var(--border-card) !important;
       border-radius: 0.75rem !important;
     }
@@ -272,13 +378,13 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* Logo en colores originales sobre cápsula limpia */
+    /* Logo en colores originales sobre cápsula limpia con borde dorado */
     .logo-original-wrap {
       background: #ffffff;
       padding: 5px 12px;
       border-radius: 0.75rem;
-      border: 1px solid rgba(0, 242, 254, 0.45);
-      box-shadow: 0 0 14px rgba(0, 242, 254, 0.28);
+      border: 1px solid #dfd5c5;
+      box-shadow: 0 4px 16px rgba(27, 23, 20, 0.14);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -286,7 +392,7 @@
     }
     .logo-original-wrap:hover {
       transform: scale(1.03);
-      box-shadow: 0 0 22px rgba(0, 242, 254, 0.55);
+      box-shadow: 0 8px 22px rgba(176, 141, 87, 0.35);
     }
     .logo-original-img {
       height: 38px;
@@ -295,11 +401,11 @@
       display: block;
     }
 
-    /* Scrollbars oscuros */
+    /* Scrollbars cálidos Espresso & Gold */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #0a0e17; }
-    ::-webkit-scrollbar-thumb { background: rgba(0, 242, 254, 0.28); border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(0, 242, 254, 0.55); }
+    ::-webkit-scrollbar-track { background: #1b1714; }
+    ::-webkit-scrollbar-thumb { background: rgba(201, 166, 107, 0.38); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(201, 166, 107, 0.68); }
   </style>
   <link rel="stylesheet" href="intro_catalog_checkout.css?v=5.5" />
 </head>
@@ -308,32 +414,33 @@
   <!-- ========================================================= -->
   <!-- PANTALLA DE ARRANQUE OBLIGATORIA (LOGIN USUARIO / CLAVE)  -->
   <!-- ========================================================= -->
-  <div id="login-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background: radial-gradient(at 0% 0%, rgba(0,242,254,0.14) 0px, transparent 55%), radial-gradient(at 100% 100%, rgba(121,40,202,0.18) 0px, transparent 55%), #0a0e17;">
-    <div class="card w-full max-w-md p-7 space-y-6">
+  <div id="login-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="adg-login-card w-full max-w-md p-7 space-y-6">
       <div class="text-center space-y-3">
         <div class="logo-original-wrap mx-auto" style="padding: 10px 20px;">
           <img src="logo-original.jpg" alt="A.D.G. Muebles &amp; Artesanías" style="height: 62px; width: auto; object-fit: contain;" />
         </div>
-        <div>
-          <h1 class="text-lg font-bold tracking-wider text-white">A.D.G. MUEBLES</h1>
-          <p class="text-xs text-slate-400 mt-0.5">Sistema Operativo Integral · Acceso Restringido</p>
+        <div class="space-y-1">
+          <div class="adg-gold-rule mx-auto"></div>
+          <h1 class="adg-serif text-2xl font-bold tracking-[0.14em]">A.D.G. MUEBLES</h1>
+          <p class="adg-login-subtitle text-[11px] uppercase tracking-[0.2em] font-semibold">Sistema Operativo · Acceso Personal</p>
         </div>
       </div>
 
       <form id="login-form" class="space-y-4">
         <div>
-          <label for="login-username" class="block text-xs font-semibold text-slate-300 mb-1.5">Usuario</label>
+          <label for="login-username" class="block text-xs font-semibold mb-1.5">Usuario</label>
           <input id="login-username" type="text" required autocomplete="username" placeholder="Ej. admin, administradora, vendedora, conductor1" class="w-full px-3.5 py-2.5 text-sm" />
         </div>
         <div>
-          <label for="login-password" class="block text-xs font-semibold text-slate-300 mb-1.5">Contraseña</label>
+          <label for="login-password" class="block text-xs font-semibold mb-1.5">Contraseña</label>
           <input id="login-password" type="password" required autocomplete="current-password" placeholder="Ingresa tu contraseña" class="w-full px-3.5 py-2.5 text-sm" />
           <label class="inline-flex items-center gap-2 mt-2 cursor-pointer select-none">
             <input id="toggle-login-password" type="checkbox" class="w-3.5 h-3.5 rounded" />
-            <span class="text-xs text-slate-300">Ver contraseña</span>
+            <span class="text-xs">Ver contraseña</span>
           </label>
         </div>
-        <p id="login-error" class="hidden text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></p>
+        <p id="login-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2"></p>
         <button type="submit" id="btn-login-submit" class="btn-neon w-full py-2.5 text-sm flex items-center justify-center gap-2">
           <i data-lucide="log-in" class="w-4 h-4"></i>
           Iniciar Sesión
@@ -341,22 +448,22 @@
       </form>
 
       <div class="pt-1 space-y-2">
-        <button type="button" id="btn-login-view-catalogs" class="w-full py-2.5 px-4 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer">
+        <button type="button" id="btn-login-view-catalogs" class="w-full py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer">
           <i data-lucide="book-open" class="w-4 h-4"></i>
           📚 Ver Catálogos Digitales
         </button>
         <div class="grid grid-cols-2 gap-2">
-          <a href="/api/install/android.apk" download="ADG-Muebles-ERP.apk" class="py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition text-center">
+          <a href="/api/install/android.apk" download="ADG-Muebles-ERP.apk" class="adg-login-install-pill py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition text-center">
             📲 Instalar Android (APK)
           </a>
-          <a href="/api/install/ios.mobileconfig" class="py-2 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition text-center">
+          <a href="/api/install/ios.mobileconfig" class="adg-login-install-pill py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition text-center">
             🍎 Instalar iPhone (iOS)
           </a>
         </div>
-        <p class="text-[10px] text-center text-slate-400">En iPhone también puedes usar Safari → Compartir → <strong>Agregar a inicio</strong>.</p>
+        <p class="text-[10px] text-center">En iPhone también puedes usar Safari → Compartir → <strong>Agregar a inicio</strong>.</p>
       </div>
 
-      <div class="pt-3 border-t border-white/10 text-[11px] text-slate-400 text-center">
+      <div class="pt-3 border-t border-[#e6ded2] text-[11px] text-center">
         <p>Acceso exclusivo para personal autorizado de A.D.G. Muebles.</p>
       </div>
     </div>
@@ -2533,23 +2640,23 @@
   </div>
 
   <!-- Modal: Administración de 9 Usuarios y Cambio de Contraseñas (SOLO Admin / Desarrollador) -->
-  <div id="users-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div class="card max-w-2xl w-full p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+  <div id="users-modal" class="hidden fixed inset-0 z-50 bg-[#1b1714]/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="adg-users-card rounded-2xl max-w-2xl w-full p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[#e6ded2] pb-3">
         <div>
-          <h3 class="text-base font-bold text-white flex items-center gap-2">
-            <i data-lucide="shield-check" class="w-5 h-5 text-cyan-400"></i>
+          <h3 class="adg-serif text-xl font-bold flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-5 h-5 adg-users-accent"></i>
             Gestión de Usuarios y Contraseñas (4 Roles Básicos)
           </h3>
-          <p class="text-xs text-slate-400">Solo el Administrador / Dueño puede crear usuarios o cambiar contraseñas. Cada cambio se registra en bitácora y correo.</p>
+          <p class="text-xs">Solo el Administrador / Dueño puede crear usuarios o cambiar contraseñas. Cada cambio se registra en bitácora y correo.</p>
         </div>
-        <button type="button" id="btn-close-users" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-400">
+        <button type="button" id="btn-close-users" class="p-1.5 rounded-lg hover:bg-[#e6ded2]/60 text-[#4a3f35]">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
       <div id="users-list-container" class="space-y-2.5"></div>
-      <form id="create-user-form" class="pt-4 border-t border-white/10 space-y-2.5">
-        <p class="text-xs font-bold text-cyan-300">+ Agregar Nuevo Empleado / Usuario</p>
+      <form id="create-user-form" class="pt-4 border-t border-[#e6ded2] space-y-2.5">
+        <p class="text-xs font-bold adg-users-accent">+ Agregar Nuevo Empleado / Usuario</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <input id="new-u-username" type="text" required placeholder="Usuario (ej. vendedora2)" class="px-3 py-1.5 text-xs" />
           <input id="new-u-name" type="text" required placeholder="Nombre visible" class="px-3 py-1.5 text-xs" />
