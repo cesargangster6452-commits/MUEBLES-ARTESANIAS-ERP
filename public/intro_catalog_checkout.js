@@ -261,6 +261,8 @@
       const isBodega = needsBodegaTransfer(it);
       const hasPrice = Number(it.price || 0) > 0;
       const waQuoteUrl = buildQuoteWhatsappUrl(it);
+      const detailsText = String(it.description || '').trim() || 'Colección oficial A.D.G. Muebles.';
+      const skuText = String(it.sku || it.id || '').trim();
       return `
       <div class="adg-boutique-card overflow-hidden flex flex-col" data-catalog-card-id="${esc(it.id)}">
         <div class="relative adg-photo-stage adg-zoomable-wrap" data-open-lightbox="${esc(it.id)}">
@@ -269,7 +271,6 @@
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/92 text-[#3a3129] border border-[#e3dacb] shadow-sm">${esc(it.category)}</span>
             ${isBodega ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1b1714]/88 text-[#ebd08e]">⏱ 1–2 días</span>' : ''}
           </div>
-          <span class="adg-zoom-pill">Ver detalle</span>
         </div>
         <div class="p-4 flex-1 flex flex-col justify-between gap-3">
           <div class="space-y-1.5">
@@ -277,6 +278,8 @@
               <h3 class="adg-serif text-lg font-bold text-[#1b1714] leading-snug">${esc(it.title)}</h3>
               <span class="text-xs uppercase tracking-wider font-bold adg-gold-text whitespace-nowrap pt-1">${fmtPriceOrQuote(it.price)}</span>
             </div>
+            ${skuText ? `<p class="text-[10px] font-mono uppercase tracking-wider text-[#8c7a66]">Código: ${esc(skuText)}</p>` : ''}
+            <p class="text-xs text-[#4a4036] leading-relaxed bg-[#faf8f5] border border-[#efe9df] rounded-lg px-2.5 py-2">${esc(detailsText)}</p>
             ${isBodega ? '<p class="text-[11px] text-[#7a5d2e] bg-[#fbf6ec] border border-[#eadcc4] rounded-lg px-2.5 py-1">⏱ En Bodega: entrega en tienda o domicilio en 1–2 días hábiles.</p>' : ''}
           </div>
           <div class="pt-2.5 border-t border-[#efe9df] flex flex-col gap-2">
@@ -409,23 +412,6 @@
       ? `<div class="p-3 rounded-xl bg-[#fbf6ec] border border-[#e5d5b7] text-xs font-semibold text-[#7a5d2e]">⏱ <strong>Aviso de entrega (1 a 2 días hábiles):</strong> Este artículo se encuentra en Bodega A.D.G. Su entrega en tienda o a domicilio tarda de 1 a 2 días hábiles.</div>`
       : '';
     const waQuoteUrl = buildQuoteWhatsappUrl(it);
-
-    const actionButtonsHtml = !isAvailable
-      ? `<span class="px-4 py-2 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold text-amber-300">No disponible actualmente</span>`
-      : hasPrice
-        ? `
-          <button type="button" id="lb-btn-comprar" class="btn-neon min-h-[44px] px-6 py-3 text-sm font-extrabold">
-            🛒 Comprar
-          </button>
-          <button type="button" id="lb-btn-apartar" class="min-h-[44px] px-5 py-3 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/50 text-purple-200 text-sm font-bold cursor-pointer transition">
-            📌 Apartar (${publicLayawayPct}%)
-          </button>
-        `
-        : `
-          <a href="${esc(buildQuoteWaUrl(it))}" target="_blank" rel="noopener noreferrer" id="lb-btn-quote-wa" class="min-h-[44px] inline-flex items-center justify-center px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition">
-            💬 Cotizar precio por WhatsApp
-          </a>
-        `;
 
     document.getElementById('lb-body').innerHTML = `
       <div class="space-y-4">
@@ -801,7 +787,7 @@
 
       const img = e.target.closest('#catalog-grid img, #adg-client-catalog-grid img');
       if (img) {
-        const card = img.closest('.card');
+        const card = img.closest('.card, .adg-boutique-card, [data-catalog-card-id]');
         if (!card) return;
         const explicitId = card.getAttribute('data-catalog-card-id') ||
           card.querySelector('[data-cat-report]')?.getAttribute('data-cat-report') ||
