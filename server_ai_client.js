@@ -5,24 +5,27 @@
  * and injectable fetchImpl for deterministic testing.
  */
 
+function resolveDefaultApiKey() {
+  return process.env.VISION_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+}
+
 const TEXT_MODEL_CHAIN = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemini-flash-lite-latest',
-  'gemini-3.8-flash',
-  'gemini-flash-latest'
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest'
 ];
 
 const JARVIS_MODEL_CHAIN = [
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
   'gemini-flash-latest'
 ];
 
 const IMAGE_MODEL_CHAIN = [
-  'gemini-nano-banana-2.1',
-  'gemini-3.1-flash-lite-image',
-  'gemini-2.5-flash-image'
+  'gemini-2.5-flash-image',
+  'gemini-2.0-flash-exp-image-generation'
 ];
 
 const RETRYABLE_HTTP_STATUSES = new Set([400, 404, 429, 500, 502, 503, 504]);
@@ -153,7 +156,7 @@ function buildRequestBody({ parts, contents, systemInstruction, tools, generatio
 
 async function callGemini(options = {}) {
   const {
-    apiKey = process.env.VISION_API_KEY,
+    apiKey = resolveDefaultApiKey(),
     parts,
     contents,
     systemInstruction,
@@ -161,7 +164,7 @@ async function callGemini(options = {}) {
     generationConfig,
     responseMimeType,
     modelChain = TEXT_MODEL_CHAIN,
-    timeoutMs = 12000,
+    timeoutMs = 22000,
     totalTimeoutMs,
     fetchImpl
   } = options;
@@ -200,10 +203,10 @@ async function callGemini(options = {}) {
   const expectJson = effectiveMime === 'application/json';
   const payload = buildRequestBody({ parts, contents, systemInstruction, tools, generationConfig, responseMimeType });
   const keyTrimmed = String(apiKey).trim();
-  const safeTimeout = Math.max(100, Number(timeoutMs) || 12000);
+  const safeTimeout = Math.max(100, Number(timeoutMs) || 22000);
   const overallBudgetMs = Number.isFinite(Number(totalTimeoutMs)) && Number(totalTimeoutMs) > 0
     ? Math.max(100, Number(totalTimeoutMs))
-    : (chain.length <= 1 ? safeTimeout : Math.max(safeTimeout, Math.min(safeTimeout * 2, 20000)));
+    : (chain.length <= 1 ? safeTimeout : Math.max(safeTimeout, Math.min(safeTimeout * 2, 45000)));
   const deadline = Date.now() + overallBudgetMs;
 
   let lastError = 'All Gemini models in fallback chain failed';
@@ -302,13 +305,13 @@ async function callGemini(options = {}) {
 
 async function callGeminiText(options = {}) {
   const {
-    apiKey = process.env.VISION_API_KEY,
+    apiKey = resolveDefaultApiKey(),
     systemInstruction,
     prompt,
     contents,
     jsonMode = false,
     modelChain = TEXT_MODEL_CHAIN,
-    timeoutMs = 12000,
+    timeoutMs = 22000,
     totalTimeoutMs,
     generationConfig,
     fetchImpl
@@ -346,11 +349,11 @@ async function callGeminiText(options = {}) {
 async function callGeminiVisionWithFallback(apiKey, parts, opts = {}) {
   const result = await callGemini({
     ...opts,
-    apiKey: apiKey !== undefined ? apiKey : process.env.VISION_API_KEY,
+    apiKey: apiKey !== undefined ? apiKey : resolveDefaultApiKey(),
     parts,
     modelChain: opts.modelChain || TEXT_MODEL_CHAIN,
-    timeoutMs: opts.timeoutMs || 12000,
-    totalTimeoutMs: opts.totalTimeoutMs
+    timeoutMs: opts.timeoutMs || 25000,
+    totalTimeoutMs: opts.totalTimeoutMs || 45000
   });
 
   return {
@@ -366,7 +369,7 @@ async function callGeminiVisionWithFallback(apiKey, parts, opts = {}) {
 
 async function callGeminiImageEdit(options = {}) {
   const {
-    apiKey = process.env.VISION_API_KEY,
+    apiKey = resolveDefaultApiKey(),
     parts,
     contents,
     systemInstruction,

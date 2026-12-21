@@ -1259,9 +1259,11 @@ async function syncAllWithUnifiedGoogleCalendar(targetUnit = null) {
 
 const callGeminiVisionWithFallback = aiClient.callGeminiVisionWithFallback;
 
-async function runGeminiVisionOCR(filePath, mimeType) {
-  const apiKey = process.env.VISION_API_KEY;
-  if (!apiKey || apiKey.startsWith('TU_API_KEY')) return null;
+async function runGeminiVisionOCR(filePath, mimeType, opts = {}) {
+  const apiKey = process.env.VISION_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!apiKey || apiKey.startsWith('TU_API_KEY')) {
+    return opts.withMeta ? { parsed: null, model: null, error: 'Falta VISION_API_KEY / GEMINI_API_KEY en el servidor.' } : null;
+  }
 
   try {
     const base64Data = fs.readFileSync(filePath).toString('base64');
@@ -1275,7 +1277,7 @@ REGLAS ESTRICTAS DE INTERPRETACIÓN A.D.G. 2026:
 Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
 {
   "raw_text": "texto completo legible de la nota",
-  "note_number": "número de nota ej. Nota 1",
+  "note_number": "número de nota ej. Nota 0510",
   "client": "nombre del cliente",
   "client_phone": "teléfono del cliente si aparece o vacío",
   "location_unit": "Matriz" | "Sucursal",
@@ -1297,15 +1299,19 @@ Devuelve EXCLUSIVAMENTE un JSON válido (sin markdown ni texto extra):
     const aiRes = await callGeminiVisionWithFallback(apiKey, [
       { text: prompt },
       { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Data } }
-    ]);
+    ], {
+      responseMimeType: 'application/json',
+      timeoutMs: 25000,
+      totalTimeoutMs: 45000
+    });
     if (!aiRes.ok) throw new Error(aiRes.error || 'Gemini Vision error');
     const text = aiRes.text || aiRes.raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = aiClient.tryParseJson(text);
+    const parsed = aiRes.json || aiClient.tryParseJson(text);
     if (!parsed || typeof parsed !== 'object') throw new Error('Respuesta OCR no contiene JSON válido');
-    return parsed;
+    return opts.withMeta ? { parsed, model: aiRes.model || null, error: null } : parsed;
   } catch (err) {
     console.error('[Gemini Vision OCR] Fallback a extracción manual:', err.message);
-    return null;
+    return opts.withMeta ? { parsed: null, model: null, error: err.message } : null;
   }
 }
 
@@ -2747,21 +2753,26 @@ app.get('/api/install/ios.mobileconfig', (req, res) => {
 app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'moduloCaptura'), upload.single('nota'), async (req, res) => {
   try {
     const unit = req.body.location_unit || (req.user.unit === 'Sucursal' ? 'Sucursal' : 'Matriz');
+    const autoSchedule = req.body.auto_schedule === 'true' || req.body.auto_schedule === '1' || req.body.auto_schedule === true;
     const fileName = req.file ? req.file.originalname : `IMG_${Date.now()}.jpg`;
     let receiptUrl = `gdrive://${unit.toLowerCase()}/notas/${fileName}`;
     let localUrl = null;
     let driveUploaded = false;
     let extracted = null;
+    let ocrModel = null;
+    let ocrError = null;
 
     if (req.file) {
       const [driveRes, ocrRes] = await Promise.all([
         uploadToGoogleDrive(req.file.path, fileName, req.file.mimetype, unit, false),
-        runGeminiVisionOCR(req.file.path, req.file.mimetype)
+        runGeminiVisionOCR(req.file.path, req.file.mimetype, { withMeta: true })
       ]);
       receiptUrl = driveRes.url;
       localUrl = driveRes.localUrl || `/uploads/${req.file.filename}`;
       driveUploaded = driveRes.uploaded;
-      extracted = ocrRes;
+      extracted = ocrRes ? ocrRes.parsed : null;
+      ocrModel = ocrRes ? ocrRes.model : null;
+      ocrError = ocrRes ? ocrRes.error : null;
     }
 
     const rawText = (extracted && extracted.raw_text)
@@ -2769,12 +2780,119 @@ app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'm
       || `[NOTA SUBIDA: ${fileName}]\nUnidad: ${unit}\nVerifica cliente, anticipo, fecha de apartado/vencimiento, entrega y decoración antes de confirmar.`;
     const datosLogistica = extraerDatosLogisticosOCR(rawText);
 
+    let autoScheduled = false;
+    let calendarEvent = null;
+    let gcalSync = null;
+    let movementLogId = null;
+
+    if (autoSchedule && (extracted || req.file)) {
+      const ext = extracted || {};
+      const resolvedUnit = ext.location_unit === 'Sucursal' || ext.location_unit === 'Matriz' ? ext.location_unit : unit;
+      const isApartado = /apartado|a\/c/i.test(String(ext.movement_type || rawText));
+      const eventType = isApartado
+        ? 'Apartado'
+        : (['Entrada', 'Salida'].includes(ext.movement_type) ? ext.movement_type : 'Entrega');
+      const rawDate = String(ext.delivery_date || ext.layaway_due_date || ext.layaway_date || '').trim();
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : getTlaxcalaDateStr();
+      const noteNumber = String(ext.note_number || '').trim();
+      const client = String(ext.client || '').trim() || `Cliente ${noteNumber || 'Nota OCR'}`;
+      const clientPhone = String(ext.client_phone || '').trim();
+      const titleRaw = Array.isArray(ext.items) && ext.items.length
+        ? ext.items.map((it) => `${Number(it.quantity) || 1}x ${it.description || 'Mueble'}`).join(' + ')
+        : `Nota capturada por OCR (${fileName})`;
+      const address = String(ext.delivery_address || '').trim() || resolveOriginAddress(resolvedUnit);
+      const amount = Math.max(0, Number(ext.total_venta) || 0);
+      const depositAmount = Math.max(0, Number(ext.deposit_amount) || 0);
+      const balanceDue = Math.max(0, amount - depositAmount);
+      const decoracionDetalle = String(ext.decoracion_detalle || '').trim();
+      const dispatchOrigin = datosLogistica.ubicacionOrigen || (resolvedUnit === 'Sucursal' ? 'Sucursal Apizaco' : 'Sucursal Matriz');
+      const specialDispatch = datosLogistica.requiereDespachoEspecial || /bodega|atotonilco/i.test(dispatchOrigin) ? 1 : 0;
+
+      const evId = nextEntityId('CAP');
+      const evTitle = `${eventType}${noteNumber ? ' (' + noteNumber + ')' : ''}: ${titleRaw}`;
+      const evObj = {
+        id: evId,
+        unit: resolvedUnit,
+        type: eventType,
+        date,
+        title: evTitle,
+        client,
+        address,
+        amount,
+        deposit_amount: depositAmount,
+        note_number: noteNumber,
+        decoracion_detalle: decoracionDetalle,
+        receipt_image_url: receiptUrl || localUrl || UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+        dispatch_origin: dispatchOrigin
+      };
+
+      db.prepare(`
+        INSERT INTO calendar_events (
+          id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+          decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, special_dispatch,
+          client_phone, checklist_json, balance_to_collect
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)
+      `).run(
+        evObj.id, evObj.unit, evObj.type, evObj.date, evObj.title, evObj.client, evObj.address,
+        evObj.amount, evObj.deposit_amount, evObj.note_number, evObj.decoracion_detalle,
+        evObj.receipt_image_url, evObj.dispatch_origin, specialDispatch, clientPhone,
+        defaultChecklistForTitle(titleRaw, decoracionDetalle), balanceDue
+      );
+
+      gcalSync = await syncEventToGoogleCalendar(evObj);
+      autoScheduled = true;
+      calendarEvent = evObj;
+
+      // Also log into Audit Movement Log with photo for full traceability
+      try {
+        movementLogId = `MOV-OCR-${Date.now().toString().slice(-6)}`;
+        const nowMx = new Date();
+        const dd = String(nowMx.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit' })).padStart(2, '0');
+        const mm = String(nowMx.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', month: '2-digit' })).padStart(2, '0');
+        const yyyy = nowMx.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', year: 'numeric' });
+        const hhmm = nowMx.toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hour12: false });
+        const mxStamp = `${dd}-${mm}-${yyyy} ${hhmm} MX`;
+        const statusLabel = isApartado ? 'APARTADO' : 'LIQUIDADO';
+        const toFolder = isApartado ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal';
+        db.prepare(`
+          INSERT INTO audit_movement_log (
+            id, nota, sku, item_description, price_mxn, status, reason,
+            sender_name, sender_email, email_subject, email_received_at,
+            from_folder, to_folder, photo_url, note_photo_url, drive_file_id,
+            drive_url, ocr_extracted_text, ocr_model, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'ocr_camera', ?)
+        `).run(
+          movementLogId,
+          noteNumber || 'S/N',
+          '',
+          titleRaw,
+          amount,
+          statusLabel,
+          `Captura OCR en tienda (${resolvedUnit}) · Cliente: ${client} · Agendado ${date}`,
+          req.user.display_name || req.user.username,
+          req.user.email || `${req.user.username}@adg-erp`,
+          `OCR Tienda · ${evTitle}`,
+          mxStamp,
+          'SUCURSAL ACCESORIO',
+          toFolder,
+          localUrl || receiptUrl,
+          localUrl || receiptUrl,
+          driveUploaded ? receiptUrl : '',
+          rawText.slice(0, 1500),
+          ocrModel || '',
+          new Date().toISOString()
+        );
+      } catch (logErr) {
+        console.warn('[OCR -> audit_movement_log] skipped:', logErr.message);
+      }
+    }
+
     recordActivityAndNotify(req.user, {
       unit,
-      action: 'ocr.nota.procesada',
+      action: autoScheduled ? 'ocr.nota.auto_agendada' : 'ocr.nota.procesada',
       entityType: 'ocr',
-      entityId: fileName,
-      detail: `Nota "${fileName}" procesada (${driveUploaded ? 'subida a Google Drive' : 'respaldo local'}). Enlace: ${receiptUrl}`,
+      entityId: calendarEvent ? calendarEvent.id : fileName,
+      detail: `Nota "${fileName}" procesada (${driveUploaded ? 'Google Drive' : 'local'}${ocrModel ? ` · OCR ${ocrModel}` : ''}${autoScheduled ? ` · Auto-agendada ${calendarEvent.date}` : ''}). Enlace: ${receiptUrl}`,
       sendEmail: false
     });
 
@@ -2784,9 +2902,18 @@ app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'm
       local_image_url: localUrl,
       drive_uploaded: driveUploaded,
       vision_used: !!extracted,
+      ocr_model: ocrModel,
+      ocr_error: ocrError,
       extracted,
       logistics: datosLogistica,
-      raw_text: rawText
+      raw_text: rawText,
+      auto_scheduled: autoScheduled,
+      calendar_event: calendarEvent,
+      gcalSync,
+      movement_log_id: movementLogId,
+      calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
+      calendarEmbedUrl: UNIFIED_GOOGLE_CALENDAR_EMBED_URL,
+      state: autoScheduled ? buildFrontendState(req.user) : undefined
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });

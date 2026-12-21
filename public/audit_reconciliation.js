@@ -1,9 +1,39 @@
 (function () {
   let auditData = null;
-  let activeSubTab = 'crossref';
+  let activeSubTab = 'movements';
   let weekFilter = 'ALL';
   let statusFilter = 'ALL';
   let searchTerm = '';
+
+  function openPhotoLightbox(src, caption) {
+    if (!src) return;
+    let modal = document.getElementById('audit-photo-lightbox');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'audit-photo-lightbox';
+      modal.className = 'fixed inset-0 z-[9999] bg-black/85 flex items-center justify-center p-4';
+      modal.innerHTML = `
+        <div class="relative max-w-3xl w-full bg-stone-900 rounded-2xl overflow-hidden border border-stone-700 shadow-2xl">
+          <div class="flex items-center justify-between px-4 py-2.5 bg-stone-950 text-white text-xs">
+            <span id="audit-lb-caption" class="font-semibold truncate pr-4"></span>
+            <button type="button" id="audit-lb-close" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-white font-bold cursor-pointer">✕ Cerrar</button>
+          </div>
+          <div class="bg-black flex items-center justify-center p-2">
+            <img id="audit-lb-img" src="" alt="Respaldo fotográfico" class="max-h-[78vh] w-auto object-contain rounded-lg" />
+          </div>
+        </div>
+      `;
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal || e.target.id === 'audit-lb-close') modal.classList.add('hidden');
+      });
+      document.body.appendChild(modal);
+    }
+    const img = document.getElementById('audit-lb-img');
+    const cap = document.getElementById('audit-lb-caption');
+    if (img) img.src = src;
+    if (cap) cap.textContent = caption || 'Foto de respaldo';
+    modal.classList.remove('hidden');
+  }
 
   const esc = (s) => String(s ?? '')
     .replace(/&/g, '&amp;')
@@ -69,6 +99,152 @@
   function renderSubTabContent() {
     const body = document.getElementById('audit-subtab-body');
     if (!body || !auditData) return;
+
+    if (activeSubTab === 'movements') {
+      const moves = auditData.movement_log || [];
+      const filtered = moves.filter((m) => {
+        if (statusFilter === 'APARTADO' && m.status !== 'APARTADO') return false;
+        if (statusFilter === 'LIQUIDADO' && m.status !== 'LIQUIDADO') return false;
+        if (searchTerm) {
+          const hay = `${m.nota} ${m.sku} ${m.item_description} ${m.sender_name} ${m.sender_email} ${m.reason} ${m.to_folder}`.toLowerCase();
+          if (!hay.includes(searchTerm)) return false;
+        }
+        return true;
+      });
+
+      body.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="audit-mov-search" type="search" value="${esc(searchTerm)}" placeholder="Buscar nota, SKU, remitente o artículo..." class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs w-64 bg-white text-stone-900" />
+            <select id="audit-mov-st" class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs bg-white text-stone-900">
+              <option value="ALL" ${statusFilter === 'ALL' ? 'selected' : ''}>Todos (${moves.length})</option>
+              <option value="APARTADO" ${statusFilter === 'APARTADO' ? 'selected' : ''}>APARTADO (${moves.filter((x) => x.status === 'APARTADO').length})</option>
+              <option value="LIQUIDADO" ${statusFilter === 'LIQUIDADO' ? 'selected' : ''}>LIQUIDADO (${moves.filter((x) => x.status === 'LIQUIDADO').length})</option>
+            </select>
+          </div>
+          <button type="button" id="btn-audit-add-mov" class="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold cursor-pointer">
+            📷 + Registrar movimiento con foto / OCR
+          </button>
+        </div>
+
+        <form id="audit-add-mov-form" class="hidden mb-5 p-4 rounded-xl bg-stone-50 border border-stone-200 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div class="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-200">
+            <strong class="text-stone-900">Nuevo Registro de Movimiento (con Foto de Nota/Artículo + OCR Gemini)</strong>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-800 cursor-pointer">
+              <input id="mov-new-autosched" type="checkbox" checked class="w-3.5 h-3.5 rounded" />
+              Agendar también en Agenda Digital + Google Calendar
+            </label>
+          </div>
+          <input id="mov-new-photo" type="file" accept="image/*" capture="environment" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-900 sm:col-span-2" />
+          <select id="mov-new-status" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900">
+            <option value="APARTADO">APARTADO → SUCURSAL ACC.APARTADO</option>
+            <option value="LIQUIDADO">LIQUIDADO / VENTA → Liquidaciones Sucursal</option>
+          </select>
+          <input id="mov-new-nota" type="text" placeholder="No. Nota (OCR lo detecta si lo dejas vacío)" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900" />
+          <input id="mov-new-sku" type="text" placeholder="SKU (opcional, ej. ACC-VEL-0512)" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900" />
+          <input id="mov-new-price" type="number" step="1" placeholder="Precio MXN (opcional)" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900" />
+          <input id="mov-new-item" type="text" placeholder="Descripción del artículo (OCR la llena si la dejas vacía)" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 sm:col-span-2" />
+          <input id="mov-new-sender" type="text" value="Araceli Altamirano" placeholder="Quién envió el correo / capturó" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900" />
+          <input id="mov-new-email" type="email" value="adgsucursal.apizaco@gmail.com" placeholder="Correo remitente" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900" />
+          <input id="mov-new-reason" type="text" placeholder="Motivo del movimiento (ej. Apartado por correo de sucursal)" class="px-3 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 sm:col-span-2" />
+          <button type="submit" id="btn-mov-submit" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer sm:col-span-3">Guardar en Registro de Movimientos</button>
+        </form>
+
+        <div class="space-y-3">
+          ${filtered.map((m) => {
+            const isAp = m.status === 'APARTADO';
+            const thumb = m.photo_url || m.note_photo_url || '';
+            return `
+              <div class="rounded-xl border ${isAp ? 'border-amber-300 bg-amber-50/30' : 'border-emerald-200 bg-white'} p-3.5 flex flex-col sm:flex-row gap-4 items-start">
+                <div class="w-full sm:w-44 shrink-0">
+                  ${thumb ? `
+                    <button type="button" data-open-photo="${esc(thumb)}" data-open-caption="Nota ${esc(m.nota)} · ${esc(m.sku || m.status)} · ${esc(m.item_description)}" class="block w-full overflow-hidden rounded-xl border border-stone-200 bg-stone-900 hover:opacity-95 transition cursor-pointer group relative">
+                      <img src="${esc(thumb)}" alt="Foto Nota ${esc(m.nota)}" class="w-full h-32 object-cover" loading="lazy" />
+                      <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-semibold">🔍 Ampliar</span>
+                    </button>
+                  ` : `
+                    <div class="w-full h-32 rounded-xl border border-dashed border-stone-300 bg-stone-100 flex items-center justify-center text-[11px] text-stone-400">Sin foto</div>
+                  `}
+                </div>
+                <div class="flex-1 min-w-0 space-y-2 text-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${isAp ? 'bg-amber-600 text-white' : 'bg-emerald-700 text-white'}">${esc(m.status)}</span>
+                      <span class="font-mono text-sm font-extrabold text-stone-900">Nota ${esc(m.nota)}</span>
+                      ${m.sku ? `<span class="font-mono text-[11px] px-2 py-0.5 rounded bg-stone-100 border border-stone-200 text-stone-700 font-bold">${esc(m.sku)}</span>` : ''}
+                      ${Number(m.price_mxn) > 0 ? `<span class="font-mono font-bold text-stone-900">${fmtMXN(m.price_mxn)} MXN</span>` : ''}
+                    </div>
+                    <span class="text-[11px] font-semibold text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">
+                      📧 Recibido: ${esc(m.email_received_at || '—')}
+                    </span>
+                  </div>
+                  <p class="text-sm font-bold text-stone-900">${esc(m.item_description)}</p>
+                  <p class="text-stone-700"><strong>Motivo:</strong> ${esc(m.reason || m.email_subject || '—')}</p>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 border-t border-stone-200/80 text-[11px] text-stone-600">
+                    <div>
+                      <strong class="text-stone-800">Quién envió el correo:</strong>
+                      ${esc(m.sender_name || 'Sucursal')} ${m.sender_email ? `&lt;${esc(m.sender_email)}&gt;` : ''}
+                    </div>
+                    <div>
+                      <strong class="text-stone-800">Movimiento en Drive:</strong>
+                      <span class="text-stone-500">${esc(m.from_folder || 'SUCURSAL ACCESORIO')}</span> → <strong class="${isAp ? 'text-amber-800' : 'text-emerald-800'}">${esc(m.to_folder || '—')}</strong>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3 pt-1 text-[11px]">
+                    ${m.drive_url ? `<a href="${esc(m.drive_url)}" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-700 hover:underline">Abrir archivo estampado en Google Drive ↗</a>` : ''}
+                    ${m.ocr_model ? `<span class="text-stone-400 font-mono">Fuente: ${esc(m.ocr_model)}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('') || '<p class="text-xs text-stone-500 py-6 text-center">No hay movimientos registrados con ese filtro.</p>'}
+        </div>
+      `;
+
+      document.getElementById('audit-mov-search')?.addEventListener('input', (e) => {
+        searchTerm = (e.target.value || '').toLowerCase().trim();
+        renderSubTabContent();
+      });
+      document.getElementById('audit-mov-st')?.addEventListener('change', (e) => {
+        statusFilter = e.target.value;
+        renderSubTabContent();
+      });
+      document.getElementById('btn-audit-add-mov')?.addEventListener('click', () => {
+        document.getElementById('audit-add-mov-form')?.classList.toggle('hidden');
+      });
+      body.querySelectorAll('[data-open-photo]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          openPhotoLightbox(btn.getAttribute('data-open-photo'), btn.getAttribute('data-open-caption'));
+        });
+      });
+      document.getElementById('audit-add-mov-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btn-mov-submit');
+        if (btn) { btn.disabled = true; btn.textContent = 'Procesando foto / OCR y guardando...'; }
+        try {
+          const fd = new FormData();
+          const fileInput = document.getElementById('mov-new-photo');
+          if (fileInput?.files?.[0]) fd.append('photo', fileInput.files[0]);
+          fd.append('status', document.getElementById('mov-new-status').value);
+          fd.append('nota', document.getElementById('mov-new-nota').value.trim());
+          fd.append('sku', document.getElementById('mov-new-sku').value.trim());
+          fd.append('price_mxn', document.getElementById('mov-new-price').value.trim());
+          fd.append('item_description', document.getElementById('mov-new-item').value.trim());
+          fd.append('sender_name', document.getElementById('mov-new-sender').value.trim());
+          fd.append('sender_email', document.getElementById('mov-new-email').value.trim());
+          fd.append('reason', document.getElementById('mov-new-reason').value.trim());
+          fd.append('auto_schedule', document.getElementById('mov-new-autosched')?.checked ? 'true' : 'false');
+          const res = await apiAudit('/api/audit/movements', { method: 'POST', body: fd });
+          toast(`✅ Movimiento guardado (Nota ${res.nota}${res.ocr_used ? ` · OCR ${res.ocr_model}` : ''}).`);
+          await loadAuditData();
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'Guardar en Registro de Movimientos'; }
+        }
+      });
+      return;
+    }
 
     if (activeSubTab === 'crossref') {
       const items = auditData.cross_reference || [];
@@ -456,6 +632,7 @@
 
         <div class="card p-4 sm:p-5">
           <div class="flex items-center gap-1.5 overflow-x-auto pb-3 mb-4 border-b border-stone-200 text-xs">
+            <button type="button" data-audit-tab="movements" class="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${activeSubTab === 'movements' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">📦 Registro de Movimientos (${(auditData.movement_log || []).length})</button>
             <button type="button" data-audit-tab="crossref" class="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${activeSubTab === 'crossref' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">🚨 Cruce Sucursal (${(auditData.cross_reference || []).length})</button>
             <button type="button" data-audit-tab="weekly" class="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${activeSubTab === 'weekly' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">📊 Resumen Semanal</button>
             <button type="button" data-audit-tab="notas" class="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${activeSubTab === 'notas' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}">🧾 Todas las Notas (${k.notasCount || 0})</button>

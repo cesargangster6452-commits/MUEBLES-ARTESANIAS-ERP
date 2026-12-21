@@ -567,6 +567,10 @@
                 📷 Abrir Cámara en Vivo
               </button>
             </div>
+            <label class="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 font-semibold cursor-pointer">
+              <input id="cap-auto-schedule" type="checkbox" checked class="w-4 h-4 rounded accent-blue-600" />
+              <span>⚡ Auto-agendar al tomar foto (OCR → Agenda Digital + Google Calendar + Registro)</span>
+            </label>
             <label for="cap-file-input" class="relative block border-2 border-dashed border-stone-300 hover:border-amber-600 rounded-xl p-5 text-center cursor-pointer transition bg-stone-50/70 hover:bg-amber-50/30">
               <input id="cap-file-input" type="file" accept="image/*" capture="environment" class="sr-only" />
               <div id="cap-upload-placeholder" class="space-y-2 py-4">
@@ -1331,39 +1335,43 @@
             <span class="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
               📅 Google Calendar en Vivo · AGENDA ADG
             </span>
-            <h3 class="text-base font-bold text-stone-900 mt-1">Agenda Oficial A.D.G. (mueblesadgoficial@gmail.com)</h3>
-            <p class="text-xs text-stone-500">Cada nota capturada en el Módulo 1 (OCR) y confirmada aparece reflejada aquí automáticamente.</p>
+            <h3 class="text-base font-bold text-stone-900 mt-1">Agenda Oficial A.D.G. (AGENDA ADG Unificada)</h3>
+            <p class="text-xs text-stone-500">Cada nota capturada por OCR en tienda o confirmada aparece aquí automáticamente en vivo.</p>
           </div>
           <div class="flex items-center gap-2">
             <button type="button" onclick="const f=document.getElementById('adg-gcal-iframe'); if(f) f.src=f.src;" class="px-3 py-1.5 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer">
               🔄 Actualizar Agenda
             </button>
-            <a href="https://calendar.google.com/calendar/embed?src=mueblesadgoficial%40gmail.com&ctz=America%2FMexico_City" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800">
+            <a href="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800">
               Abrir en pantalla completa ↗
             </a>
           </div>
         </div>
         <div class="w-full overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
-          <iframe id="adg-gcal-iframe" src="https://calendar.google.com/calendar/embed?src=mueblesadgoficial%40gmail.com&ctz=America%2FMexico_City" style="border:0" width="100%" height="520" frameborder="0" scrolling="no"></iframe>
+          <iframe id="adg-gcal-iframe" src="https://calendar.google.com/calendar/embed?src=a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7%40group.calendar.google.com&amp;ctz=America%2FMexico_City" style="border:0" width="100%" height="520" frameborder="0" scrolling="no"></iframe>
         </div>
       </div>
 
-      <!-- Level 1: Mandatory Hierarchical Unit Selector -->
+      <!-- Level 1: Hierarchical Unit Selector (Unlocked by default on Todas) -->
       <div class="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <span class="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-              Nivel 1 · Filtro Maestro Obligatorio
+              Calendario Operativo Interactivo ADG
             </span>
-            <h3 class="text-base font-bold text-stone-900 mt-1.5">Selecciona la Unidad Organizacional</h3>
-            <p class="text-xs text-stone-500">El calendario operativo se despliega exclusivamente tras seleccionar Matriz o Sucursal.</p>
+            <h3 class="text-base font-bold text-stone-900 mt-1.5">Filtra por Unidad o Visualiza Toda la Agenda</h3>
+            <p class="text-xs text-stone-500">El calendario mensual interactivo dentro de la app muestra entregas, apartados, entradas y salidas sincronizados con OCR.</p>
           </div>
-          <div class="flex items-center gap-3">
-            <button type="button" data-cal-unit="Matriz" class="cal-unit-btn px-5 py-3 rounded-xl border-2 border-stone-200 hover:border-stone-900 text-left transition min-w-[140px]">
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" data-cal-unit="Todas" class="cal-unit-btn px-5 py-3 rounded-xl border-2 border-stone-900 bg-stone-900 text-white text-left transition min-w-[135px]">
+              <p class="text-sm font-bold text-white">📅 Todas</p>
+              <p id="cal-count-todas" class="text-xs text-amber-300 mt-0.5">0 eventos</p>
+            </button>
+            <button type="button" data-cal-unit="Matriz" class="cal-unit-btn px-5 py-3 rounded-xl border-2 border-stone-200 hover:border-stone-900 text-left transition min-w-[135px]">
               <p class="text-sm font-bold text-stone-900">🏢 Matriz</p>
               <p id="cal-count-matriz" class="text-xs text-stone-500 mt-0.5">0 eventos</p>
             </button>
-            <button type="button" data-cal-unit="Sucursal" class="cal-unit-btn px-5 py-3 rounded-xl border-2 border-stone-200 hover:border-stone-900 text-left transition min-w-[140px]">
+            <button type="button" data-cal-unit="Sucursal" class="cal-unit-btn px-5 py-3 rounded-xl border-2 border-stone-200 hover:border-stone-900 text-left transition min-w-[135px]">
               <p class="text-sm font-bold text-stone-900">🏬 Sucursal</p>
               <p id="cal-count-sucursal" class="text-xs text-stone-500 mt-0.5">0 eventos</p>
             </button>
@@ -3320,7 +3328,7 @@
 
       // UI Ephemeral State
       let activeTab = 'ocr';
-      let selectedCalUnit = null; // Strict Level-1 lock until user chooses Matriz or Sucursal
+      let selectedCalUnit = 'Todas'; // Unlocked by default showing Matriz + Sucursal together
       const _todayTlaxParts = getClientTlaxcalaDateStr().split('-').map(Number);
       let calYear = _todayTlaxParts[0] || 2026;
       let calMonth = (_todayTlaxParts[1] || 12) - 1;
@@ -3895,6 +3903,8 @@
           const fd = new FormData();
           fd.append('nota', file);
           fd.append('location_unit', document.getElementById('cap-unit').value || 'Matriz');
+          const autoSched = !!document.getElementById('cap-auto-schedule')?.checked;
+          fd.append('auto_schedule', autoSched ? 'true' : 'false');
           const res = await apiCall('/api/ocr/procesar', { method: 'POST', body: fd });
           document.getElementById('cap-receipt-url').value = res.receipt_image_url || res.local_image_url || '';
           document.getElementById('cap-raw-text').value = res.raw_text || '';
@@ -3918,12 +3928,35 @@
             if (Array.isArray(ext.items) && ext.items.length) {
               document.getElementById('cap-title').value = ext.items.map((it) => `${Number(it.quantity) || 1}x ${it.description || 'Mueble'}`).join(' + ');
             }
-            if (statusEl) statusEl.textContent = '✓ OCR completado · Verifica y agenda';
-            showToast('Datos extraídos con OCR. Verifica y presiona Agendar.', 'info');
           } else {
             applyCapturaTextHeuristics(res.raw_text || '');
-            if (statusEl) statusEl.textContent = '✓ Imagen cargada · Completa o confirma los datos';
-            showToast('Imagen lista. Revisa los datos antes de agendar.', 'info');
+          }
+
+          if (res.auto_scheduled && res.calendar_event) {
+            if (res.state) applyServerState(res.state);
+            renderCapturaModule();
+            const resultCard = document.getElementById('cap-result-card');
+            const gcalSynced = !!res.gcalSync?.synced;
+            if (resultCard) {
+              resultCard.innerHTML = `
+                <p class="font-bold text-emerald-900">⚡ Auto-agendado desde Foto OCR (${escapeHtml(res.calendar_event.id)}) — ${escapeHtml(res.calendar_event.client)} · ${escapeHtml(res.calendar_event.date)}</p>
+                <p><strong>Motor OCR:</strong> ${res.vision_used ? `<span class="text-emerald-700 font-semibold">${escapeHtml(res.ocr_model || 'Gemini Vision')} ✓</span>` : `<span class="text-amber-800">${escapeHtml(res.ocr_error || 'Modo respaldo')}</span>`}</p>
+                <p><strong>Google Calendar:</strong> ${gcalSynced
+                  ? `<span class="text-emerald-700 font-semibold">Sincronizado automáticamente</span> · <a href="${escapeHtml(res.gcalSync.htmlLink || res.calendarEmbedUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-blue-700">Ver evento ↗</a>`
+                  : `<span class="text-amber-800 font-semibold">Guardado en Agenda Digital interna (${escapeHtml(res.gcalSync?.error || res.gcalSync?.reason || 'sincronización pendiente')})</span>`
+                }</p>
+                <p><strong>Registro de Movimientos:</strong> Guardado con foto en <em>🔍 Auditoría → 📦 Registro de Movimientos</em> (${escapeHtml(res.movement_log_id || 'OK')}).</p>
+              `;
+              resultCard.classList.remove('hidden');
+            }
+            if (statusEl) statusEl.textContent = `✓ OCR (${res.ocr_model || 'OK'}) · Auto-agendado en Agenda Digital y Calendar`;
+            showToast('⚡ Nota procesada con OCR y agendada automáticamente en Agenda Digital + Calendar.', 'info');
+          } else if (res.extracted) {
+            if (statusEl) statusEl.textContent = `✓ OCR completado (${res.ocr_model || 'Gemini'}) · Verifica y agenda`;
+            showToast('Datos extraídos con OCR. Verifica y presiona Agendar.', 'info');
+          } else {
+            if (statusEl) statusEl.textContent = res.ocr_error ? `⚠️ OCR aviso: ${res.ocr_error}` : '✓ Imagen cargada · Completa o confirma los datos';
+            showToast(res.ocr_error ? `OCR aviso: ${res.ocr_error}` : 'Imagen lista. Revisa los datos antes de agendar.', 'info');
           }
         } catch (err) {
           if (statusEl) statusEl.textContent = 'Aviso OCR · Captura manual disponible';
@@ -4645,10 +4678,15 @@
       const MONTHS_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
       function renderCalendarModule() {
+        const cntTodas = state.calendarEvents.length;
         const cntMatriz = state.calendarEvents.filter((e) => e.unit === 'Matriz').length;
         const cntSuc = state.calendarEvents.filter((e) => e.unit === 'Sucursal').length;
+        const elTodas = document.getElementById('cal-count-todas');
+        if (elTodas) elTodas.textContent = `${cntTodas} eventos`;
         document.getElementById('cal-count-matriz').textContent = `${cntMatriz} eventos`;
         document.getElementById('cal-count-sucursal').textContent = `${cntSuc} eventos`;
+
+        if (!selectedCalUnit) selectedCalUnit = 'Todas';
 
         document.querySelectorAll('.cal-unit-btn').forEach((btn) => {
           const isSel = btn.dataset.calUnit === selectedCalUnit;
@@ -4680,7 +4718,7 @@
       }
 
       function getFilteredUnitEvents() {
-        return state.calendarEvents.filter((e) => e.unit === selectedCalUnit && calFilters[e.type]);
+        return state.calendarEvents.filter((e) => (selectedCalUnit === 'Todas' || e.unit === selectedCalUnit) && calFilters[e.type]);
       }
 
       function getEventColors(type) {
@@ -8055,6 +8093,6 @@ Muebles & Artesanías`
   <script src="owner_mode.js"></script>
   <script src="role_profiles.js"></script>
   <script src="catalog_ai_addon.js"></script>
-  <script src="audit_reconciliation.js?v=1.0"></script>
+  <script src="audit_reconciliation.js?v=2.0"></script>
 </body>
 </html>

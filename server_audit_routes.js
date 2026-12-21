@@ -247,7 +247,17 @@ function detectAutoAnomalies(notas = []) {
 }
 
 module.exports = function registerAuditRoutes(app, deps) {
-  const { db, requireAuth, requirePermission } = deps;
+  const {
+    db,
+    requireAuth,
+    requirePermission,
+    aiClient,
+    syncEventToGoogleCalendar,
+    getTlaxcalaDateStr,
+    resolveOriginAddress,
+    defaultChecklistForTitle,
+    UNIFIED_GOOGLE_CALENDAR_EMBED_URL
+  } = deps;
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS audit_datasets (
@@ -275,7 +285,125 @@ module.exports = function registerAuditRoutes(app, deps) {
       updated_by TEXT DEFAULT '',
       updated_at TEXT DEFAULT ''
     );
+    CREATE TABLE IF NOT EXISTS audit_movement_log (
+      id TEXT PRIMARY KEY,
+      nota TEXT NOT NULL,
+      sku TEXT DEFAULT '',
+      item_description TEXT NOT NULL,
+      price_mxn REAL DEFAULT 0,
+      status TEXT DEFAULT 'LIQUIDADO',
+      reason TEXT DEFAULT '',
+      sender_name TEXT DEFAULT '',
+      sender_email TEXT DEFAULT '',
+      email_subject TEXT DEFAULT '',
+      email_received_at TEXT DEFAULT '',
+      from_folder TEXT DEFAULT '',
+      to_folder TEXT DEFAULT '',
+      photo_url TEXT DEFAULT '',
+      note_photo_url TEXT DEFAULT '',
+      drive_file_id TEXT DEFAULT '',
+      drive_url TEXT DEFAULT '',
+      ocr_extracted_text TEXT DEFAULT '',
+      ocr_model TEXT DEFAULT '',
+      source TEXT DEFAULT 'gmail_sync',
+      created_at TEXT NOT NULL
+    );
   `);
+
+  const SEED_MOVEMENTS = [
+    {
+      id: 'MOV-0510-VEL',
+      nota: '0510',
+      sku: 'ACC-VEL-0510',
+      item_description: 'Juego de 3 jarrones cilíndricos negros (velas / decoración)',
+      price_mxn: 640,
+      status: 'APARTADO',
+      reason: 'Correo recibido como APARTADO DE LA NOTA 0510 — movido a carpeta existente de apartados sin duplicar en existencia.',
+      sender_name: 'Araceli Altamirano',
+      sender_email: 'adgsucursal.apizaco@gmail.com',
+      email_subject: 'APARTADO DE LA NOTA 0510',
+      email_received_at: '20-12-2026 16:20 MX',
+      from_folder: 'SUCURSAL ACCESORIO / VELAS SUCURSAL',
+      to_folder: 'SUCURSAL ACC.APARTADO',
+      photo_url: '/audit_photos/20-12-2026_APARTADO_Nota-0510_ACC-VEL-0510_Jarrones-Cilindricos-Negros_640.jpg',
+      note_photo_url: '/audit_photos/20-12-2026_APARTADO_Nota-0510_ACC-VEL-0510_Jarrones-Cilindricos-Negros_640.jpg',
+      drive_file_id: '1mPTpulSJnc8LQNCeMfQumZZwNL97yyUd',
+      drive_url: 'https://drive.google.com/file/d/1mPTpulSJnc8LQNCeMfQumZZwNL97yyUd/view',
+      ocr_extracted_text: 'APARTADO DE LA NOTA 0510 · Juego de 3 jarrones cilíndricos negros · $640 MXN · Enviado por Araceli Altamirano (adgsucursal.apizaco@gmail.com)',
+      ocr_model: 'gmail_verified',
+      source: 'gmail_sync',
+      created_at: '2026-12-20T22:20:14.000Z'
+    },
+    {
+      id: 'MOV-0509-JAR',
+      nota: '0509',
+      sku: 'ACC-JAR-0509A',
+      item_description: 'Juego de 3 jarrones blancos con tulipanes amarillos',
+      price_mxn: 640,
+      status: 'LIQUIDADO',
+      reason: 'Correo recibido como VENTA DE LA NOTA 0509 — retirado de existencia y movido a Liquidaciones Sucursal sin duplicar.',
+      sender_name: 'Araceli Altamirano',
+      sender_email: 'adgsucursal.apizaco@gmail.com',
+      email_subject: 'VENTA DE LA NOTA 0509',
+      email_received_at: '20-12-2026 16:19 MX',
+      from_folder: 'SUCURSAL ACCESORIO / JARRONES FLOREROS Y MACETAS SUCURSAL',
+      to_folder: 'Liquidaciones Sucursal',
+      photo_url: '/audit_photos/20-12-2026_LIQUIDADO_Nota-0509_ACC-JAR-0509A_Jarrones-Blancos-Tulipanes_640.jpg',
+      note_photo_url: '/audit_photos/20-12-2026_LIQUIDADO_Nota-0509_ACC-JAR-0509A_Jarrones-Blancos-Tulipanes_640.jpg',
+      drive_file_id: '1Vk9Dvb20S0SmoqAlIkVdXeY56rnosugt',
+      drive_url: 'https://drive.google.com/file/d/1Vk9Dvb20S0SmoqAlIkVdXeY56rnosugt/view',
+      ocr_extracted_text: 'VENTA DE LA NOTA 0509 · Juego de 3 jarrones blancos con tulipanes amarillos · $640 MXN · Enviado por Araceli Altamirano (adgsucursal.apizaco@gmail.com)',
+      ocr_model: 'gmail_verified',
+      source: 'gmail_sync',
+      created_at: '2026-12-20T22:19:32.000Z'
+    },
+    {
+      id: 'MOV-0509-FRU',
+      nota: '0509',
+      sku: 'ACC-FRU-0509B',
+      item_description: 'Par de manzanas de ónix verde claro',
+      price_mxn: 750,
+      status: 'LIQUIDADO',
+      reason: 'Correo recibido como VENTA DE LA NOTA 0509 — retirado de FRUTAS SUCURSAL y movido a Liquidaciones Sucursal sin duplicar.',
+      sender_name: 'Araceli Altamirano',
+      sender_email: 'adgsucursal.apizaco@gmail.com',
+      email_subject: 'VENTA DE LA NOTA 0509',
+      email_received_at: '20-12-2026 16:19 MX',
+      from_folder: 'SUCURSAL ACCESORIO / FRUTAS SUCURSAL',
+      to_folder: 'Liquidaciones Sucursal',
+      photo_url: '/audit_photos/20-12-2026_LIQUIDADO_Nota-0509_ACC-FRU-0509B_Manzanas-Onix-Verde_750.jpg',
+      note_photo_url: '/audit_photos/20-12-2026_LIQUIDADO_Nota-0509_ACC-FRU-0509B_Manzanas-Onix-Verde_750.jpg',
+      drive_file_id: '1PtkZUmsDllj6Q6SFUsMmN4V-4Fkw4-jN',
+      drive_url: 'https://drive.google.com/file/d/1PtkZUmsDllj6Q6SFUsMmN4V-4Fkw4-jN/view',
+      ocr_extracted_text: 'VENTA DE LA NOTA 0509 · Par de manzanas de ónix verde claro · $750 MXN · Enviado por Araceli Altamirano (adgsucursal.apizaco@gmail.com)',
+      ocr_model: 'gmail_verified',
+      source: 'gmail_sync',
+      created_at: '2026-12-20T22:19:31.000Z'
+    },
+    {
+      id: 'MOV-0504-FLO',
+      nota: '0504',
+      sku: 'ACC-FLO-0504',
+      item_description: 'Florero dorado con textura rayada',
+      price_mxn: 340,
+      status: 'LIQUIDADO',
+      reason: 'Correo recibido como FLORERO VENDIDO DE LA NOTA 0504 — retirado de existencia y movido a Liquidaciones Sucursal sin duplicar.',
+      sender_name: 'Araceli Altamirano',
+      sender_email: 'adgsucursal.apizaco@gmail.com',
+      email_subject: 'FLORERO VENDIDO DE LA NOTA 0504',
+      email_received_at: '19-12-2026 12:55 MX',
+      from_folder: 'SUCURSAL ACCESORIO / JARRONES FLOREROS Y MACETAS SUCURSAL',
+      to_folder: 'Liquidaciones Sucursal',
+      photo_url: '/audit_photos/19-12-2026_LIQUIDADO_Nota-0504_ACC-FLO-0504_Florero-Dorado_340.jpg',
+      note_photo_url: '/audit_photos/19-12-2026_LIQUIDADO_Nota-0504_ACC-FLO-0504_Florero-Dorado_340.jpg',
+      drive_file_id: '1DZYuUBwIr5anSzqu5RlgQJR3-oG9KlPt',
+      drive_url: 'https://drive.google.com/file/d/1DZYuUBwIr5anSzqu5RlgQJR3-oG9KlPt/view',
+      ocr_extracted_text: 'FLORERO VENDIDO DE LA NOTA 0504 · Florero dorado textura rayada · $340 MXN · Enviado por Araceli Altamirano (adgsucursal.apizaco@gmail.com)',
+      ocr_model: 'gmail_verified',
+      source: 'gmail_sync',
+      created_at: '2026-12-19T18:55:20.000Z'
+    }
+  ];
 
   const seedPath = path.join(__dirname, 'data', 'auditoria_semanas_45_51.json');
 
@@ -342,6 +470,23 @@ module.exports = function registerAuditRoutes(app, deps) {
         );
       }
     }
+
+    const insMov = db.prepare(`
+      INSERT OR IGNORE INTO audit_movement_log (
+        id, nota, sku, item_description, price_mxn, status, reason,
+        sender_name, sender_email, email_subject, email_received_at,
+        from_folder, to_folder, photo_url, note_photo_url, drive_file_id,
+        drive_url, ocr_extracted_text, ocr_model, source, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const m of SEED_MOVEMENTS) {
+      insMov.run(
+        m.id, m.nota, m.sku, m.item_description, m.price_mxn, m.status, m.reason,
+        m.sender_name, m.sender_email, m.email_subject, m.email_received_at,
+        m.from_folder, m.to_folder, m.photo_url, m.note_photo_url, m.drive_file_id,
+        m.drive_url, m.ocr_extracted_text, m.ocr_model, m.source, m.created_at
+      );
+    }
   }
 
   ensureAuditSeeded();
@@ -350,6 +495,48 @@ module.exports = function registerAuditRoutes(app, deps) {
     storage: multer.memoryStorage(),
     limits: { fileSize: 12 * 1024 * 1024 }
   });
+
+  const auditPhotoDir = path.join(__dirname, 'public', 'audit_photos');
+  try { fs.mkdirSync(auditPhotoDir, { recursive: true }); } catch (_) {}
+
+  function formatMxTimestamp(d = new Date()) {
+    const dd = String(d.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit' })).padStart(2, '0');
+    const mm = String(d.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', month: '2-digit' })).padStart(2, '0');
+    const yyyy = d.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', year: 'numeric' });
+    const hhmm = d.toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hour12: false });
+    return `${dd}-${mm}-${yyyy} ${hhmm} MX`;
+  }
+
+  async function runAuditPhotoOcr(buffer, mimeType = 'image/jpeg') {
+    if (!aiClient || !buffer || !buffer.length) return { parsed: null, model: null, error: null };
+    const apiKey = process.env.VISION_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    if (!apiKey || apiKey.startsWith('TU_API_KEY')) {
+      return { parsed: null, model: null, error: 'Sin clave VISION_API_KEY / GEMINI_API_KEY.' };
+    }
+    const prompt = `Eres el motor OCR de A.D.G. Muebles & Artesanías (Apizaco, Tlaxcala).
+Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE un JSON válido:
+{
+  "nota": "número de nota ej. 0512 o vacío",
+  "status": "APARTADO" | "LIQUIDADO",
+  "client": "nombre del cliente si aparece o vacío",
+  "item_description": "descripción clara del artículo o mueble",
+  "price_mxn": 0,
+  "deposit_mxn": 0,
+  "delivery_date": "YYYY-MM-DD o vacío",
+  "raw_text": "texto completo legible de la nota o etiqueta"
+}`;
+    try {
+      const res = await aiClient.callGeminiVisionWithFallback(apiKey, [
+        { text: prompt },
+        { inline_data: { mime_type: mimeType || 'image/jpeg', data: buffer.toString('base64') } }
+      ], { responseMimeType: 'application/json', timeoutMs: 25000, totalTimeoutMs: 45000 });
+      if (!res.ok) return { parsed: null, model: res.model || null, error: res.error || 'Gemini Vision error' };
+      const parsed = res.json || aiClient.tryParseJson(res.text || '');
+      return { parsed: parsed && typeof parsed === 'object' ? parsed : null, model: res.model || null, error: null };
+    } catch (err) {
+      return { parsed: null, model: null, error: err.message };
+    }
+  }
 
   app.get('/api/audit/summary', requireAuth, requirePermission('verReportesFinancieros'), (req, res) => {
     try {
@@ -408,6 +595,7 @@ module.exports = function registerAuditRoutes(app, deps) {
       const totalAbonado = notas.reduce((s, n) => s + Number(n.abono_liq || 0), 0);
       const totalRetirosGastos = retiros.reduce((s, r) => s + Number(r.monto || 0), 0);
       const autoAlerts = detectAutoAnomalies(notas);
+      const movementLog = db.prepare('SELECT * FROM audit_movement_log ORDER BY created_at DESC LIMIT 250').all();
 
       res.json({
         ok: true,
@@ -428,16 +616,184 @@ module.exports = function registerAuditRoutes(app, deps) {
           flujoNetoEstimado: Math.round((totalAbonado - totalRetirosGastos) * 100) / 100,
           openCrossRefAlerts: crossRef.filter((c) => c.status !== 'resuelto').length,
           resolvedCrossRefAlerts: crossRef.filter((c) => c.status === 'resuelto').length,
-          autoMathAlerts: autoAlerts.length
+          autoMathAlerts: autoAlerts.length,
+          movementLogCount: movementLog.length
         },
         byWeek,
         cross_reference: crossRef,
+        movement_log: movementLog,
         auto_alerts: autoAlerts,
         notas: notasWithErp,
         retiros_y_gastos: retiros
       });
     } catch (err) {
       console.error('[Audit API] Error:', err);
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  app.post('/api/audit/movements', requireAuth, requirePermission('verReportesFinancieros'), uploadMem.single('photo'), async (req, res) => {
+    try {
+      const b = req.body || {};
+      let savedPhotoUrl = String(b.photo_url || '').trim();
+      let ocrMeta = { parsed: null, model: null, error: null };
+
+      if (req.file && req.file.buffer) {
+        const ext = (path.extname(req.file.originalname || '') || '.jpg').toLowerCase().replace(/[^a-z0-9.]/g, '') || '.jpg';
+        const safeName = `MOV_${Date.now()}_${Math.random().toString(36).slice(2, 6)}${ext}`;
+        fs.writeFileSync(path.join(auditPhotoDir, safeName), req.file.buffer);
+        savedPhotoUrl = `/audit_photos/${safeName}`;
+        if (b.run_ocr !== 'false' && b.run_ocr !== '0') {
+          ocrMeta = await runAuditPhotoOcr(req.file.buffer, req.file.mimetype);
+        }
+      }
+
+      const ext = ocrMeta.parsed || {};
+      const nota = String(b.nota || ext.nota || '').trim() || 'S/N';
+      const rawStatus = String(b.status || ext.status || b.email_subject || '').toUpperCase();
+      const status = /APARTAD|A\/C/.test(rawStatus) ? 'APARTADO' : 'LIQUIDADO';
+      const sku = String(b.sku || '').trim();
+      const itemDescription = String(b.item_description || ext.item_description || '').trim() || `Movimiento Nota ${nota}`;
+      const priceMxn = parseNum(b.price_mxn !== undefined && b.price_mxn !== '' ? b.price_mxn : ext.price_mxn);
+      const senderName = String(b.sender_name || req.user?.display_name || req.user?.username || 'Sucursal Apizaco').trim();
+      const senderEmail = String(b.sender_email || 'adgsucursal.apizaco@gmail.com').trim();
+      const emailSubject = String(b.email_subject || `${status} DE LA NOTA ${nota}`).trim();
+      const emailReceivedAt = String(b.email_received_at || '').trim() || formatMxTimestamp();
+      const fromFolder = String(b.from_folder || 'SUCURSAL ACCESORIO').trim();
+      const toFolder = String(b.to_folder || (status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal')).trim();
+      const reason = String(b.reason || `${emailSubject} — registrado con respaldo fotográfico.`).trim();
+      const driveUrl = String(b.drive_url || '').trim();
+      const id = `MOV-${nota.replace(/[^A-Za-z0-9]/g, '') || 'ADG'}-${Date.now().toString().slice(-5)}`;
+      const createdAt = new Date().toISOString();
+
+      db.prepare(`
+        INSERT INTO audit_movement_log (
+          id, nota, sku, item_description, price_mxn, status, reason,
+          sender_name, sender_email, email_subject, email_received_at,
+          from_folder, to_folder, photo_url, note_photo_url, drive_file_id,
+          drive_url, ocr_extracted_text, ocr_model, source, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)
+      `).run(
+        id, nota, sku, itemDescription, priceMxn, status, reason,
+        senderName, senderEmail, emailSubject, emailReceivedAt,
+        fromFolder, toFolder, savedPhotoUrl, savedPhotoUrl,
+        driveUrl, String(ext.raw_text || '').slice(0, 1500), ocrMeta.model || '',
+        req.file ? 'ocr_camera' : 'manual', createdAt
+      );
+
+      let gcalSync = null;
+      if ((b.auto_schedule === 'true' || b.auto_schedule === '1') && typeof syncEventToGoogleCalendar === 'function') {
+        const evDate = /^\d{4}-\d{2}-\d{2}$/.test(String(ext.delivery_date || b.date || ''))
+          ? String(ext.delivery_date || b.date)
+          : (typeof getTlaxcalaDateStr === 'function' ? getTlaxcalaDateStr() : createdAt.slice(0, 10));
+        const evType = status === 'APARTADO' ? 'Apartado' : 'Entrega';
+        const evObj = {
+          id: `CAP-${Date.now().toString().slice(-6)}`,
+          unit: 'Sucursal',
+          type: evType,
+          date: evDate,
+          title: `${evType} (Nota ${nota}): ${itemDescription}`,
+          client: String(ext.client || b.client || senderName).trim(),
+          address: typeof resolveOriginAddress === 'function' ? resolveOriginAddress('Sucursal') : 'Sucursal Apizaco',
+          amount: priceMxn,
+          deposit_amount: parseNum(ext.deposit_mxn || 0),
+          note_number: nota,
+          decoracion_detalle: reason,
+          receipt_image_url: driveUrl || savedPhotoUrl || UNIFIED_GOOGLE_CALENDAR_EMBED_URL || '',
+          dispatch_origin: 'Sucursal Apizaco'
+        };
+        db.prepare(`
+          INSERT INTO calendar_events (
+            id, unit, type, date, title, client, address, amount, deposit_amount, note_number,
+            decoracion_detalle, receipt_image_url, transaction_id, dispatch_origin, special_dispatch,
+            client_phone, checklist_json, balance_to_collect
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, '', ?, ?)
+        `).run(
+          evObj.id, evObj.unit, evObj.type, evObj.date, evObj.title, evObj.client, evObj.address,
+          evObj.amount, evObj.deposit_amount, evObj.note_number, evObj.decoracion_detalle,
+          evObj.receipt_image_url, evObj.dispatch_origin,
+          typeof defaultChecklistForTitle === 'function' ? defaultChecklistForTitle(itemDescription, reason) : '[]',
+          Math.max(0, evObj.amount - evObj.deposit_amount)
+        );
+        gcalSync = await syncEventToGoogleCalendar(evObj);
+      }
+
+      res.json({
+        ok: true,
+        id,
+        nota,
+        status,
+        photo_url: savedPhotoUrl,
+        ocr_used: !!ocrMeta.parsed,
+        ocr_model: ocrMeta.model,
+        ocr_error: ocrMeta.error,
+        gcalSync
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Automated Gmail Apps Script / External OCR webhook ingestion endpoint
+  app.post('/api/audit/ingest-webhook', async (req, res) => {
+    try {
+      const configuredSecret = String(process.env.ADG_SYNC_SECRET || process.env.WEBHOOK_SECRET || '').trim();
+      const providedSecret = String(req.headers['x-adg-sync-secret'] || req.body?.secret || '').trim();
+      if (!configuredSecret || providedSecret !== configuredSecret) {
+        return res.status(401).json({ ok: false, error: 'Webhook no autorizado (configura ADG_SYNC_SECRET).' });
+      }
+      const b = req.body || {};
+      let savedPhotoUrl = String(b.photo_url || '').trim();
+      let ocrMeta = { parsed: null, model: null, error: null };
+
+      if (b.image_base64) {
+        const buf = Buffer.from(String(b.image_base64).replace(/^data:[^;]+;base64,/, ''), 'base64');
+        const safeName = `WH_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`;
+        fs.writeFileSync(path.join(auditPhotoDir, safeName), buf);
+        savedPhotoUrl = `/audit_photos/${safeName}`;
+        ocrMeta = await runAuditPhotoOcr(buf, b.mime_type || 'image/jpeg');
+      }
+
+      const ext = ocrMeta.parsed || {};
+      const subject = String(b.email_subject || '').trim();
+      const isApartado = /APARTAD|A\/C/i.test(`${b.status || ''} ${subject} ${ext.status || ''}`);
+      const status = isApartado ? 'APARTADO' : 'LIQUIDADO';
+      const nota = String(b.nota || ext.nota || (subject.match(/\b(\d{3,5})\b/) || [])[1] || 'S/N').trim();
+      const id = `MOV-WH-${nota.replace(/[^A-Za-z0-9]/g, '') || 'ADG'}-${Date.now().toString().slice(-5)}`;
+      const toFolder = status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal';
+
+      db.prepare(`
+        INSERT INTO audit_movement_log (
+          id, nota, sku, item_description, price_mxn, status, reason,
+          sender_name, sender_email, email_subject, email_received_at,
+          from_folder, to_folder, photo_url, note_photo_url, drive_file_id,
+          drive_url, ocr_extracted_text, ocr_model, source, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'gmail_webhook', ?)
+      `).run(
+        id,
+        nota,
+        String(b.sku || '').trim(),
+        String(b.item_description || ext.item_description || subject || `Nota ${nota}`).trim(),
+        parseNum(b.price_mxn ?? ext.price_mxn ?? 0),
+        status,
+        String(b.reason || `Ingesta automática de correo: ${subject}`).trim(),
+        String(b.sender_name || 'Sucursal Apizaco').trim(),
+        String(b.sender_email || 'adgsucursal.apizaco@gmail.com').trim(),
+        subject,
+        String(b.email_received_at || formatMxTimestamp()).trim(),
+        String(b.from_folder || 'SUCURSAL ACCESORIO').trim(),
+        toFolder,
+        savedPhotoUrl,
+        savedPhotoUrl,
+        String(b.drive_file_id || '').trim(),
+        String(b.drive_url || '').trim(),
+        String(ext.raw_text || '').slice(0, 1500),
+        ocrMeta.model || '',
+        new Date().toISOString()
+      );
+
+      res.json({ ok: true, id, nota, status, to_folder: toFolder, photo_url: savedPhotoUrl, ocr_model: ocrMeta.model });
+    } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
   });
