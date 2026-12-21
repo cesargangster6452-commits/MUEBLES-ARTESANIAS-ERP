@@ -2085,6 +2085,12 @@
           <p class="text-sm text-slate-400">Busca el artículo vendido o apartado, sube la foto de la nota, verifica los datos extraídos y agenda directo con respaldo en Drive.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <span id="drive-sync-pill" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-[11px] font-semibold">
+            ☁️ Drive Sync: Solo carpetas compartidas (cada 10 min)
+          </span>
+          <button type="button" id="btn-sync-drive-catalog" onclick="window.triggerDriveCatalogSync && window.triggerDriveCatalogSync()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition">
+            🔄 Sincronizar Drive Ahora
+          </button>
           <button type="button" id="btn-open-add-catalog" class="hidden btn-neon inline-flex items-center gap-1.5 px-4 py-2 text-xs">
             <i data-lucide="image-plus" class="w-4 h-4"></i>
             Agregar Foto / Artículo
@@ -8088,11 +8094,37 @@ Muebles & Artesanías`
       })();
     })();
   </script>
-  <script src="intro_catalog_checkout.js?v=5.7"></script>
+  <script src="intro_catalog_checkout.js?v=5.8"></script>
   <script src="orden_entrega_adg.js"></script>
   <script src="owner_mode.js"></script>
   <script src="role_profiles.js"></script>
   <script src="catalog_ai_addon.js"></script>
   <script src="audit_reconciliation.js?v=2.0"></script>
+  <script>
+    window.triggerDriveCatalogSync = async function () {
+      const btn = document.getElementById('btn-sync-drive-catalog');
+      const pill = document.getElementById('drive-sync-pill');
+      const tok = sessionStorage.getItem('adg_erp_token') || localStorage.getItem('adg_auth_token') || '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Sincronizando Drive...'; }
+      try {
+        const res = await fetch('/api/catalog/sync-drive', {
+          method: 'POST',
+          headers: tok ? { Authorization: 'Bearer ' + tok } : {}
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        if (pill) pill.textContent = '✅ Drive Sync: ' + data.synced + ' fotos vivas (' + data.created + ' nuevas, ' + data.updated + ' actualizadas)';
+        if (typeof window.showToast === 'function') {
+          window.showToast('✅ Catálogo sincronizado con Google Drive (' + data.synced + ' fotos activas).');
+        }
+        if (typeof window.refreshBackendState === 'function') window.refreshBackendState();
+      } catch (err) {
+        if (pill) pill.textContent = '⚠️ Drive Sync: ' + err.message;
+        if (typeof window.showToast === 'function') window.showToast('Error Drive Sync: ' + err.message, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔄 Sincronizar Drive Ahora'; }
+      }
+    };
+  </script>
 </body>
 </html>

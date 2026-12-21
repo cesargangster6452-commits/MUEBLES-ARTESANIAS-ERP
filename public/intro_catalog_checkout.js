@@ -9,7 +9,8 @@
   let publicWhatsapp = { Matriz: '', Sucursal: '', oficial: '' };
   let publicBranches = {
     Matriz: { name: 'Sucursal Matriz', address: 'Avenida Juárez esq. 2 de Abril, Apizaco, Tlaxcala' },
-    Sucursal: { name: 'Sucursal Centro', address: 'Calle Xicohténcatl 701, Apizaco Centro, Tlaxcala' }
+    Sucursal: { name: 'Sucursal Centro', address: 'Calle Xicohténcatl 701, Apizaco Centro, Tlaxcala' },
+    Bodega: { name: 'Bodega A.D.G.', address: 'Calle Domingo Arenas, San Antonio Atotonilco, Tlaxcala' }
   };
   let isClientCatalogMode = false;
   let activeLightboxItem = null;
@@ -72,6 +73,16 @@
     setTimeout(() => el.remove(), 4200);
   }
 
+  function isConsultOnlyItem(item) {
+    if (!item) return false;
+    const loc = String(item.pickup_location || '').trim().toLowerCase();
+    const cat = String(item.category || '').trim().toLowerCase();
+    const desc = String(item.description || '').toLowerCase();
+    if (loc === 'consultar' || cat === 'selección destacada' || cat === 'seleccion destacada') return true;
+    const totalStock = Number(item.stock_matriz || 0) + Number(item.stock_sucursal || 0) + Number(item.stock_bodega || 0) + Number(item.stock_tlaloc || 0);
+    return totalStock === 0 && /selecionad|galería de muestra|consultar/i.test(desc);
+  }
+
   function inferItemStore(item) {
     if (!item) return 'Matriz';
     const sm = Number(item.stock_matriz || 0);
@@ -84,14 +95,47 @@
   }
 
   function needsBodegaTransfer(item) {
-    if (!item) return false;
+    if (!item || isConsultOnlyItem(item)) return false;
     const sm = Number(item.stock_matriz || 0);
     const ss = Number(item.stock_sucursal || 0);
     const sb = Number(item.stock_bodega || 0);
     const loc = `${item.pickup_location || ''} ${item.description || ''}`.toLowerCase();
-    const inStoreNow = sm > 0 || ss > 0 || /santa\s*ana/i.test(loc);
+    const inStoreNow = sm > 0 || ss > 0;
     if (inStoreNow) return false;
     return sb > 0 || loc.includes('bodega');
+  }
+
+  function getStoreLocationMeta(item) {
+    if (isConsultOnlyItem(item)) {
+      return {
+        consultOnly: true,
+        badge: '🔍 Consultar',
+        label: 'Catálogo de Muestra · Consultar disponibilidad',
+        address: 'A.D.G. Muebles Apizaco (Matriz: Av. Juárez esq. 2 de Abril · Sucursal: C. Xicohténcatl 701)',
+        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Avenida Juárez esq. 2 de Abril, Apizaco, Tlaxcala')
+      };
+    }
+    if (needsBodegaTransfer(item)) {
+      const b = publicBranches.Bodega || { name: 'Bodega A.D.G.', address: 'Calle Domingo Arenas, San Antonio Atotonilco, Tlaxcala' };
+      return {
+        consultOnly: false,
+        badge: '📦 Bodega · 1–2 días',
+        label: `Disponible en ${b.name} (entrega 1–2 días hábiles)`,
+        address: b.address,
+        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.address)
+      };
+    }
+    const unit = inferItemStore(item);
+    const b = publicBranches[unit] || (unit === 'Sucursal'
+      ? { name: 'Sucursal Centro', address: 'Calle Xicohténcatl 701, Apizaco Centro, Tlaxcala' }
+      : { name: 'Sucursal Matriz', address: 'Avenida Juárez esq. 2 de Abril, Apizaco, Tlaxcala' });
+    return {
+      consultOnly: false,
+      badge: unit === 'Sucursal' ? '🏬 Sucursal' : '🏢 Matriz',
+      label: `Disponible en ${b.name}`,
+      address: b.address,
+      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.address)
+    };
   }
 
   function fmtPriceOrQuote(val) {
@@ -163,8 +207,10 @@
   let publicWhatsappNumbers = { Matriz: '', Sucursal: '' };
 
   function buildQuoteWhatsappUrl(it) {
-    const phone = (publicWhatsappNumbers.Sucursal || publicWhatsappNumbers.Matriz || '522411326213').replace(/\D/g, '');
-    const msg = `Hola A.D.G. Muebles 👋 Me interesa cotizar el artículo: ${it.title} (Código: ${it.sku || it.id}). ¿Cuál es su precio y disponibilidad?`;
+    const locMeta = getStoreLocationMeta(it);
+    const unit = inferItemStore(it);
+    const phone = ((unit === 'Sucursal' ? publicWhatsappNumbers.Sucursal : publicWhatsappNumbers.Matriz) || publicWhatsappNumbers.Sucursal || publicWhatsappNumbers.Matriz || '522411326213').replace(/\D/g, '');
+    const msg = `Hola A.D.G. Muebles 👋 Quiero preguntar disponibilidad de: ${it.title} (Código: ${it.sku || it.id}) — ${locMeta.label}. ¿Está disponible y cuál es su precio?`;
     return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
   }
 
@@ -259,8 +305,10 @@
 
     grid.innerHTML = filtered.map((it) => {
       const isBodega = needsBodegaTransfer(it);
+      const consultOnly = isConsultOnlyItem(it);
+      const locMeta = getStoreLocationMeta(it);
       const hasPrice = Number(it.price || 0) > 0;
-      const waQuoteUrl = buildQuoteWhatsappUrl(it);
+      const waAvailUrl = buildQuoteWhatsappUrl(it);
       const detailsText = String(it.description || '').trim() || 'Colección oficial A.D.G. Muebles.';
       const skuText = String(it.sku || it.id || '').trim();
       return `
@@ -269,30 +317,33 @@
           <img src="${esc(it.image_url)}" alt="${esc(it.title)}" loading="lazy" />
           <div class="absolute top-2.5 left-2.5 z-10 flex flex-wrap gap-1">
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/92 text-[#3a3129] border border-[#e3dacb] shadow-sm">${esc(it.category)}</span>
-            ${isBodega ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1b1714]/88 text-[#ebd08e]">⏱ 1–2 días</span>' : ''}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${consultOnly ? 'bg-amber-900/90 text-amber-100' : 'bg-[#1b1714]/88 text-[#ebd08e]'}">${esc(locMeta.badge)}</span>
           </div>
         </div>
         <div class="p-4 flex-1 flex flex-col justify-between gap-3">
           <div class="space-y-1.5">
             <div class="flex items-start justify-between gap-2">
               <h3 class="adg-serif text-lg font-bold text-[#1b1714] leading-snug">${esc(it.title)}</h3>
-              <span class="text-xs uppercase tracking-wider font-bold adg-gold-text whitespace-nowrap pt-1">${fmtPriceOrQuote(it.price)}</span>
+              <span class="text-xs uppercase tracking-wider font-bold adg-gold-text whitespace-nowrap pt-1">${consultOnly ? 'Consultar' : fmtPriceOrQuote(it.price)}</span>
             </div>
             ${skuText ? `<p class="text-[10px] font-mono uppercase tracking-wider text-[#8c7a66]">Código: ${esc(skuText)}</p>` : ''}
             <p class="text-xs text-[#4a4036] leading-relaxed bg-[#faf8f5] border border-[#efe9df] rounded-lg px-2.5 py-2">${esc(detailsText)}</p>
-            ${isBodega ? '<p class="text-[11px] text-[#7a5d2e] bg-[#fbf6ec] border border-[#eadcc4] rounded-lg px-2.5 py-1">⏱ En Bodega: entrega en tienda o domicilio en 1–2 días hábiles.</p>' : ''}
+            <div class="text-[11px] text-[#5b472b] bg-[#fbf6ec] border border-[#eadcc4] rounded-lg px-2.5 py-1.5 space-y-0.5">
+              <p class="font-bold">${esc(locMeta.label)}</p>
+              <p class="text-[10.5px] text-[#6d5a42]">📍 ${esc(locMeta.address)} · <a href="${esc(locMeta.mapsUrl)}" target="_blank" rel="noopener noreferrer" class="underline font-semibold text-[#8c6429]">Ver mapa ↗</a></p>
+            </div>
           </div>
           <div class="pt-2.5 border-t border-[#efe9df] flex flex-col gap-2">
-            ${hasPrice ? `
+            <a href="${esc(waAvailUrl)}" target="_blank" rel="noopener noreferrer" class="lb-wa-btn">
+              💬 Preguntar disponibilidad
+            </a>
+            ${!consultOnly && hasPrice ? `
               <button type="button" data-open-lightbox="${esc(it.id)}" class="adg-btn-obsidian w-full py-2.5 text-xs tracking-wide">
                 Ver en Grande y Comprar
               </button>
             ` : `
-              <a href="${esc(waQuoteUrl)}" target="_blank" rel="noopener noreferrer" class="lb-wa-btn">
-                💬 Cotizar por WhatsApp
-              </a>
               <button type="button" data-open-lightbox="${esc(it.id)}" class="adg-btn-outline-luxury w-full py-2 text-[11px]">
-                Ver en Grande / Apartar
+                ${consultOnly ? 'Ver en Grande / Detalles' : 'Ver en Grande / Apartar'}
               </button>
             `}
           </div>
@@ -390,13 +441,14 @@
     window.dispatchEvent(new CustomEvent('adg:lightbox-changed', { detail: { open: true } }));
   }
 
-  // PASO 1: Imagen en Grande + Comprar / Apartar (solo si price > 0) o Cotizar WhatsApp ($0)
+  // PASO 1: Imagen en Grande + Ubicación de Tienda + Preguntar Disponibilidad / Comprar / Apartar
   function renderLightboxStep1() {
     const it = activeLightboxItem;
     document.getElementById('lb-step-badge').textContent = `${it.category || 'Catálogo A.D.G.'} · Vista Ampliada`;
     document.getElementById('lb-header-title').textContent = it.title;
     const isAvailable = it.folder_status === 'Disponible';
-    const hasPrice = Number(it.price) > 0;
+    const consultOnly = isConsultOnlyItem(it);
+    const locMeta = getStoreLocationMeta(it);
     const inferredStore = inferItemStore(it);
 
     const isBodega = needsBodegaTransfer(it);
@@ -406,12 +458,15 @@
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 border border-white/10 text-slate-200">🏢 Matriz: ${it.stock_matriz || 0}</span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 border border-white/10 text-slate-200">🏬 Sucursal: ${it.stock_sucursal || 0}</span>
         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 border border-white/10 text-amber-200">📦 Bodega: ${it.stock_bodega || 0}</span>
-        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-300">Origen: ${isBodega ? 'Bodega A.D.G.' : inferredStore}</span>
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-300">Origen: ${consultOnly ? 'Consultar (Muestra)' : (isBodega ? 'Bodega A.D.G.' : inferredStore)}</span>
       `;
-    const bodegaNoticeHtml = isBodega
-      ? `<div class="p-3 rounded-xl bg-[#fbf6ec] border border-[#e5d5b7] text-xs font-semibold text-[#7a5d2e]">⏱ <strong>Aviso de entrega (1 a 2 días hábiles):</strong> Este artículo se encuentra en Bodega A.D.G. Su entrega en tienda o a domicilio tarda de 1 a 2 días hábiles.</div>`
-      : '';
-    const waQuoteUrl = buildQuoteWhatsappUrl(it);
+    const locationBoxHtml = `
+      <div class="p-3 rounded-xl bg-[#fbf6ec] border border-[#e5d5b7] text-xs text-[#6b5026] space-y-1">
+        <p class="font-bold">📍 ${esc(locMeta.label)}</p>
+        <p class="text-[11px]">Dirección: ${esc(locMeta.address)} · <a href="${esc(locMeta.mapsUrl)}" target="_blank" rel="noopener noreferrer" class="underline font-bold text-[#8c6429]">Abrir en Google Maps ↗</a></p>
+      </div>
+    `;
+    const waAvailUrl = buildQuoteWhatsappUrl(it);
 
     document.getElementById('lb-body').innerHTML = `
       <div class="space-y-4">
@@ -424,33 +479,31 @@
             <span class="adg-watermark-corner" aria-hidden="true"><img src="logo-original.jpg" alt="" /><span>A.D.G. MUEBLES</span></span>
           </div>
         </div>
-        ${bodegaNoticeHtml}
+        ${locationBoxHtml}
         <div class="flex flex-col gap-4 p-4 sm:p-5 rounded-xl bg-[#faf8f5] border border-[#e7dfd3]">
           <div class="space-y-1.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="adg-serif text-2xl font-bold text-[#7a6348]">${Number(it.price || 0) > 0 ? `${fmtMXN(it.price)} MXN` : 'Cotizar precio'}</span>
+              <span class="adg-serif text-2xl font-bold text-[#7a6348]">${consultOnly ? 'Consultar disponibilidad' : (Number(it.price || 0) > 0 ? `${fmtMXN(it.price)} MXN` : 'Cotizar precio')}</span>
               <div class="flex flex-wrap gap-1.5">${internalStockBadges}</div>
             </div>
             <p class="text-xs sm:text-sm text-[#5c5248] leading-relaxed">${esc(it.description || 'Colección oficial A.D.G. Muebles.')}</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full pt-2 border-t border-[#e9e1d6]">
-            ${Number(it.price || 0) <= 0 ? `
-              <a href="${esc(waQuoteUrl)}" target="_blank" rel="noopener noreferrer" class="lb-wa-btn min-h-[44px]">
-                💬 Cotizar por WhatsApp
-              </a>
-            ` : ''}
-            ${isAvailable ? `
+            <a href="${esc(waAvailUrl)}" target="_blank" rel="noopener noreferrer" class="lb-wa-btn min-h-[44px]">
+              💬 Preguntar disponibilidad
+            </a>
+            ${!consultOnly && isAvailable ? `
               <button type="button" id="lb-btn-comprar" class="${Number(it.price || 0) <= 0 ? 'adg-btn-taupe' : 'adg-btn-obsidian'} min-h-[44px] w-full px-4 py-2.5 text-xs">
                 🛒 Comprar
               </button>
               <button type="button" id="lb-btn-apartar" class="adg-btn-taupe min-h-[44px] w-full px-4 py-2.5 text-xs">
                 📌 Apartar
               </button>
-            ` : `
+            ` : (!consultOnly ? `
               <span class="px-4 py-2.5 rounded-lg bg-[#ebe4da] text-xs font-semibold text-[#5c5248] text-center">
                 No disponible actualmente
               </span>
-            `}
+            ` : '')}
             <button type="button" id="lb-btn-try-in-room" class="adg-btn-outline-luxury min-h-[44px] w-full px-4 py-2.5 text-xs">
               🏠 Pruébalo en tu Sala
             </button>

@@ -5667,6 +5667,20 @@ if (fs.existsSync(auditRoutesPath)) {
   require('./server_audit_routes')(app, sharedDeps);
 }
 
+// Sincronización en vivo Google Drive <-> Catálogo Público (solo carpetas compartidas designadas)
+let driveCatalogSync = null;
+const driveCatalogSyncPath = path.join(__dirname, 'server_drive_catalog_sync.js');
+if (fs.existsSync(driveCatalogSyncPath)) {
+  driveCatalogSync = require('./server_drive_catalog_sync')(app, sharedDeps);
+  if (driveCatalogSync && typeof driveCatalogSync.syncCatalogFromGoogleDrive === 'function' && process.env.DISABLE_CRON !== '1') {
+    scheduledCrons.push(cron.schedule('*/10 * * * *', () => {
+      driveCatalogSync.syncCatalogFromGoogleDrive('cron_10m').catch((err) => {
+        console.warn('[Drive Catalog Sync Cron]', err.message);
+      });
+    }, { timezone: 'America/Mexico_City' }));
+  }
+}
+
 // Friendly JSON error handler for multer file upload validation / size errors
 app.use((err, _req, res, next) => {
   if (!err) return next();
@@ -5691,6 +5705,9 @@ if (require.main === module) {
     console.log(`Servidor A.D.G. Muebles & Artesanías v5 Pro (Modo Dueño + Agentes 24/7 + Perfiles Especializados + Catálogo 3.0 + Orden A4 + CAPTURA) activo en http://localhost:${PORT}`);
     if (process.env.DISABLE_CRON !== '1') {
       setTimeout(() => { syncFromUnifiedGoogleCalendarIcs().catch(() => {}); }, 2500);
+      if (driveCatalogSync && typeof driveCatalogSync.syncCatalogFromGoogleDrive === 'function') {
+        setTimeout(() => { driveCatalogSync.syncCatalogFromGoogleDrive('boot').catch(() => {}); }, 8000);
+      }
     }
   });
 }
