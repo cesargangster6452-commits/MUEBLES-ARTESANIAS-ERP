@@ -310,6 +310,8 @@ module.exports = function registerAuditRoutes(app, deps) {
     );
     CREATE TABLE IF NOT EXISTS admin_email_inbox (
       id TEXT PRIMARY KEY,
+      account_email TEXT DEFAULT 'mueblesadgoficial@gmail.com',
+      account_label TEXT DEFAULT 'Oficial ADG',
       sender_name TEXT DEFAULT '',
       sender_email TEXT DEFAULT '',
       subject TEXT NOT NULL,
@@ -319,11 +321,28 @@ module.exports = function registerAuditRoutes(app, deps) {
       nota TEXT DEFAULT '',
       photo_url TEXT DEFAULT '',
       drive_url TEXT DEFAULT '',
+      attachments_json TEXT DEFAULT '[]',
       is_read INTEGER DEFAULT 0,
       source TEXT DEFAULT 'gmail_webhook',
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS admin_gmail_accounts (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      label TEXT NOT NULL,
+      enabled INTEGER DEFAULT 1,
+      allowed_senders TEXT DEFAULT '',
+      subject_keywords TEXT DEFAULT 'APARTADO, VENTA, LIQUIDADO, NOTA, PEDIDO',
+      allowed_extensions TEXT DEFAULT 'jpg, jpeg, png, xlsx, pdf',
+      only_with_attachments INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
+
+  try { db.exec("ALTER TABLE admin_email_inbox ADD COLUMN account_email TEXT DEFAULT 'mueblesadgoficial@gmail.com'"); } catch (_) {}
+  try { db.exec("ALTER TABLE admin_email_inbox ADD COLUMN account_label TEXT DEFAULT 'Oficial ADG'"); } catch (_) {}
+  try { db.exec("ALTER TABLE admin_email_inbox ADD COLUMN attachments_json TEXT DEFAULT '[]'"); } catch (_) {}
 
   const SEED_MOVEMENTS = [
     {
@@ -496,9 +515,9 @@ module.exports = function registerAuditRoutes(app, deps) {
     `);
     const insInbox = db.prepare(`
       INSERT OR IGNORE INTO admin_email_inbox (
-        id, sender_name, sender_email, subject, body_preview, received_at,
-        status_tag, nota, photo_url, drive_url, is_read, source, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+        id, account_email, account_label, sender_name, sender_email, subject, body_preview, received_at,
+        status_tag, nota, photo_url, drive_url, attachments_json, is_read, source, created_at
+      ) VALUES (?, 'mueblesadgoficial@gmail.com', 'Oficial ADG', ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, ?, ?)
     `);
     for (const m of SEED_MOVEMENTS) {
       insMov.run(
@@ -520,6 +539,39 @@ module.exports = function registerAuditRoutes(app, deps) {
         m.drive_url,
         m.source,
         m.created_at
+      );
+    }
+
+    const existingAccs = db.prepare('SELECT COUNT(*) AS cnt FROM admin_gmail_accounts').get();
+    if (!existingAccs || existingAccs.cnt === 0) {
+      const now = new Date().toISOString();
+      const insAcc = db.prepare(`
+        INSERT OR IGNORE INTO admin_gmail_accounts (
+          id, email, label, enabled, allowed_senders, subject_keywords,
+          allowed_extensions, only_with_attachments, created_at, updated_at
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+      `);
+      insAcc.run(
+        'GMAIL-OFICIAL',
+        'mueblesadgoficial@gmail.com',
+        'Oficial ADG',
+        'adgsucursal.apizaco@gmail.com',
+        'APARTADO, VENTA, LIQUIDADO, NOTA, FLORERO, PEDIDO',
+        'jpg, jpeg, png, xlsx, pdf',
+        0,
+        now,
+        now
+      );
+      insAcc.run(
+        'GMAIL-SUCURSAL',
+        'adgsucursal.apizaco@gmail.com',
+        'Sucursal Apizaco',
+        '',
+        'APARTADO, VENTA, LIQUIDADO, NOTA, PEDIDO, SAN FRANCISCO, CORTE',
+        'jpg, jpeg, png, xlsx, pdf',
+        0,
+        now,
+        now
       );
     }
   }
@@ -769,7 +821,53 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
     }
   });
 
-  // Automated Gmail Apps Script / External OCR webhook ingestion endpoint
+  // Helper: evaluate per-account Gmail filter rules before ingesting
+  function evaluateAccountFilter(accountRow, payload) {
+    if (!accountRow) return { allowed: true };
+    if (!accountRow.enabled) {
+      return { allowed: false, reason: `La cuenta ${accountRow.email} está pausada en el panel.` };
+    }
+    const splitList = (s) => String(s || '').split(/[,;\n]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const sender = String(payload.sender_email || '').trim().toLowerCase();
+    const subject = String(payload.email_subject || '').trim().toLowerCase();
+    const body = String(payload.reason || payload.item_description || '').trim().toLowerCase();
+    const rawAttachments = Array.isArray(payload.attachment_names)
+      ? payload.attachment_names
+      : String(payload.attachment_names || '').split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+    const hasPhotoOrAtt = !!(payload.image_base64 || payload.photo_url || rawAttachments.length > 0);
+
+    const allowedSenders = splitList(accountRow.allowed_senders);
+    if (allowedSenders.length > 0 && sender && !allowedSenders.some((a) => sender.includes(a))) {
+      return { allowed: false, reason: `Remitente ${sender} fuera del filtro de ${accountRow.email}.` };
+    }
+
+    if (accountRow.only_with_attachments && !hasPhotoOrAtt) {
+      return { allowed: false, reason: `Omitido porque ${accountRow.email} solo sincroniza correos con adjuntos.` };
+    }
+
+    const keywords = splitList(accountRow.subject_keywords);
+    if (keywords.length > 0) {
+      const hay = `${subject} ${body} ${rawAttachments.join(' ').toLowerCase()}`;
+      if (!keywords.some((kw) => hay.includes(kw))) {
+        return { allowed: false, reason: `Asunto "${payload.email_subject || ''}" no coincide con palabras clave de ${accountRow.email}.` };
+      }
+    }
+
+    const allowedExts = splitList(accountRow.allowed_extensions).map((e) => e.replace(/^\./, ''));
+    if (allowedExts.length > 0 && rawAttachments.length > 0) {
+      const matchesAnyExt = rawAttachments.some((fname) => {
+        const ext = String(fname || '').split('.').pop().toLowerCase();
+        return ext && allowedExts.includes(ext);
+      });
+      if (!matchesAnyExt) {
+        return { allowed: false, reason: `Tipo de archivo adjunto fuera de extensiones permitidas (${allowedExts.join(', ')}).` };
+      }
+    }
+
+    return { allowed: true, attachmentNames: rawAttachments };
+  }
+
+  // Automated Gmail Apps Script / External OCR webhook ingestion endpoint (Multi-Account + Filtering)
   app.post('/api/audit/ingest-webhook', async (req, res) => {
     try {
       const configuredSecret = String(process.env.ADG_SYNC_SECRET || process.env.WEBHOOK_SECRET || '').trim();
@@ -778,6 +876,15 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
         return res.status(401).json({ ok: false, error: 'Webhook no autorizado (configura ADG_SYNC_SECRET).' });
       }
       const b = req.body || {};
+      const accountEmail = String(b.account_email || 'mueblesadgoficial@gmail.com').trim().toLowerCase();
+      const accountRow = db.prepare('SELECT * FROM admin_gmail_accounts WHERE LOWER(email) = ?').get(accountEmail);
+      const filterCheck = evaluateAccountFilter(accountRow, b);
+      if (!filterCheck.allowed) {
+        return res.json({ ok: true, skipped: true, account_email: accountEmail, reason: filterCheck.reason });
+      }
+      const accountLabel = String(b.account_label || accountRow?.label || accountEmail).trim();
+      const attachmentNames = filterCheck.attachmentNames || (Array.isArray(b.attachment_names) ? b.attachment_names : []);
+
       let savedPhotoUrl = String(b.photo_url || '').trim();
       let ocrMeta = { parsed: null, model: null, error: null };
 
@@ -792,59 +899,64 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
       const ext = ocrMeta.parsed || {};
       const subject = String(b.email_subject || '').trim();
       const isApartado = /APARTAD|A\/C/i.test(`${b.status || ''} ${subject} ${ext.status || ''}`);
-      const status = isApartado ? 'APARTADO' : 'LIQUIDADO';
+      const isLiquidado = /VENTA|LIQUIDAD|VENDID|FLORERO|PAGO/i.test(`${b.status || ''} ${subject} ${ext.status || ''}`);
+      const status = isApartado ? 'APARTADO' : (isLiquidado ? 'LIQUIDADO' : 'GENERAL');
       const nota = String(b.nota || ext.nota || (subject.match(/\b(\d{3,5})\b/) || [])[1] || 'S/N').trim();
       const id = `MOV-WH-${nota.replace(/[^A-Za-z0-9]/g, '') || 'ADG'}-${Date.now().toString().slice(-5)}`;
       const toFolder = status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal';
 
       const nowIso = new Date().toISOString();
-      const senderName = String(b.sender_name || 'Sucursal Apizaco').trim();
-      const senderEmail = String(b.sender_email || 'adgsucursal.apizaco@gmail.com').trim();
+      const senderName = String(b.sender_name || accountLabel || 'Sucursal Apizaco').trim();
+      const senderEmail = String(b.sender_email || accountEmail).trim();
       const receivedAt = String(b.email_received_at || formatMxTimestamp()).trim();
       const driveUrl = String(b.drive_url || '').trim();
       const itemDesc = String(b.item_description || ext.item_description || subject || `Nota ${nota}`).trim();
-      const reasonText = String(b.reason || `Ingesta automática de correo: ${subject}`).trim();
+      const reasonText = String(b.reason || `Ingesta automática (${accountLabel}): ${subject}`).trim();
 
-      db.prepare(`
-        INSERT INTO audit_movement_log (
-          id, nota, sku, item_description, price_mxn, status, reason,
-          sender_name, sender_email, email_subject, email_received_at,
-          from_folder, to_folder, photo_url, note_photo_url, drive_file_id,
-          drive_url, ocr_extracted_text, ocr_model, source, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'gmail_webhook', ?)
-      `).run(
-        id,
-        nota,
-        String(b.sku || '').trim(),
-        itemDesc,
-        parseNum(b.price_mxn ?? ext.price_mxn ?? 0),
-        status,
-        reasonText,
-        senderName,
-        senderEmail,
-        subject,
-        receivedAt,
-        String(b.from_folder || 'SUCURSAL ACCESORIO').trim(),
-        toFolder,
-        savedPhotoUrl,
-        savedPhotoUrl,
-        String(b.drive_file_id || '').trim(),
-        driveUrl,
-        String(ext.raw_text || '').slice(0, 1500),
-        ocrMeta.model || '',
-        nowIso
-      );
+      if (status === 'APARTADO' || status === 'LIQUIDADO') {
+        db.prepare(`
+          INSERT INTO audit_movement_log (
+            id, nota, sku, item_description, price_mxn, status, reason,
+            sender_name, sender_email, email_subject, email_received_at,
+            from_folder, to_folder, photo_url, note_photo_url, drive_file_id,
+            drive_url, ocr_extracted_text, ocr_model, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'gmail_webhook', ?)
+        `).run(
+          id,
+          nota,
+          String(b.sku || '').trim(),
+          itemDesc,
+          parseNum(b.price_mxn ?? ext.price_mxn ?? 0),
+          status,
+          reasonText,
+          senderName,
+          senderEmail,
+          subject,
+          receivedAt,
+          String(b.from_folder || 'SUCURSAL ACCESORIO').trim(),
+          toFolder,
+          savedPhotoUrl,
+          savedPhotoUrl,
+          String(b.drive_file_id || '').trim(),
+          driveUrl,
+          String(ext.raw_text || '').slice(0, 1500),
+          ocrMeta.model || '',
+          nowIso
+        );
+      }
 
-      // Also save directly into Admin Email Inbox tab (📬 Correo / Inbox)
+      // Also save directly into Admin Email Inbox tab (📬 Correo / Inbox) tagged with account_email
       const emailId = `EML-${Date.now().toString().slice(-7)}-${Math.random().toString(36).slice(2, 5)}`;
       try {
         db.prepare(`
           INSERT INTO admin_email_inbox (
-            id, sender_name, sender_email, subject, body_preview, received_at,
-            status_tag, nota, photo_url, drive_url, is_read, source, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'gmail_webhook', ?)
+            id, account_email, account_label, sender_name, sender_email, subject, body_preview, received_at,
+            status_tag, nota, photo_url, drive_url, attachments_json, is_read, source, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'gmail_webhook', ?)
         `).run(
           emailId,
+          accountEmail,
+          accountLabel,
           senderName,
           senderEmail,
           subject || `Nota ${nota}`,
@@ -854,21 +966,34 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
           nota,
           savedPhotoUrl,
           driveUrl,
+          JSON.stringify(attachmentNames),
           nowIso
         );
       } catch (_) {}
 
-      res.json({ ok: true, id, email_id: emailId, nota, status, to_folder: toFolder, photo_url: savedPhotoUrl, ocr_model: ocrMeta.model });
+      res.json({
+        ok: true,
+        id,
+        email_id: emailId,
+        account_email: accountEmail,
+        account_label: accountLabel,
+        nota,
+        status,
+        to_folder: toFolder,
+        photo_url: savedPhotoUrl,
+        ocr_model: ocrMeta.model
+      });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
   });
 
-  // Admin-only Email Inbox API (strictly verModoDueno)
+  // Admin-only Email Inbox API (strictly verModoDueno) with Multi-Gmail Accounts & Filters
   app.get('/api/admin/inbox', requireAuth, requirePermission('verModoDueno'), (_req, res) => {
     try {
       ensureAuditSeeded();
-      const messages = db.prepare('SELECT * FROM admin_email_inbox ORDER BY created_at DESC LIMIT 250').all();
+      const messages = db.prepare('SELECT * FROM admin_email_inbox ORDER BY created_at DESC LIMIT 300').all();
+      const accounts = db.prepare('SELECT * FROM admin_gmail_accounts ORDER BY created_at ASC').all();
       const unreadCount = messages.filter((m) => !m.is_read).length;
       const syncSecretConfigured = !!String(process.env.ADG_SYNC_SECRET || process.env.WEBHOOK_SECRET || '').trim();
       res.json({
@@ -877,8 +1002,58 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
         totalCount: messages.length,
         syncSecretConfigured,
         webhookUrl: '/api/audit/ingest-webhook',
+        accounts,
         messages
       });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  app.post('/api/admin/inbox/accounts', requireAuth, requirePermission('verModoDueno'), (req, res) => {
+    try {
+      const b = req.body || {};
+      const email = String(b.email || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        return res.status(400).json({ ok: false, error: 'Ingresa un correo Gmail válido.' });
+      }
+      const label = String(b.label || email.split('@')[0]).trim();
+      const enabled = b.enabled === false || b.enabled === 0 ? 0 : 1;
+      const allowedSenders = String(b.allowed_senders || '').trim();
+      const subjectKeywords = String(b.subject_keywords || '').trim();
+      const allowedExtensions = String(b.allowed_extensions || 'jpg, jpeg, png, xlsx, pdf').trim();
+      const onlyWithAtt = b.only_with_attachments ? 1 : 0;
+      const now = new Date().toISOString();
+
+      const existing = db.prepare('SELECT id FROM admin_gmail_accounts WHERE LOWER(email) = ? OR id = ?').get(email, String(b.id || ''));
+      if (existing) {
+        db.prepare(`
+          UPDATE admin_gmail_accounts
+          SET email = ?, label = ?, enabled = ?, allowed_senders = ?, subject_keywords = ?,
+              allowed_extensions = ?, only_with_attachments = ?, updated_at = ?
+          WHERE id = ?
+        `).run(email, label, enabled, allowedSenders, subjectKeywords, allowedExtensions, onlyWithAtt, now, existing.id);
+        return res.json({ ok: true, id: existing.id, email, label, updated: true });
+      }
+
+      const id = `GMAIL-${Date.now().toString().slice(-6)}`;
+      db.prepare(`
+        INSERT INTO admin_gmail_accounts (
+          id, email, label, enabled, allowed_senders, subject_keywords,
+          allowed_extensions, only_with_attachments, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, email, label, enabled, allowedSenders, subjectKeywords, allowedExtensions, onlyWithAtt, now, now);
+      res.json({ ok: true, id, email, label, created: true });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  app.delete('/api/admin/inbox/accounts/:id', requireAuth, requirePermission('verModoDueno'), (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      db.prepare('DELETE FROM admin_gmail_accounts WHERE id = ?').run(id);
+      res.json({ ok: true, id });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
