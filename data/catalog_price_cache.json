@@ -1,8 +1,18 @@
 {
-  "updatedAt": "2026-12-22T19:41:22.839Z",
-  "totalCached": 363,
-  "pricedCount": 342,
+  "updatedAt": "2026-12-22T19:50:14.075Z",
+  "totalCached": 637,
+  "pricedCount": 597,
   "entries": {
+    "drv:1-3pVYna5YBImDxAShNnuLV3_rrzaqSgA": {
+      "price": 2960,
+      "title": "Cuadro de Manzanas Amarillas",
+      "updatedAt": "2026-12-22T19:45:34.308Z"
+    },
+    "drv:1-Aldo7eJ4GSdLJPUqssSHWYdFWcHV2Vx": {
+      "price": 0,
+      "title": "",
+      "updatedAt": "2026-12-22T19:48:54.897Z"
+    },
     "drv:1-B-6aNh4UTI5XfMXZEzKI5tcUevAxKSf": {
       "price": 780,
       "title": "Set de Elefantes de Mosaico Negro",
@@ -13,10 +23,25 @@
       "title": "Candelabro Negro con Vetas Doradas",
       "updatedAt": "2026-12-22T19:36:22.500Z"
     },
+    "drv:1-LlCXId9leuyxQx1nUWvpo5SAFcynPCN": {
+      "price": 980,
+      "title": "Set de candelabros de cristal",
+      "updatedAt": "2026-12-22T19:41:34.374Z"
+    },
+    "drv:1-PDx3Rd2P1ekZJetP5B4i5IXloxPDY9R": {
+      "price": 1850,
+      "title": "Frutero de mosaico con frutas decorativas",
+      "updatedAt": "2026-12-22T19:49:44.570Z"
+    },
     "drv:1-bT-Fa5qEqO1WqcPM7aVf4hNmkzX_WtO": {
       "price": 170,
       "title": "Juego de 3 Jarrónes Color y Diseño",
       "updatedAt": "2026-12-22T19:36:44.829Z"
+    },
+    "drv:1-jQLYnRLueq9p5GcW490WMkOx5tzCm-Y": {
+      "price": 200,
+      "title": "Pájaros Negros Decorativos",
+      "updatedAt": "2026-12-22T19:47:40.382Z"
     },
     "drv:1-oAZsagMOPqzGV0OBBC4spDXzXAGlidt": {
       "price": 640,
@@ -27,6 +52,16 @@
       "price": 1480,
       "title": "Espejo rectangular marco negro",
       "updatedAt": "2026-12-22T19:34:08.392Z"
+    },
+    "drv:107zwl28GQHt5E4j4X4rEAtsp2C3VYAzP": {
+      "price": 0,
+      "title": "Base para Lámpara de Flor",
+      "updatedAt": "2026-12-22T19:49:41.822Z"
+    },
+    "drv:108LmzcuRq-2F7g1Yy5z9RCPhMfHDnqvr": {
+      "price": 0,
+      "title": "Platos decorativos estilo mosaico",
+      "updatedAt": "2026-12-22T19:49:01.924Z"
     },
     "drv:10Dyjxe5uzggjxLaL5CsxH2SMyanP8avn": {
       "price": 120,
@@ -48,6 +83,16 @@
       "title": "Portarretrato de Mármol Negro",
       "updatedAt": "2026-12-22T19:38:31.954Z"
     },
+    "drv:117nipwa2sTzCKNHkd_BO97XCsOyEwwPf": {
+      "price": 780,
+      "title": "Arreglo Floral en Maceta de Ónix",
+      "updatedAt": "2026-12-22T19:42:38.818Z"
+    },
+    "drv:11Jp6eJB6Z9C-MLJAyqvejARKNfQhUp7N": {
+      "price": 1880,
+      "title": "Portavelas Dorado con Cristal",
+      "updatedAt": "2026-12-22T19:48:05.150Z"
+    },
     "drv:11KagS6WzeBURiJpOIkwg9mHwc4sDCTiB": {
       "price": 698,
       "title": "Set de Tres Elefantes Decorativos",
@@ -63,10 +108,20 @@
       "title": "Portavelas Dorados y Negros",
       "updatedAt": "2026-12-22T19:38:47.534Z"
     },
+    "drv:11_GSz3dcJ1gPtyyEMROHXr-5s1zgqVKp": {
+      "price": 740,
+      "title": "Jarrón Cobre con Espigas",
+      "updatedAt": "2026-12-22T19:42:22.547Z"
+    },
     "drv:11diGeE1BwPpB9Fa5yKeGIK3mU89o2opY": {
       "price": 780,
       "title": "",
       "updatedAt": "2026-12-22T19:00:38.357Z"
+    },
+    "drv:11oKpZxImoFYdnm3ms7htnGGGyYXPqiNt": {
+      "price": 730,
+      "title": "Oso Panda Plateado",
+      "updatedAt": "2026-12-22T19:46:15.509Z"
     },
     "drv:12-fFEfFO_flJDUYcaZwk6vtYGXXZfFwa": {
       "price": 620,
@@ -78,15 +133,45 @@
       "title": "Figuras Africanas Decorativas",
       "updatedAt": "2026-12-22T19:34:55.818Z"
     },
+    "drv:12FEcDteqXTQlLP7AKiJdawlrMkvQypKf": {
+      "price": 1180,
+      "title": "Escultura Rostro Silencio Plata",
+      "updatedAt": "2026-12-22T19:46:09.070Z"
+    },
+    "drv:12KA0FhGR1Hc5Hd70SVeIeb1pNckBR7j_": {
+      "price": 150,
+      "title": "Mariposa de Ónix en Roca",
+      "updatedAt": "2026-12-22T19:45:03.727Z"
+    },
     "drv:12idCuKF7F1WZNbcocKfTit1qhpVtMgZn": {
       "price": 695,
       "title": "Figuras de Cerezas Decorativas",
       "updatedAt": "2026-12-22T19:35:21.281Z"
     },
+    "drv:12p1cveKNHPhbHg7dUn1xlWpAp60o0Zo-": {
+      "price": 920,
+      "title": "Globo Terráqueo Negro y Dorado",
+      "updatedAt": "2026-12-22T19:46:48.932Z"
+    },
+    "drv:12r8bxaIHvHU0pHaUfJR_gmkLsGk-3fOI": {
+      "price": 0,
+      "title": "Delfines Mosaico Turquesa Set de 3",
+      "updatedAt": "2026-12-22T19:49:01.234Z"
+    },
+    "drv:12rPUDdPxpESu1udvBP8qQZqT_1ss3AGI": {
+      "price": 520,
+      "title": "Osos Decorativos Geométricos",
+      "updatedAt": "2026-12-22T19:49:47.346Z"
+    },
     "drv:12rWcwZlM5YZc4LHyeXT8qIreGQOKyf6O": {
       "price": 320,
       "title": "Velas Decorativas",
       "updatedAt": "2026-12-22T19:37:27.222Z"
+    },
+    "drv:13AfgFWDKFFfsf0ZgGtqsl483OrbLQYf9": {
+      "price": 0,
+      "title": "Florero de Vidrio Transparente",
+      "updatedAt": "2026-12-22T19:49:20.142Z"
     },
     "drv:13MvqsmeQTpEU97xdMl64nGpfCYMlGA-7": {
       "price": 760,
@@ -98,20 +183,50 @@
       "title": "Figuras Africanas Decorativas",
       "updatedAt": "2026-12-22T19:40:39.448Z"
     },
+    "drv:13TK-Pyo0OiLEI5Nq66Eq7R0lx8mtclm0": {
+      "price": 870,
+      "title": "Escultura Pareja Enamorada Dorado",
+      "updatedAt": "2026-12-22T19:46:19.707Z"
+    },
+    "drv:13Vss7R4Fj6xav0EDFXTmVsvBESqgEk2y": {
+      "price": 190,
+      "title": "Planta Artificial en Maceta",
+      "updatedAt": "2026-12-22T19:43:50.120Z"
+    },
+    "drv:13aHJp-Et0t_UdGukAHBcb0NmNOI6RxWt": {
+      "price": 210,
+      "title": "Maceta decorativa con planta",
+      "updatedAt": "2026-12-22T19:44:34.581Z"
+    },
     "drv:13o8KWmRdBRRL7PQJ3oycSoerFcDx1hDN": {
       "price": 190,
       "title": "Soporte de Mármol para Celular",
       "updatedAt": "2026-12-22T19:33:57.386Z"
+    },
+    "drv:13r16KPoRWtPFFw1Pd1aY0CDdy0lTMkQo": {
+      "price": 980,
+      "title": "Set de Candelabros de Cristal Plateados",
+      "updatedAt": "2026-12-22T19:42:08.475Z"
     },
     "drv:1422GLQQaM298-akp_QPPALGg8FCztoPa": {
       "price": 0,
       "title": "Jarrón Plateado Redondo",
       "updatedAt": "2026-12-22T19:34:11.175Z"
     },
+    "drv:14Omgrz3-ZoL2s6jDc9Q4i6HlWgnjrQYq": {
+      "price": 0,
+      "title": "Set de Tres Jarrones con Salpicaduras",
+      "updatedAt": "2026-12-22T19:49:16.247Z"
+    },
     "drv:14SAPDEnTcVO1dzDEdbmAQhCxJklZv7zd": {
       "price": 1150,
       "title": "",
       "updatedAt": "2026-12-22T18:59:40.611Z"
+    },
+    "drv:14W6EkDkhdhiE0hoVweHWlbmkw7WF6Gsp": {
+      "price": 0,
+      "title": "Lámpara de pie de dos luces",
+      "updatedAt": "2026-12-22T19:47:39.916Z"
     },
     "drv:14YISJZfhN1RyxctbWJqSXBAUS7tB1ddV": {
       "price": 860,
@@ -123,10 +238,25 @@
       "title": "Búhos Decorativos de Mosaico",
       "updatedAt": "2026-12-22T19:37:26.322Z"
     },
+    "drv:14_ki7pZk4RCjvFKABasTh7wojpSVrdj5": {
+      "price": 2980,
+      "title": "Cuadro Flor Blanca y Hojas Doradas",
+      "updatedAt": "2026-12-22T19:45:17.154Z"
+    },
+    "drv:14awhkyvDcG5IKKgYjVrQO-oIvbFaSfaQ": {
+      "price": 980,
+      "title": "Par de Candelabros de Cristal",
+      "updatedAt": "2026-12-22T19:41:32.628Z"
+    },
     "drv:14kjo2QC5M7T5cxXij2PX2OBKS346uruj": {
       "price": 1280,
       "title": "",
       "updatedAt": "2026-12-22T19:00:53.027Z"
+    },
+    "drv:14qEBTeCRkB8Ah_Hfm0MMhr3d1unu4axg": {
+      "price": 980,
+      "title": "Set de candelabros de cristal",
+      "updatedAt": "2026-12-22T19:41:37.102Z"
     },
     "drv:14qIwUf9pvXxgxV3Fnx6zdumdl6ZsYIiO": {
       "price": 640,
@@ -173,6 +303,11 @@
       "title": "Candelabros de Cristal con Velas",
       "updatedAt": "2026-12-22T19:33:42.635Z"
     },
+    "drv:15PAYej83lXESBnyid-8wiM1yE_8X2AFC": {
+      "price": 950,
+      "title": "Escultura Rostro Abstracto Plata",
+      "updatedAt": "2026-12-22T19:46:12.218Z"
+    },
     "drv:15SKEpxOnrTbK7C2cDG-4BM3yJcez6R1d": {
       "price": 390,
       "title": "Juego de Jirafas Aventura",
@@ -187,6 +322,26 @@
       "price": 340,
       "title": "",
       "updatedAt": "2026-12-22T19:11:43.134Z"
+    },
+    "drv:15eBZGL9L9lXQt3r5FsVpU5r-Ruu-v8XR": {
+      "price": 1200,
+      "title": "Set de Tres Figuras Decorativas Doradas",
+      "updatedAt": "2026-12-22T19:45:41.719Z"
+    },
+    "drv:15eWeMWamE20zfNT7BPQbucECl0oHKhWx": {
+      "price": 220,
+      "title": "Portarretrato de ángel",
+      "updatedAt": "2026-12-22T19:43:32.565Z"
+    },
+    "drv:15hANjNMcYRf9dGNDRcohHSclyttm7ZqP": {
+      "price": 620,
+      "title": "Tocador con Espejo LED",
+      "updatedAt": "2026-12-22T19:46:27.337Z"
+    },
+    "drv:16-l3EJB4OJjsLC9LmkhNfuud2LPmVEVM": {
+      "price": 980,
+      "title": "Cuadro Abstracto Floral Vertical",
+      "updatedAt": "2026-12-22T19:47:28.652Z"
     },
     "drv:165i9RSIxIWG9IZO7a58l2ovaFdDbHx43": {
       "price": 350,
@@ -223,15 +378,35 @@
       "title": "Set de 3 floreros decorativos",
       "updatedAt": "2026-12-22T19:38:17.335Z"
     },
+    "drv:16hDhZx7kxoqQoc0kp7D-KqVvivVB0QFG": {
+      "price": 980,
+      "title": "Candelabros Corona Dorados",
+      "updatedAt": "2026-12-22T19:42:09.728Z"
+    },
+    "drv:16pMmhyW1m4w_hysGQ2BMSxP0eWieammC": {
+      "price": 950,
+      "title": "Charola Decorativa con Flores de Cristal",
+      "updatedAt": "2026-12-22T19:45:38.451Z"
+    },
     "drv:16w0MRESYu-BAGa7qDss9KYvdTOKsAeJp": {
       "price": 610,
       "title": "Figuras Africanas Blanco y Negro",
       "updatedAt": "2026-12-22T19:35:02.208Z"
     },
+    "drv:171i1aHq97evNde1d22fml_AhRcTh_yDG": {
+      "price": 380,
+      "title": "Letrero Decorativo HOME Dorado",
+      "updatedAt": "2026-12-22T19:47:26.512Z"
+    },
     "drv:172sszqxM4CV3LXUweRSOhPPN7RGIJdPZ": {
       "price": 170,
       "title": "Set de 3 Búhos Decorativos Café",
       "updatedAt": "2026-12-22T19:36:40.254Z"
+    },
+    "drv:17BLNxD8yvb9RYg_utthdgM_1SRPFUZUY": {
+      "price": 750,
+      "title": "Arreglo Floral en Base Rectangular",
+      "updatedAt": "2026-12-22T19:44:26.881Z"
     },
     "drv:17DeV9vi_TBnq_MQ-qgycI8v0FoJ-8TCN": {
       "price": 640,
@@ -242,6 +417,11 @@
       "price": 650,
       "title": "Figura Mujer con Vasija Plateada",
       "updatedAt": "2026-12-22T19:38:43.399Z"
+    },
+    "drv:17Yg5mRKZlpzcjdGxbOX8pPbR941Y4LaT": {
+      "price": 290,
+      "title": "Maceta con Rosas Blancas y Follaje",
+      "updatedAt": "2026-12-22T19:43:52.996Z"
     },
     "drv:17ckwL7kJz9ksVI32y1X1S0x_6XPHXFtf": {
       "price": 670,
@@ -268,10 +448,20 @@
       "title": "Espejo con repisa de mármol",
       "updatedAt": "2026-12-22T19:34:09.449Z"
     },
+    "drv:186ywzXskETekAR9hUquHwncBGlp-eX7s": {
+      "price": 220,
+      "title": "Portarretratos de ónix",
+      "updatedAt": "2026-12-22T19:43:36.116Z"
+    },
     "drv:18BbBwb1RogM57YIUapERqAJ2W9ti9r-2": {
       "price": 560,
       "title": "Set de Velas Doradas Cuadradas",
       "updatedAt": "2026-12-22T19:38:08.617Z"
+    },
+    "drv:18E2i9CQ1manSHS42fQ1UPPZXlr8FhAGK": {
+      "price": 350,
+      "title": "Rinoceronte Decorativo",
+      "updatedAt": "2026-12-22T19:48:42.393Z"
     },
     "drv:18PzMP5Sw1BdvxzFv_WkfFVpUu5h2K-vT": {
       "price": 2980,
@@ -288,10 +478,30 @@
       "title": "Elefantes Amarillos Entrelazados",
       "updatedAt": "2026-12-22T19:39:53.609Z"
     },
+    "drv:18gkoja0oqPEz-fNZvIMc6oB6NqOD7Duf": {
+      "price": 270,
+      "title": "Portarretrato de Vidrio Ondulado",
+      "updatedAt": "2026-12-22T19:41:27.811Z"
+    },
+    "drv:18gnkoE_wSgUI2bJmXiO3pAjgiffMxt5x": {
+      "price": 880,
+      "title": "Escultura Manos Plateadas",
+      "updatedAt": "2026-12-22T19:45:48.636Z"
+    },
     "drv:18m5mKm5wwq3EWCe2Xlv4RgkUSVYZ0oBK": {
       "price": 750,
       "title": "Set de Mariposas de Mosaico",
       "updatedAt": "2026-12-22T19:37:08.594Z"
+    },
+    "drv:18rwkRXUW6fTsRyoje375_XNRnul8c4uz": {
+      "price": 220,
+      "title": "Maceta con Flores Blancas y Espejo",
+      "updatedAt": "2026-12-22T19:44:13.083Z"
+    },
+    "drv:18u5ZdpUsJezpBEZIMStSg0WZqi5tv9Nt": {
+      "price": 2600,
+      "title": "Espejo de pared rectangular",
+      "updatedAt": "2026-12-22T19:42:34.803Z"
     },
     "drv:18x5Qpsexl1tmjfVCa5-RirSPXVXWTBdQ": {
       "price": 1380,
@@ -313,6 +523,11 @@
       "title": "",
       "updatedAt": "2026-12-22T19:21:20.392Z"
     },
+    "drv:19HGXa3aC0ALVe8Jw7pjCD6DW82cVQobE": {
+      "price": 140,
+      "title": "Vela Flor",
+      "updatedAt": "2026-12-22T19:48:07.081Z"
+    },
     "drv:19SkGL_PcwjRXTnGTQmOb2trQHdOiz545": {
       "price": 780,
       "title": "",
@@ -322,6 +537,16 @@
       "price": 720,
       "title": "Set de 3 Espejos Redondos con Mosaico Rojo",
       "updatedAt": "2026-12-22T19:37:22.694Z"
+    },
+    "drv:19XGAp8rFC7pOAuWNHpArj6uoJsgdKwnH": {
+      "price": 730,
+      "title": "Jarrón Metálico con Flores",
+      "updatedAt": "2026-12-22T19:42:31.310Z"
+    },
+    "drv:19iILqZoYrpJrRw3Mt5-7yUGo0b4MQmD0": {
+      "price": 190,
+      "title": "Portarretrato de Mariposa",
+      "updatedAt": "2026-12-22T19:43:30.604Z"
     },
     "drv:19ul_nJZR3KqvnbV040Gsj_o5Fxob7fYe": {
       "price": 530,
@@ -333,6 +558,26 @@
       "title": "Set de Tres Cuadros Árboles Mosaico",
       "updatedAt": "2026-12-22T19:40:43.284Z"
     },
+    "drv:1AVrNLILqZ6EAvrL1xn4Ev2rCG6rdWMiz": {
+      "price": 2400,
+      "title": "Candelabro con 5 cubos de luz",
+      "updatedAt": "2026-12-22T19:46:25.070Z"
+    },
+    "drv:1AePHhnnFE5BFNiWLAZ8OQNUf5Yx1HXQZ": {
+      "price": 0,
+      "title": "",
+      "updatedAt": "2026-12-22T19:48:21.872Z"
+    },
+    "drv:1AyEqHhkQ_3H_XcrjJbhYWiQvANQHlUKh": {
+      "price": 220,
+      "title": "Portarretrato Oso Blanco",
+      "updatedAt": "2026-12-22T19:44:06.986Z"
+    },
+    "drv:1B0-z-5gbXQkD396ddUSQntQuJlvdErQj": {
+      "price": 520,
+      "title": "Elefantes Plateados sobre Esferas",
+      "updatedAt": "2026-12-22T19:46:44.380Z"
+    },
     "drv:1B5zGpr-56yoZ_fnnWhcJ4A7963kHCwmI": {
       "price": 630,
       "title": "Set de figuras decorativas",
@@ -342,6 +587,11 @@
       "price": 220,
       "title": "Juego de 3 Floreros Decorativos con Flores",
       "updatedAt": "2026-12-22T19:39:49.759Z"
+    },
+    "drv:1BJ87RuF04Zp797AFdJJCvgr2UzXutQgA": {
+      "price": 0,
+      "title": "Set de 3 jarrones con manchas doradas",
+      "updatedAt": "2026-12-22T19:49:13.980Z"
     },
     "drv:1BJuV5pxVQs3KJ7eZdF0OVCKYTwVlWVyF": {
       "price": 950,
@@ -353,6 +603,11 @@
       "title": "Set de Caracoles Mosaico para Colgar",
       "updatedAt": "2026-12-22T19:37:57.387Z"
     },
+    "drv:1B_YJz1SorRlIzxb-6UpgYqmg9MVpWyDw": {
+      "price": 430,
+      "title": "Corazón Plateado Decorativo",
+      "updatedAt": "2026-12-22T19:46:23.345Z"
+    },
     "drv:1BgSKKU_sQX9iIwgtPrhle7ReUyMweOXr": {
       "price": 0,
       "title": "Pareja Estilizada Blanca",
@@ -363,15 +618,35 @@
       "title": "Portabotellas de Mármol",
       "updatedAt": "2026-12-22T19:37:51.431Z"
     },
+    "drv:1BwsXtxjtI8FzZRkihFuzttuatEXaz0Ml": {
+      "price": 820,
+      "title": "Consola con Espejo y Banquito",
+      "updatedAt": "2026-12-22T19:46:07.663Z"
+    },
+    "drv:1BxDXVuwKwMdDBm-2MidtriC5nc3l7etU": {
+      "price": 880,
+      "title": "Leopardo Dorado",
+      "updatedAt": "2026-12-22T19:46:57.955Z"
+    },
     "drv:1C3gdg_JKZHRRkrpUZHMQtg44hdfJGAL0": {
       "price": 640,
       "title": "Set de Jarrónes Blancos con Hojas Negras",
       "updatedAt": "2026-12-22T19:38:11.990Z"
     },
+    "drv:1CGbCM6ulGP8j8REEwRctimuVo40j0KIa": {
+      "price": 890,
+      "title": "Jarrón con mosaico degradado",
+      "updatedAt": "2026-12-22T19:43:21.331Z"
+    },
     "drv:1CHR0FXpnIJ6AKknB5TQ3s54WVju2GIHt": {
       "price": 320,
       "title": "Portavelas de Flor",
       "updatedAt": "2026-12-22T19:37:27.435Z"
+    },
+    "drv:1CMCD9YDZfVI-JezDVq8p4Shn5Djivk2X": {
+      "price": 2980,
+      "title": "Cuadro Flores Blancas con Dorado",
+      "updatedAt": "2026-12-22T19:47:19.805Z"
     },
     "drv:1COSZNXA-CW54g_c3YbuDxnlUoKk_76YO": {
       "price": 2500,
@@ -393,15 +668,50 @@
       "title": "",
       "updatedAt": "2026-12-22T19:21:25.673Z"
     },
+    "drv:1CiPr2nIX7LciGVWJvVKMw5YrnVNkjrBI": {
+      "price": 950,
+      "title": "Centro de Mesa Dorado con Cristales",
+      "updatedAt": "2026-12-22T19:45:50.391Z"
+    },
+    "drv:1Cs5bTftnhQ513kztqtjsqDEJdrly9P0N": {
+      "price": 240,
+      "title": "Planta Artificial en Maceta",
+      "updatedAt": "2026-12-22T19:41:32.319Z"
+    },
+    "drv:1Cu5d8ePwta-5hcm76y93YHPXAnL7n7gZ": {
+      "price": 630,
+      "title": "Credenza Blanca con Espejo",
+      "updatedAt": "2026-12-22T19:42:28.169Z"
+    },
+    "drv:1CzyA5wnArxV-Vf5wD8g_hg-h5WFUYVbS": {
+      "price": 760,
+      "title": "Conejo Plateado sobre Manzana",
+      "updatedAt": "2026-12-22T19:45:38.657Z"
+    },
     "drv:1D5CZIeeD2kflODaGhbqPsUvB3LIlAiNu": {
       "price": 860,
       "title": "Set de Figuras Decorativas con Espejos",
       "updatedAt": "2026-12-22T19:38:22.871Z"
     },
+    "drv:1D7196yhPaGxDIr8IRbY2FB7KWlPLrech": {
+      "price": 620,
+      "title": "Pareja de Conejos Decorativos",
+      "updatedAt": "2026-12-22T19:47:59.729Z"
+    },
     "drv:1D8G_54S_y3FUDVZStXGd57n8SWFhAYPc": {
       "price": 510,
       "title": "Gatos Dorados con Corazón",
       "updatedAt": "2026-12-22T19:35:59.475Z"
+    },
+    "drv:1DCM8nO23mnt4mH3Ylq46dkybt7L8m9vt": {
+      "price": 650,
+      "title": "Set Figura Dama con Jarrones",
+      "updatedAt": "2026-12-22T19:44:49.880Z"
+    },
+    "drv:1DJpOxL_t7ScUwsqP199yDZWQQi3E5VCP": {
+      "price": 270,
+      "title": "Portarretrato de Ónix con Pintura de Barco",
+      "updatedAt": "2026-12-22T19:42:58.687Z"
     },
     "drv:1DNXhQuyZCC-YXTfGzWZun9Z1HVQk5Onn": {
       "price": 220,
@@ -412,6 +722,11 @@
       "price": 530,
       "title": "Set de tres elefantes dorados",
       "updatedAt": "2026-12-22T19:34:16.708Z"
+    },
+    "drv:1DSymi5pVPy16AxFLRfKxwXVswPYV-4GI": {
+      "price": 980,
+      "title": "Urna decorativa mosaico",
+      "updatedAt": "2026-12-22T19:48:19.570Z"
     },
     "drv:1DW6cX3MBykicWl1hOaL-W0dLKqf75lG1": {
       "price": 780,
@@ -433,15 +748,30 @@
       "title": "Mariposas de Mosaico",
       "updatedAt": "2026-12-22T19:36:45.925Z"
     },
+    "drv:1E0oFhv2yeb3vY-JPhhuQnonNiDGBfxsj": {
+      "price": 420,
+      "title": "Par de Piñas Decorativas",
+      "updatedAt": "2026-12-22T19:49:55.729Z"
+    },
     "drv:1E1eYuo3mJSNJMCaAp-1SHGsXmSvIjOSy": {
       "price": 3980,
       "title": "Cuadro Virgen de Guadalupe",
       "updatedAt": "2026-12-22T19:34:02.716Z"
     },
+    "drv:1E50RUFYs_JcGOdrtkHkdUNVTaba7u455": {
+      "price": 430,
+      "title": "Corazón Dorado",
+      "updatedAt": "2026-12-22T19:46:23.299Z"
+    },
     "drv:1ECNhnPuxUNiA5ulw_ZMcBE1w_RMHuQ3T": {
       "price": 630,
       "title": "Set Decorativo Dorado",
       "updatedAt": "2026-12-22T19:34:19.002Z"
+    },
+    "drv:1Ea4NopzM-JnMdd7QhF8DhqT39ZUIhYEk": {
+      "price": 0,
+      "title": "Set de Tres Jarrones con Salpicado",
+      "updatedAt": "2026-12-22T19:49:18.714Z"
     },
     "drv:1ElTf-RGKKdks9Am9N593FbQYDZ3hdE5k": {
       "price": 1900,
@@ -458,6 +788,11 @@
       "title": "Búhos Mosaico Dorado",
       "updatedAt": "2026-12-22T19:37:54.458Z"
     },
+    "drv:1FDnHdQHDnxXH3K7PbYLyhfhcA6rz_65N": {
+      "price": 1200,
+      "title": "",
+      "updatedAt": "2026-12-22T19:42:32.809Z"
+    },
     "drv:1FEITimCQIf8LbbS0gKExfIpIlRo1WmYJ": {
       "price": 640,
       "title": "Set de Jarrones Dorados",
@@ -473,6 +808,11 @@
       "title": "Tercia de Elefantes de la Selva",
       "updatedAt": "2026-12-22T19:35:22.705Z"
     },
+    "drv:1FeBgb83UGj0dgwYC3v84CLX6fXdcRJkM": {
+      "price": 3400,
+      "title": "Cuadro Abstracto Espiral Dorado",
+      "updatedAt": "2026-12-22T19:43:11.142Z"
+    },
     "drv:1FiTig7TxUCedvTWSS9o1bYO2dHYTGLxd": {
       "price": 510,
       "title": "Escultura de Gatos con Corazón",
@@ -483,45 +823,110 @@
       "title": "Set de Velas Grises",
       "updatedAt": "2026-12-22T19:38:19.641Z"
     },
+    "drv:1FucRg6RH1nepT7ac-3EU-EOsm-742QjZ": {
+      "price": 720,
+      "title": "Manzanas Doradas con Cristales",
+      "updatedAt": "2026-12-22T19:45:44.645Z"
+    },
     "drv:1FxlzrPjEWn6y_fQ6_VrrhoJEt9WZG5hI": {
       "price": 740,
       "title": "",
       "updatedAt": "2026-12-22T19:00:49.004Z"
+    },
+    "drv:1G2DPGu_Z83m8QDadszrDPlA9R0l2L6bZ": {
+      "price": 580,
+      "title": "Joyero Corazón con Cristales",
+      "updatedAt": "2026-12-22T19:47:47.884Z"
     },
     "drv:1G2ujJPDPM27hgv9mUa_fxH6woXfEoter": {
       "price": 640,
       "title": "Set de Velas Cilíndricas Hojas Doradas",
       "updatedAt": "2026-12-22T19:38:16.328Z"
     },
+    "drv:1G6jKNQWd6umPKyPM90EJGfXdF1WivDrz": {
+      "price": 2700,
+      "title": "Cuadro Religioso con Luz LED",
+      "updatedAt": "2026-12-22T19:42:36.795Z"
+    },
+    "drv:1GBKpQvoYXQox3y7n9cDymLFCfhzgEcf4": {
+      "price": 620,
+      "title": "Caja Organizadora de Cristal con Borde Dorado",
+      "updatedAt": "2026-12-22T19:47:13.946Z"
+    },
+    "drv:1GC5o_9j5J50CwWpdQE-56-1_jCECJy1V": {
+      "price": 2500,
+      "title": "Lámpara de Piso Flores",
+      "updatedAt": "2026-12-22T19:45:19.403Z"
+    },
     "drv:1GL1t6HGT8fwjEJK3w-DUK56GM5wTNBjQ": {
       "price": 780,
       "title": "",
       "updatedAt": "2026-12-22T18:59:59.703Z"
+    },
+    "drv:1GTRqnG5Wq76NpQ3qNt8VLj-Ag2E77jQw": {
+      "price": 230,
+      "title": "Portarretrato de Mármol",
+      "updatedAt": "2026-12-22T19:42:50.151Z"
+    },
+    "drv:1GUd8XlLihnEbEOUaBAmP4J6Xm4BF_1jX": {
+      "price": 620,
+      "title": "Figura Decorativa Home con Árbol Dorada",
+      "updatedAt": "2026-12-22T19:46:02.810Z"
+    },
+    "drv:1GUf4ztChlIZcuNIbrxv6GEHhEXeCyNpD": {
+      "price": 2800,
+      "title": "Cuadro Árbol Dorado con Marco",
+      "updatedAt": "2026-12-22T19:45:37.112Z"
     },
     "drv:1GWZxnuHasvxUoRNXG3utVVRKLQcpF0MS": {
       "price": 780,
       "title": "Escultura de Elefantes de Mosaico",
       "updatedAt": "2026-12-22T19:37:11.106Z"
     },
+    "drv:1GYwoWM6Z8GtLysgPyDiSQhnP9QLNHgI5": {
+      "price": 180,
+      "title": "Planta Artificial en Maceta de Piedras",
+      "updatedAt": "2026-12-22T19:43:54.795Z"
+    },
     "drv:1Gb_14PFeAYOmQoZJi_QgMzpxdzGgHvEj": {
       "price": 610,
       "title": "Figuras Africanas Trío",
       "updatedAt": "2026-12-22T19:39:44.620Z"
+    },
+    "drv:1Ge8I6aLTK3yhHLqMeC_UNmpoT059yLp8": {
+      "price": 280,
+      "title": "Letrero Love Dorado",
+      "updatedAt": "2026-12-22T19:47:31.815Z"
     },
     "drv:1GioScxx5oNuvniJ8b10UK0eU3T0Sry5G": {
       "price": 280,
       "title": "Casita de piedra decorativa",
       "updatedAt": "2026-12-22T19:36:31.801Z"
     },
+    "drv:1Gq0T0-4kLfmCxkfHcKArOdUAnS5LqENR": {
+      "price": 190,
+      "title": "Maceta de Mármol con Flores",
+      "updatedAt": "2026-12-22T19:44:09.659Z"
+    },
     "drv:1GsB431OpUyWU9YyQMWcSK3WSOSOf28Zn": {
       "price": 1600,
       "title": "Cuadro Árbol Dorado",
       "updatedAt": "2026-12-22T19:34:02.186Z"
     },
+    "drv:1GwomPZ3v-4wwAI92sG-nLZAiKTfln1Bm": {
+      "price": 780,
+      "title": "Manzanas Negras con Hoja Dorada",
+      "updatedAt": "2026-12-22T19:41:25.825Z"
+    },
     "drv:1H-BRnPreaM8ji8HEwptD-6Jdw8vr7tz1": {
       "price": 860,
       "title": "Set Decorativo Mujer y Jarrones Mosaico",
       "updatedAt": "2026-12-22T19:38:22.114Z"
+    },
+    "drv:1H5EtS42YEQlsI_71jgzWK58WUNrWNunw": {
+      "price": 1150,
+      "title": "Pantera Geométrica Dorada",
+      "updatedAt": "2026-12-22T19:49:10.074Z"
     },
     "drv:1H9KDUYlpw2hqOaawpxnOty41MA7GjiR3": {
       "price": 780,
@@ -563,6 +968,11 @@
       "title": "",
       "updatedAt": "2026-12-22T19:01:22.958Z"
     },
+    "drv:1I2gkVrTt8GDcuYNqlteLmn1EnA8XsnGo": {
+      "price": 110,
+      "title": "Portarretrato Estrella Azul",
+      "updatedAt": "2026-12-22T19:44:09.831Z"
+    },
     "drv:1I8MkE_sgBdsVb13iYAdP1hkrtaQWd0yy": {
       "price": 860,
       "title": "Set Decorativo Mujer con Vasijas",
@@ -583,10 +993,45 @@
       "title": "Lámpara de Piso Dorada",
       "updatedAt": "2026-12-22T19:38:11.604Z"
     },
+    "drv:1Ii5oAPF4tMbGrRdIH6ftYzlI1TTVlddh": {
+      "price": 310,
+      "title": "Maceta de piedras",
+      "updatedAt": "2026-12-22T19:44:24.263Z"
+    },
+    "drv:1IlcA9WDDbrS3yL7lyHtUscGDlCGo4kFR": {
+      "price": 1750,
+      "title": "Cuadro de Bicicleta con Flores",
+      "updatedAt": "2026-12-22T19:47:23.309Z"
+    },
+    "drv:1IorCITEHEebAn7diGzDlXSC3udmcfdN2": {
+      "price": 750,
+      "title": "Elefantes Plateados Corazón",
+      "updatedAt": "2026-12-22T19:46:05.575Z"
+    },
     "drv:1J0_wqDt-2-iYVZa09RPLUMPsvPoNS45Z": {
       "price": 480,
       "title": "Portarretrato de Ónix",
       "updatedAt": "2026-12-22T19:41:12.330Z"
+    },
+    "drv:1JE5hxzHSIApLWHijNYVeBk_C84lcxLsi": {
+      "price": 3600,
+      "title": "Espejo Grande con Marco Decorativo",
+      "updatedAt": "2026-12-22T19:43:09.777Z"
+    },
+    "drv:1JT_nkxkmuNXq5da_i38Q-36DstcL4sjr": {
+      "price": 520,
+      "title": "Florero Plateado con Orquídeas",
+      "updatedAt": "2026-12-22T19:42:18.108Z"
+    },
+    "drv:1JuuMWvVaAXFq9Ek2T39LDfrMuVREs_Uq": {
+      "price": 890,
+      "title": "Adorno de delfines en aro",
+      "updatedAt": "2026-12-22T19:48:15.117Z"
+    },
+    "drv:1K-Vi5I5bsnNLAPfBKLHH-9vzhMZkSNWF": {
+      "price": 580,
+      "title": "Portabotellas de Mármol",
+      "updatedAt": "2026-12-22T19:41:32.223Z"
     },
     "drv:1K2KP3mQ7x_6eAiHTQvhqz9X1aPcxw05n": {
       "price": 610,
@@ -598,6 +1043,11 @@
       "title": "Figura Gatos Compañerismo",
       "updatedAt": "2026-12-22T19:35:56.287Z"
     },
+    "drv:1K8I-OZ0PAWwNPopMOb1kQrpJs26yEuit": {
+      "price": 1750,
+      "title": "Cuadro Figura Femenina Mosaico",
+      "updatedAt": "2026-12-22T19:48:03.758Z"
+    },
     "drv:1KGCKiqSzrkQJWke9656-ol-Ov9PftDIt": {
       "price": 500,
       "title": "Set de 3 Hojas Decorativas Metálicas",
@@ -607,6 +1057,16 @@
       "price": 440,
       "title": "Letrero Decorativo Love Dorado",
       "updatedAt": "2026-12-22T19:39:46.383Z"
+    },
+    "drv:1KLQHBCfihM9GJYma_8mtIsD0G9jHcCOe": {
+      "price": 1200,
+      "title": "Set de Espejos Mosaico Café",
+      "updatedAt": "2026-12-22T19:43:04.249Z"
+    },
+    "drv:1KPpt2-YYetVImJV3dK25S6frlXiYRJRp": {
+      "price": 230,
+      "title": "Portarretrato de Ónix y Mármol",
+      "updatedAt": "2026-12-22T19:42:48.646Z"
     },
     "drv:1KQsblL0e0SYiWlHdWHcDAS-gmoXerq0t": {
       "price": 640,
@@ -618,10 +1078,25 @@
       "title": "",
       "updatedAt": "2026-12-22T19:20:50.546Z"
     },
+    "drv:1KYrNCsAWaRJwpOt7Jf9CgwYsmO33tKmZ": {
+      "price": 80,
+      "title": "Portarretrato Cuadrado",
+      "updatedAt": "2026-12-22T19:43:25.241Z"
+    },
     "drv:1KZAAHQQE04bY1ClTrjzX2XzNUeX9uU9R": {
       "price": 640,
       "title": "Set de Jർച്ചones Marrones con Pedrería",
       "updatedAt": "2026-12-22T19:38:05.800Z"
+    },
+    "drv:1KeBLrNQNF1wbhjJMM8o6wtEPEqhsjO1E": {
+      "price": 1100,
+      "title": "",
+      "updatedAt": "2026-12-22T19:48:51.927Z"
+    },
+    "drv:1Ki7gnSlAi7o6jGlvT6uXE4e8XEKoHoC2": {
+      "price": 620,
+      "title": "Letras Decorativas Home Dorado",
+      "updatedAt": "2026-12-22T19:46:04.259Z"
     },
     "drv:1KjbwSS8NHYIBY0mn-2G7alQApec8MVVw": {
       "price": 580,
@@ -633,10 +1108,30 @@
       "title": "Figuras Negras con Rayas Plateadas",
       "updatedAt": "2026-12-22T19:35:06.452Z"
     },
+    "drv:1KmsRJP0jNT4ii5_frvsHAGFCdVaiPR5_": {
+      "price": 190,
+      "title": "Portarretrato de ónix forma ratón",
+      "updatedAt": "2026-12-22T19:44:02.419Z"
+    },
+    "drv:1L1k8FVMpOR__53hk5oswFXr2oo_iK_Wg": {
+      "price": 870,
+      "title": "Escultura Pareja Dorada",
+      "updatedAt": "2026-12-22T19:46:41.222Z"
+    },
     "drv:1L4cKfOt8LV4SZ0rzVj2E8atibijEKGAx": {
       "price": 2980,
       "title": "Cuadro Árbol Tridimensional",
       "updatedAt": "2026-12-22T19:34:49.111Z"
+    },
+    "drv:1L5RxRqnirxGyjn7GPhc3_1rdmXrA2V2A": {
+      "price": 910,
+      "title": "Set de Mariposas Verdes de Mosaico",
+      "updatedAt": "2026-12-22T19:45:25.776Z"
+    },
+    "drv:1LB15jDPwsuATxT3pOEDQCfI0FFP2SJPv": {
+      "price": 660,
+      "title": "Set de Jirafas Blancas",
+      "updatedAt": "2026-12-22T19:49:49.060Z"
     },
     "drv:1LEUcGIPFx4V8AVCW7GPHfwTV2RhE-dNU": {
       "price": 0,
@@ -673,6 +1168,11 @@
       "title": "",
       "updatedAt": "2026-12-22T19:20:41.911Z"
     },
+    "drv:1LjxIon7zlyZzRpkkzchrfRUAlclI5mx3": {
+      "price": 220,
+      "title": "Cenicero de Ónix Cuadrado",
+      "updatedAt": "2026-12-22T19:45:02.196Z"
+    },
     "drv:1LkxLDvfaK0Kfk3RI9JxlAjeDInUVlKU4": {
       "price": 290,
       "title": "Pájaros Rojos Decorativos",
@@ -683,6 +1183,11 @@
       "title": "Porta Velas Dorado con Textura",
       "updatedAt": "2026-12-22T19:36:20.425Z"
     },
+    "drv:1LxMYg3CJNnvpsBv2UKGwhLJ7QjBk2m7p": {
+      "price": 230,
+      "title": "Taza de Onix con Plato",
+      "updatedAt": "2026-12-22T19:42:46.247Z"
+    },
     "drv:1M1TRfB4NhYWKgMW_AFyJAIu54CN6pjzv": {
       "price": 780,
       "title": "Escultura de Oso de Espejos",
@@ -692,6 +1197,11 @@
       "price": 665,
       "title": "Pareja de Elefantes Trompa Arriba",
       "updatedAt": "2026-12-22T19:39:42.952Z"
+    },
+    "drv:1M4XsOFjFLc-MpsajbDJn30bRl1Sm7GIk": {
+      "price": 1150,
+      "title": "Jarrón Cobre con Follaje Seco",
+      "updatedAt": "2026-12-22T19:42:11.090Z"
     },
     "drv:1MA1xSILZu4SjMz11SwDrrAeS8XAnCfex": {
       "price": 1280,
@@ -718,6 +1228,11 @@
       "title": "Trio de Elefantes Artesanales",
       "updatedAt": "2026-12-22T19:35:19.339Z"
     },
+    "drv:1Ma-JYA8Yw1XxtWxfZLLOFJuI7AInAyJs": {
+      "price": 2900,
+      "title": "Cuadro Frutero Moderno",
+      "updatedAt": "2026-12-22T19:49:29.910Z"
+    },
     "drv:1MbWbnJyJaxXcv9OCFWQ1bfEuDQ66unwo": {
       "price": 800,
       "title": "Jarrón Plateado con Flores",
@@ -728,10 +1243,35 @@
       "title": "Porta Retrato de ónix",
       "updatedAt": "2026-12-22T19:41:18.656Z"
     },
+    "drv:1MgJ21-fNDNUVuO0JkOSfZf5ok7_nfgwk": {
+      "price": 180,
+      "title": "Planta Decorativa con Base de Mármol",
+      "updatedAt": "2026-12-22T19:44:11.662Z"
+    },
+    "drv:1MhEN_qZQ887Kwl1Vx-QASFLHWNnsphsv": {
+      "price": 1400,
+      "title": "Espejo Redondo con Piedra",
+      "updatedAt": "2026-12-22T19:44:39.905Z"
+    },
+    "drv:1N4mdkD6T4L-Blt4DnZaFSxZfZ_taZWMU": {
+      "price": 750,
+      "title": "Elefantes con Corazón Plata",
+      "updatedAt": "2026-12-22T19:46:05.762Z"
+    },
+    "drv:1NLAd43qflFjJ7RydTzHjz8fIb8cAiqTE": {
+      "price": 740,
+      "title": "Escultura de Ratones Dorados",
+      "updatedAt": "2026-12-22T19:46:33.086Z"
+    },
     "drv:1NMlRJ9wFgAV_P9yWmIQn6AdRw8sPK3yt": {
       "price": 635,
       "title": "",
       "updatedAt": "2026-12-22T18:59:44.956Z"
+    },
+    "drv:1NYM8kM_H71S7vAA7BYgOqrKOExMTx54m": {
+      "price": 450,
+      "title": "",
+      "updatedAt": "2026-12-22T19:48:49.323Z"
     },
     "drv:1NZqaxL-u3qDqLNa3zL61syQ7OTMtouC2": {
       "price": 780,
@@ -748,6 +1288,11 @@
       "title": "Par de Manzanas Decorativas",
       "updatedAt": "2026-12-22T19:35:19.776Z"
     },
+    "drv:1Nfw7ycl9puod2vY4ho8GKhsvIXlrVu-m": {
+      "price": 920,
+      "title": "Escultura Decorativa Saxofonista",
+      "updatedAt": "2026-12-22T19:46:21.992Z"
+    },
     "drv:1NgGv9FY6-cjaYafDtUAm_Mms-BFgZrRP": {
       "price": 360,
       "title": "",
@@ -757,6 +1302,11 @@
       "price": 260,
       "title": "Figura Hada en Columpio de Luna",
       "updatedAt": "2026-12-22T19:39:22.604Z"
+    },
+    "drv:1Nk9Irttozy2hvvsZ_5QAvhudEmRgQiWV": {
+      "price": 160,
+      "title": "Servilletero de Ónix",
+      "updatedAt": "2026-12-22T19:44:58.390Z"
     },
     "drv:1NlNY9pgIM-L7Q3o-f_nolfpl9kXWP4yp": {
       "price": 780,
@@ -773,15 +1323,35 @@
       "title": "Set de Tres Figuras Damas Decorativas",
       "updatedAt": "2026-12-22T19:35:09.061Z"
     },
+    "drv:1NuuIGIXKi1f7Wak8g50alrKYG_2WdIEZ": {
+      "price": 890,
+      "title": "Colibríes de Pared Verdes",
+      "updatedAt": "2026-12-22T19:43:18.322Z"
+    },
+    "drv:1NxX3mJp5v2rp9aft9Tf4lukEhB4321Uv": {
+      "price": 280,
+      "title": "Figura Decorativa LOVE",
+      "updatedAt": "2026-12-22T19:47:58.076Z"
+    },
     "drv:1O4KX_b_uuz5R2dZUQXPYR-QqEC6UQsXP": {
       "price": 350,
       "title": "Set de Velas con Incrustaciones",
       "updatedAt": "2026-12-22T19:39:55.164Z"
     },
+    "drv:1O8cv1r9_G-j_eOy_vjxBoz0QoiOGO91j": {
+      "price": 170,
+      "title": "Joyero de ónix gris",
+      "updatedAt": "2026-12-22T19:44:56.408Z"
+    },
     "drv:1OD42dfKBzdXPYMaLbYhGXTPqVBCUwoUh": {
       "price": 695,
       "title": "Escultura de Cerezas",
       "updatedAt": "2026-12-22T19:39:28.920Z"
+    },
+    "drv:1OF9z2OPqC6S2r3nHchCLabVBuGSuGzHA": {
+      "price": 2900,
+      "title": "Cuadro Flores Grises",
+      "updatedAt": "2026-12-22T19:43:07.881Z"
     },
     "drv:1ON7gpXT3zmLcxlEsj87RcgrcGBBwixbp": {
       "price": 1280,
@@ -793,6 +1363,16 @@
       "title": "Caracoles de Mosaico Plateado para Colgar",
       "updatedAt": "2026-12-22T19:38:03.525Z"
     },
+    "drv:1OejKqnzKu7mg1sbUiyV0YH3SJd0gWeNy": {
+      "price": 320,
+      "title": "Esferas de cristal decorativas",
+      "updatedAt": "2026-12-22T19:48:00.652Z"
+    },
+    "drv:1OlYpqQ9K2n0bpb10zueGaceVBBxHFFvf": {
+      "price": 490,
+      "title": "Figura Decorativa Pareja",
+      "updatedAt": "2026-12-22T19:47:25.008Z"
+    },
     "drv:1Or01OsQiKONvoFbEYMGqI1O9d4I4dihk": {
       "price": 0,
       "title": "Mariposas Decorativas de Mosaico",
@@ -803,20 +1383,45 @@
       "title": "Figuras Decorativas Africanas",
       "updatedAt": "2026-12-22T19:34:56.431Z"
     },
+    "drv:1OzloAnsS7Gw7QbWMARpMBu_CzYA2vfyH": {
+      "price": 230,
+      "title": "Portarretrato Cuadrado de Ónix",
+      "updatedAt": "2026-12-22T19:42:53.557Z"
+    },
     "drv:1P-Kxt9pW1MQXmLjvu5xolAilSwsDma4v": {
       "price": 780,
       "title": "",
       "updatedAt": "2026-12-22T19:00:36.927Z"
+    },
+    "drv:1P2Jt8g8jc9JvrB-q1NPXS8EwYnU0onyr": {
+      "price": 520,
+      "title": "Portarretratos de Ónix",
+      "updatedAt": "2026-12-22T19:43:35.777Z"
     },
     "drv:1P5xPyVx1XsN7vTln4lhEJW-XUmRdmM1h": {
       "price": 698,
       "title": "Set de Elefantes Negros con Pedrería",
       "updatedAt": "2026-12-22T19:39:44.299Z"
     },
+    "drv:1PHJsK-A38VJKTMyfaOcx8LbpJC4F2DRh": {
+      "price": 490,
+      "title": "Figura Decorativa Pareja Negra",
+      "updatedAt": "2026-12-22T19:47:33.745Z"
+    },
+    "drv:1PV4MRCnzBt8xvI-wX1hyZH2nOsCNhhL2": {
+      "price": 2700,
+      "title": "Cuadro San Miguel Arcángel",
+      "updatedAt": "2026-12-22T19:42:37.697Z"
+    },
     "drv:1PVmrqWtCC0TB_zvdo2bIBJk4OSQf31Tj": {
       "price": 860,
       "title": "Set de Figura y Decorativos Mosaico Espejo",
       "updatedAt": "2026-12-22T19:38:25.539Z"
+    },
+    "drv:1Pe7N66TK4ESyqJGveCxBi-CFD1rx1bEp": {
+      "price": 85,
+      "title": "",
+      "updatedAt": "2026-12-22T19:43:22.793Z"
     },
     "drv:1PsfGlPBGLL3w8Mu94uHy7qexxZpBPL8s": {
       "price": 220,
@@ -828,10 +1433,20 @@
       "title": "Esferas Decorativas de Mosaico Dorado",
       "updatedAt": "2026-12-22T19:36:38.536Z"
     },
+    "drv:1Q2sUjmjRPlDC2P8ptjkYMT8dyE-qG30q": {
+      "price": 2400,
+      "title": "Candelabro con 5 Luces y Estilo Cuadrado",
+      "updatedAt": "2026-12-22T19:45:58.957Z"
+    },
     "drv:1Q3GzM7ZvGfAz36oYMzdUit_HLegKbLFo": {
       "price": 750,
       "title": "Set de Mariposas de Mosaico de Espejo",
       "updatedAt": "2026-12-22T19:36:44.691Z"
+    },
+    "drv:1QHMfBrn_h1dRksxeDMfBbbpzt0Qi8v5Q": {
+      "price": 220,
+      "title": "Maceta de Cubos con Flores Blancas",
+      "updatedAt": "2026-12-22T19:44:19.170Z"
     },
     "drv:1QKN5KeSsAVf9QoYn1vhf9Yl4vvoE3MmY": {
       "price": 650,
@@ -853,25 +1468,50 @@
       "title": "",
       "updatedAt": "2026-12-22T19:20:58.975Z"
     },
+    "drv:1QjbNzjby4QhjXBG_SiE4p09Hz0XnMCyn": {
+      "price": 140,
+      "title": "Portarretrato Corazón de Concreto",
+      "updatedAt": "2026-12-22T19:43:47.537Z"
+    },
     "drv:1QsYHi_xmAbi6uDVhUPmdToOhstujyM87": {
       "price": 480,
       "title": "Set de Dos Hojas Decorativas",
       "updatedAt": "2026-12-22T19:36:32.332Z"
+    },
+    "drv:1QtpHLt_-boQOcXuXT3TjXqxzL9N8FEdO": {
+      "price": 190,
+      "title": "Repisa Flotante de Madera",
+      "updatedAt": "2026-12-22T19:44:13.264Z"
     },
     "drv:1Qukk4Un7QriHf8YW-uwemG52RuAceUlk": {
       "price": 1170,
       "title": "Set de Espejos Mosaico Redondos",
       "updatedAt": "2026-12-22T19:37:23.920Z"
     },
+    "drv:1QwepqYiRBRdJwN6BAL88-2wOtvqf5gW_": {
+      "price": 820,
+      "title": "Estante de pared multicolor",
+      "updatedAt": "2026-12-22T19:46:09.438Z"
+    },
     "drv:1Qyy2d_yGhDL4hOlCbtbV40M_vsIzKBbe": {
       "price": 180,
       "title": "Pareja de Cisnes Decorativos",
       "updatedAt": "2026-12-22T19:40:11.357Z"
     },
+    "drv:1R0tZzA8hFpnTipIPsOxgcLGnjrQyRpXu": {
+      "price": 760,
+      "title": "Conejo Dorado en Esfera",
+      "updatedAt": "2026-12-22T19:46:13.454Z"
+    },
     "drv:1R5diUrd7VL9-XQD8MCOOHSvy4zw8Wj2Y": {
       "price": 0,
       "title": "Florero Ovalado Plateado",
       "updatedAt": "2026-12-22T19:34:15.056Z"
+    },
+    "drv:1R7Hy3WlE2knh3JrV8SxSPDuWEQA8SoxP": {
+      "price": 2980,
+      "title": "Cuadro Flores Doradas",
+      "updatedAt": "2026-12-22T19:47:05.768Z"
     },
     "drv:1RFPanBi11cXJbYTj8PD7vjTdVh0llt3O": {
       "price": 640,
@@ -887,6 +1527,16 @@
       "price": 660,
       "title": "Manzanas de mármol decorativas",
       "updatedAt": "2026-12-22T19:39:32.616Z"
+    },
+    "drv:1RSlaqvY56no-vmYN62ALodYrw93gLSEi": {
+      "price": 0,
+      "title": "Set de Espejos Mosaico Gota",
+      "updatedAt": "2026-12-22T19:42:06.921Z"
+    },
+    "drv:1RUf5javNE3IsyAFcHzUpFiQc1hyx9RiI": {
+      "price": 210,
+      "title": "Pantera Geométrica Dorada",
+      "updatedAt": "2026-12-22T19:44:16.333Z"
     },
     "drv:1RZy2wOPM0SpceMglBR-g4W4qI_Ax-1ih": {
       "price": 490,
@@ -908,6 +1558,11 @@
       "title": "Set de Tres Manzanas Blancas",
       "updatedAt": "2026-12-22T19:40:45.442Z"
     },
+    "drv:1RujDjGvxrjcV80lf-K3cM20iZ8QzTMeM": {
+      "price": 760,
+      "title": "Jarrón Beige con Flores",
+      "updatedAt": "2026-12-22T19:42:31.160Z"
+    },
     "drv:1Ryo6-znLkWZGsO3cnS7o5ccdcevXSXef": {
       "price": 200,
       "title": "Set de Velas Decorativas Vintage",
@@ -922,6 +1577,11 @@
       "price": 280,
       "title": "Elefante Plateado",
       "updatedAt": "2026-12-22T19:39:53.781Z"
+    },
+    "drv:1SEsZi35EaBYK6O93VCMiYCTfas6pi5gp": {
+      "price": 2400,
+      "title": "Cuadro Abstracto Dorado y Negro",
+      "updatedAt": "2026-12-22T19:47:21.111Z"
     },
     "drv:1SQTO_jKie9QjybQGhMotwn1u2i0Snp_9": {
       "price": 430,
@@ -943,6 +1603,11 @@
       "title": "Set de Elefantes Beige",
       "updatedAt": "2026-12-22T19:35:17.617Z"
     },
+    "drv:1T7wRg2O14jrVrC7wQQ2S1LftfhY6rCHQ": {
+      "price": 1150,
+      "title": "Esferas Decorativas Metálicas",
+      "updatedAt": "2026-12-22T19:45:55.764Z"
+    },
     "drv:1TIiPu5Uu_SbXmSEo6LcvYZXDkJSysckN": {
       "price": 695,
       "title": "Par de Manzanas Decorativas",
@@ -962,6 +1627,16 @@
       "price": 860,
       "title": "Set Decorativo Mosaico Espejo",
       "updatedAt": "2026-12-22T19:38:25.322Z"
+    },
+    "drv:1TeTcRwnBg7M0fsJN2ogAL_Fx0AAdZUCH": {
+      "price": 1800,
+      "title": "Letrero México Luminoso",
+      "updatedAt": "2026-12-22T19:44:58.173Z"
+    },
+    "drv:1TjiAOHRWzuKdxiF0kItX5L6e4gvCF4Ks": {
+      "price": 190,
+      "title": "Maceta de Cubos con Planta",
+      "updatedAt": "2026-12-22T19:44:33.302Z"
     },
     "drv:1Tlzm8l0jOPj1J3xSwOWAmg8t4XLjjo_x": {
       "price": 460,
@@ -983,10 +1658,25 @@
       "title": "Candelabros con Flor de Cristal",
       "updatedAt": "2026-12-22T19:38:52.330Z"
     },
+    "drv:1TvOK2L_EbO4f6dmtF_ykk6p2zgbV2yTf": {
+      "price": 220,
+      "title": "Arreglo Floral Naranja en Maceta Blanca",
+      "updatedAt": "2026-12-22T19:44:35.769Z"
+    },
+    "drv:1TxUhhD3AH-oxuhPxemkMxJFFXyyz4mmg": {
+      "price": 380,
+      "title": "Letrero Decorativo Home",
+      "updatedAt": "2026-12-22T19:47:58.137Z"
+    },
     "drv:1UCI0V64S5dnVyzHOwONHpq95vGMGImcm": {
       "price": 510,
       "title": "Pareja de Gatos de Bronce",
       "updatedAt": "2026-12-22T19:35:59.206Z"
+    },
+    "drv:1UL3Ox9-w8z9m7hALkEw0YHteHvQp6h1X": {
+      "price": 1720,
+      "title": "Candelabros Dorados con Cilindro de Vidrio",
+      "updatedAt": "2026-12-22T19:45:51.868Z"
     },
     "drv:1UbvZWLSkEsvCJFS15kR8OWMTjDdjJs_0": {
       "price": 3300,
@@ -998,6 +1688,11 @@
       "title": "Set de Velas Cilíndricas Decorativas",
       "updatedAt": "2026-12-22T19:38:06.125Z"
     },
+    "drv:1UtICs6IiT6FllmvyRZyaFl_YaILoEwEW": {
+      "price": 1080,
+      "title": "",
+      "updatedAt": "2026-12-22T19:43:22.158Z"
+    },
     "drv:1UzP0lBY8c3MqZAXLl7EFB90LshaqIPOA": {
       "price": 1500,
       "title": "",
@@ -1008,10 +1703,40 @@
       "title": "Caracoles Decorativos Dorados",
       "updatedAt": "2026-12-22T19:37:58.899Z"
     },
+    "drv:1V5V2N2g7ILgvT1zT_gDj-PJsgJ7lBMkJ": {
+      "price": 320,
+      "title": "Portarretrato de Ónix",
+      "updatedAt": "2026-12-22T19:47:01.574Z"
+    },
+    "drv:1V9mLzZmujUUUvph4dEPfIGZ0kUWH_Cuj": {
+      "price": 540,
+      "title": "Florero cilíndrico de mosaico",
+      "updatedAt": "2026-12-22T19:49:39.923Z"
+    },
+    "drv:1VA0sd6pZcXSMvtkgZXed3Q3PzQsUBnt8": {
+      "price": 750,
+      "title": "Arreglo Floral en Base de Ónix",
+      "updatedAt": "2026-12-22T19:44:35.628Z"
+    },
+    "drv:1VJe3lEcSj_HPAYoyrs5xZXx5eULx6hkH": {
+      "price": 820,
+      "title": "Escultura de pareja plateada",
+      "updatedAt": "2026-12-22T19:46:20.982Z"
+    },
+    "drv:1VTlDowCfP9C2xLWOL_KYCf_J-qW2Qv4m": {
+      "price": 290,
+      "title": "Maceta con Planta Artificial y Piedras",
+      "updatedAt": "2026-12-22T19:44:31.733Z"
+    },
     "drv:1VeeCcdFNmro3qR1XTyS439BhZN460NQz": {
       "price": 610,
       "title": "Set de Tres Figuras Africanas",
       "updatedAt": "2026-12-22T19:39:46.046Z"
+    },
+    "drv:1Vgu0NIPTiaNQIzXGIsOZ6_lFh7t5yN3E": {
+      "price": 820,
+      "title": "",
+      "updatedAt": "2026-12-22T19:48:48.411Z"
     },
     "drv:1VjNLz3TgK5S_naXVVRz_0IR_JTdl91jA": {
       "price": 270,
@@ -1038,15 +1763,55 @@
       "title": "Espejos circulares mosaico",
       "updatedAt": "2026-12-22T19:37:24.362Z"
     },
+    "drv:1WBtUYWhnUYKF1fC4tYnxhvtLJf6k7c0P": {
+      "price": 690,
+      "title": "Elefante Mosaico",
+      "updatedAt": "2026-12-22T19:47:48.491Z"
+    },
+    "drv:1WHf_HsZZ1yR_VtNiaVnM-es4ahEJuIOQ": {
+      "price": 790,
+      "title": "Colibríes de mosaico",
+      "updatedAt": "2026-12-22T19:49:26.245Z"
+    },
     "drv:1Wem387DyoXoZrn6UqX7E2Fjna5cVmXPd": {
       "price": 450,
       "title": "Lámpara de mesa moderna",
       "updatedAt": "2026-12-22T19:37:29.873Z"
     },
+    "drv:1Wr5AEk2tLKCHRkN6a0nYLRrWxuEFFTC3": {
+      "price": 130,
+      "title": "Portavelas de piedra negra",
+      "updatedAt": "2026-12-22T19:48:07.170Z"
+    },
     "drv:1WryKzJWcevKycxu6rkmLdDd7Ns7nsrj9": {
       "price": 1600,
       "title": "Bandeja Decorativa con Espejo y Flores",
       "updatedAt": "2026-12-22T19:34:08.621Z"
+    },
+    "drv:1X-V0P_5g8Sq6OV-t2QDrNcUewHcVWXh-": {
+      "price": 450,
+      "title": "Portarretrato Corazón Dorado con Hojas",
+      "updatedAt": "2026-12-22T19:48:10.717Z"
+    },
+    "drv:1X8yHTOyulo9cNFV_JquMjtJepE5BUtLS": {
+      "price": 450,
+      "title": "Cuadro decorativo de pájaro",
+      "updatedAt": "2026-12-22T19:43:15.422Z"
+    },
+    "drv:1X9sYbwGB2jhhZHvYqLQ7lueRNMozjHgS": {
+      "price": 1250,
+      "title": "",
+      "updatedAt": "2026-12-22T19:48:52.383Z"
+    },
+    "drv:1XBy9gBenPJSGgwarmpQhEUKcw880uus1": {
+      "price": 110,
+      "title": "Portarretrato Estrella Amarillo",
+      "updatedAt": "2026-12-22T19:44:04.630Z"
+    },
+    "drv:1XCp3xLtQQL33thDS6AG7IKwuq_nRDOB8": {
+      "price": 1180,
+      "title": "Escultura Rostro Silencio Dorado",
+      "updatedAt": "2026-12-22T19:46:55.340Z"
     },
     "drv:1XGEYHOLnlVHcRXA-oE9rjjLpr8qu0n4Z": {
       "price": 380,
@@ -1062,6 +1827,11 @@
       "price": 860,
       "title": "Set de Figura y Jarrones Conexiones",
       "updatedAt": "2026-12-22T19:38:21.322Z"
+    },
+    "drv:1XMHTQWdCMI3U5WTzxA2JpP9ja65PbVCA": {
+      "price": 690,
+      "title": "Oso de cerámica plateado",
+      "updatedAt": "2026-12-22T19:46:20.006Z"
     },
     "drv:1XNbOh2yiHtbMZfv1inMkipqxU9LKyIvj": {
       "price": 510,
@@ -1093,10 +1863,20 @@
       "title": "Set de Velas Cilíndricas",
       "updatedAt": "2026-12-22T19:39:55.582Z"
     },
+    "drv:1XduGoYBLJ2iNSk1TMTm7C8Lqw9T52E7C": {
+      "price": 660,
+      "title": "Adorno Family con Árbol",
+      "updatedAt": "2026-12-22T19:45:43.510Z"
+    },
     "drv:1XoZ08MPritUq-OqqXnV64bI-oCL93HVJ": {
       "price": 2980,
       "title": "Cuadro Frutas y Jarra",
       "updatedAt": "2026-12-22T19:40:56.627Z"
+    },
+    "drv:1Xsmx6SC1trJ_-ghip2WAV3Scka3UrzpF": {
+      "price": 480,
+      "title": "Letrero Decorativo Family Dorado",
+      "updatedAt": "2026-12-22T19:48:20.093Z"
     },
     "drv:1Xvm2KQ6Fuw8Zl7ewhjErPiG0X9zC8kym": {
       "price": 520,
@@ -1107,6 +1887,11 @@
       "price": 1280,
       "title": "Set de Espejos Mosaico Dorado",
       "updatedAt": "2026-12-22T19:37:20.906Z"
+    },
+    "drv:1Xxh2NbYHaBKSJkhSOsplPmRlLBw2b7f9": {
+      "price": 180,
+      "title": "Portarretrato de Ónix con Mariposa",
+      "updatedAt": "2026-12-22T19:44:03.148Z"
     },
     "drv:1XyyJ8ItOwMHV4o3T4FwBmLJ3rNZj92o2": {
       "price": 420,
@@ -1133,15 +1918,35 @@
       "title": "",
       "updatedAt": "2026-12-22T19:00:58.375Z"
     },
+    "drv:1YaAnGoMong30MRAHmeCGqwN-cKfezHuA": {
+      "price": 2900,
+      "title": "Cuadro San Miguel Arcángel",
+      "updatedAt": "2026-12-22T19:48:03.670Z"
+    },
     "drv:1YahqVKsZsohyGvSR8fzqIwqLL69ejQyj": {
       "price": 0,
       "title": "Cerezas Decorativas Plateadas",
       "updatedAt": "2026-12-22T19:40:43.830Z"
     },
+    "drv:1Ye-kxY13rtS8y-SbwZJk8WOaGUHEgXqt": {
+      "price": 560,
+      "title": "Jarrón con Flores Rosas",
+      "updatedAt": "2026-12-22T19:42:19.536Z"
+    },
     "drv:1YkSajtGjjAmG77edcKRK3fWAG6UGw8Ij": {
       "price": 1150,
       "title": "",
       "updatedAt": "2026-12-22T19:11:46.874Z"
+    },
+    "drv:1YqU3SCu7hzT1TxtY6MHUioWnQrykPawX": {
+      "price": 730,
+      "title": "Florero Negro con Detalles Dorados y Flores",
+      "updatedAt": "2026-12-22T19:42:24.795Z"
+    },
+    "drv:1YvQePe8sqI_jXoF8Bf_PyIRoGCHWWsAQ": {
+      "price": 2980,
+      "title": "Cuadro Flores Blancas y Doradas",
+      "updatedAt": "2026-12-22T19:45:35.015Z"
     },
     "drv:1ZA03nHI5w-cw8ccwe9zaSGjYvc8odJMh": {
       "price": 610,
@@ -1153,6 +1958,16 @@
       "title": "Set de Tequileros de Ónix",
       "updatedAt": "2026-12-22T19:33:53.759Z"
     },
+    "drv:1ZkEFR3o_sfLDBSMlT306dj0agNQF9RFZ": {
+      "price": 390,
+      "title": "Portabotellas de piedra",
+      "updatedAt": "2026-12-22T19:45:06.893Z"
+    },
+    "drv:1_0yKDh49nCRVML1SMGeduYKlsnrFfGXh": {
+      "price": 520,
+      "title": "Set de Vasos Negros con Charola",
+      "updatedAt": "2026-12-22T19:44:55.750Z"
+    },
     "drv:1_7UHSUB2TEUkAG70GmmSgoCryROB9qTp": {
       "price": 695,
       "title": "Manzanas Decorativas Doradas",
@@ -1163,10 +1978,20 @@
       "title": "Set de 3 Botellas Decorativas Carte Postale",
       "updatedAt": "2026-12-22T19:39:53.886Z"
     },
+    "drv:1_BCWBgyIF0c0PHXFMcB4SPDS4iTnDrvr": {
+      "price": 550,
+      "title": "Pareja de Caballos Decorativos",
+      "updatedAt": "2026-12-22T19:49:49.943Z"
+    },
     "drv:1_Hqv6yiexcEId2iRENBgG426XWlcupVJ": {
       "price": 640,
       "title": "Esferas Decorativas Marmoleadas",
       "updatedAt": "2026-12-22T19:34:53.058Z"
+    },
+    "drv:1_ITYVS75-sHh2bGzEG2LXB10YSIL6iWd": {
+      "price": 480,
+      "title": "Rama con Mariposas de Ónix",
+      "updatedAt": "2026-12-22T19:45:14.192Z"
     },
     "drv:1_IwFYxXrN0tL5czGID2fr3BOD0qx_J7H": {
       "price": 670,
@@ -1203,6 +2028,26 @@
       "title": "Jarrón Blanco con Flores de Piedra",
       "updatedAt": "2026-12-22T19:34:12.807Z"
     },
+    "drv:1a8-pMImKKSvHwLEctrSshdhevUNtDXUi": {
+      "price": 210,
+      "title": "Macetera con planta decorativa",
+      "updatedAt": "2026-12-22T19:44:19.018Z"
+    },
+    "drv:1aDL7_KsXdKk00rqfT8BmmKCV5Piy_oU3": {
+      "price": 960,
+      "title": "",
+      "updatedAt": "2026-12-22T19:43:19.733Z"
+    },
+    "drv:1ave5XYhLF8LUMAlcYZmz-59zSzH6yaCn": {
+      "price": 380,
+      "title": "Portarretrato Corazón Bicolor",
+      "updatedAt": "2026-12-22T19:42:02.142Z"
+    },
+    "drv:1b-bmRQBTBEOevqrUsgHpLsXMmMVJFN5F": {
+      "price": 3400,
+      "title": "Cuadro Plumas Azul y Oro",
+      "updatedAt": "2026-12-22T19:43:18.402Z"
+    },
     "drv:1b4Q7aaKVjI6EQ7Cd7n1ab3IN8PwJBIhe": {
       "price": 780,
       "title": "",
@@ -1223,15 +2068,65 @@
       "title": "Perrito Globo Plateado",
       "updatedAt": "2026-12-22T19:35:55.439Z"
     },
+    "drv:1b9toy90RwRPzLC1aDRLFhaldrsxh2TLj": {
+      "price": 340,
+      "title": "Set de Contenedores con Charola de Ónix",
+      "updatedAt": "2026-12-22T19:42:56.507Z"
+    },
+    "drv:1bMq_WubHnMiYf1mEtC91Z4nbYrcvNMNS": {
+      "price": 1180,
+      "title": "Escultura Rostro Silencio Dorado",
+      "updatedAt": "2026-12-22T19:46:53.013Z"
+    },
+    "drv:1bbTJDoW8D3iRxWOYa9EJqSKdXqovN4w5": {
+      "price": 160,
+      "title": "Planta Suculenta en Maceta Esférica",
+      "updatedAt": "2026-12-22T19:44:34.790Z"
+    },
+    "drv:1bf469UPTX6rTCW0UYrFKEQMPc92BnEZc": {
+      "price": 720,
+      "title": "Pears de Cristal Plateadas",
+      "updatedAt": "2026-12-22T19:45:55.346Z"
+    },
     "drv:1c4WuZi8b0gonXJVmXMZuEdKYYKyU4HtJ": {
       "price": 520,
       "title": "Ositos Geométricos Dorados Par",
       "updatedAt": "2026-12-22T19:35:11.521Z"
     },
+    "drv:1cVNt6tRw3EExKVFQqI8U7hwifsl9yQ-p": {
+      "price": 2550,
+      "title": "Portavelas Dorados Cilíndricos",
+      "updatedAt": "2026-12-22T19:45:30.503Z"
+    },
+    "drv:1cmejBs_FE2MRmP1Qef1SwLI52Wh7NiI_": {
+      "price": 3250,
+      "title": "Cuadro Mujer con Detalles Dorados",
+      "updatedAt": "2026-12-22T19:47:20.676Z"
+    },
     "drv:1dH6f76OD9fQgeZmFayiVZoYoHcQjsgHH": {
       "price": 650,
       "title": "Escultura de Mujer Elegante Dorada",
       "updatedAt": "2026-12-22T19:34:16.953Z"
+    },
+    "drv:1dNZHaqxKK4UdRRr76DkyLZvoCdfSf4wm": {
+      "price": 210,
+      "title": "Maceta de Piedra Mosaico",
+      "updatedAt": "2026-12-22T19:44:28.957Z"
+    },
+    "drv:1dTwaPqAehr9byuL4aQKE6fLjircXcRYK": {
+      "price": 2980,
+      "title": "Díptico Cuadro Flor y Círculos",
+      "updatedAt": "2026-12-22T19:43:14.276Z"
+    },
+    "drv:1dUXXvmgXx9IDQNI3RS-a7gGLWzMTzZxX": {
+      "price": 1600,
+      "title": "Sillón Individual Beige",
+      "updatedAt": "2026-12-22T19:43:11.012Z"
+    },
+    "drv:1dXHmzDeTAodYTjHWLZzv_TVtkfz7fFYR": {
+      "price": 820,
+      "title": "Escultura Decorativa Abstracta Plateada",
+      "updatedAt": "2026-12-22T19:46:49.677Z"
     },
     "drv:1dYp1hrStXtgjRfkoWUQikV-Fm60RaPj7": {
       "price": 780,
@@ -1248,10 +2143,20 @@
       "title": "Platos Decorativos Mosaico",
       "updatedAt": "2026-12-22T19:40:46.559Z"
     },
+    "drv:1e1InjYr5T4gxWvhKThhJj66-EqeRAbDH": {
+      "price": 570,
+      "title": "Buro Blanco",
+      "updatedAt": "2026-12-22T19:47:14.103Z"
+    },
     "drv:1e3Ie9Z2FbBwI30FrSuynkQm2b8m9BQSc": {
       "price": 530,
       "title": "Pareja de Elefantes",
       "updatedAt": "2026-12-22T19:36:16.867Z"
+    },
+    "drv:1e93aiX3olQucAVgKHeWxIKCa9Wpkz7Cm": {
+      "price": 190,
+      "title": "Vela de Ónix",
+      "updatedAt": "2026-12-22T19:43:25.475Z"
     },
     "drv:1eDfG7C_HE--Sm8KquWkrqKvO8eNxHDeP": {
       "price": 2980,
@@ -1268,6 +2173,11 @@
       "title": "Flores Decorativas de Mosaico",
       "updatedAt": "2026-12-22T19:39:06.272Z"
     },
+    "drv:1eTnY8pI0Oi0JHV_2o4b294e7mPG2FTo3": {
+      "price": 750,
+      "title": "Charola Redonda Espejo con Detalles Dorados",
+      "updatedAt": "2026-12-22T19:45:48.807Z"
+    },
     "drv:1eiAeod08w_woL9cEOcgMqBJFU2bYfZCW": {
       "price": 535,
       "title": "Par de Gatos de Cerámica Gris",
@@ -1278,10 +2188,20 @@
       "title": "Portavelas de Mármol con Vela",
       "updatedAt": "2026-12-22T19:36:41.401Z"
     },
+    "drv:1eq2DbTUbMNksxYik6sTd7mvVApVmJWNd": {
+      "price": 280,
+      "title": "Canasta Doble Vista con Flores",
+      "updatedAt": "2026-12-22T19:41:30.540Z"
+    },
     "drv:1esgyk_6KFdtRMs2iuLJfRfU1D9A1Qrxl": {
       "price": 200,
       "title": "Escultura Llama Roja",
       "updatedAt": "2026-12-22T19:39:51.020Z"
+    },
+    "drv:1f14HOV2nK0zR7l5yAPYvVI6Dx9DhAW-x": {
+      "price": 2980,
+      "title": "Cuadro de Manzanas Tonos Café",
+      "updatedAt": "2026-12-22T19:41:26.926Z"
     },
     "drv:1f1l0BiI5IUOF7NfPUtFIPuVomDfOVYRp": {
       "price": 3980,
@@ -1298,10 +2218,25 @@
       "title": "Portarretrato Gris Ondulado",
       "updatedAt": "2026-12-22T19:35:26.721Z"
     },
+    "drv:1fQfducE4bbdR4we_CTAIFLmdGG8ZLsbd": {
+      "price": 3250,
+      "title": "Cuadro Mujer con Flores Doradas",
+      "updatedAt": "2026-12-22T19:45:41.420Z"
+    },
     "drv:1fbcF4vYml2LqjAxJhSSA5dr4N0r2oWL7": {
       "price": 750,
       "title": "Mariposas de Mosaico Espejo",
       "updatedAt": "2026-12-22T19:37:08.879Z"
+    },
+    "drv:1fckjwwbFVi_Ql8UqNFmp8d66SN9yybGm": {
+      "price": 1100,
+      "title": "Cuadro Decorativo Floral Dorado",
+      "updatedAt": "2026-12-22T19:47:22.688Z"
+    },
+    "drv:1ff5rzxvzUa39h-qrThlqfe13QDy3ElkB": {
+      "price": 280,
+      "title": "Letrero Decorativo LOVE",
+      "updatedAt": "2026-12-22T19:47:27.336Z"
     },
     "drv:1fhhyNrSbfDm9IldmOQAumW0EK5E41oAY": {
       "price": 630,
@@ -1323,6 +2258,21 @@
       "title": "Figura de Conejo Decorativo",
       "updatedAt": "2026-12-22T19:38:28.424Z"
     },
+    "drv:1g7ZypeLTrw-ySrW1SEz77-NbaCVQ_gYq": {
+      "price": 1200,
+      "title": "Espejos Mosaico Cuadrados Elegancia",
+      "updatedAt": "2026-12-22T19:42:59.006Z"
+    },
+    "drv:1gGMHFpEjP6vybLKAQtl73ec2m29qCgLl": {
+      "price": 910,
+      "title": "Mariposas Decorativas Mosaico",
+      "updatedAt": "2026-12-22T19:44:41.368Z"
+    },
+    "drv:1gL9ugzlunuIToltAIFQ7D4x0tl0TmB16": {
+      "price": 720,
+      "title": "Elefante de Mosaico Negro",
+      "updatedAt": "2026-12-22T19:49:53.052Z"
+    },
     "drv:1gNkeih36RTSvcZXjkth8br73ffK7Mp3Z": {
       "price": 1170,
       "title": "Espejos circulares mosaico",
@@ -1333,10 +2283,25 @@
       "title": "Manzanas Blancas Decorativas Par",
       "updatedAt": "2026-12-22T19:39:30.765Z"
     },
+    "drv:1gSwq7OAADtE4urMR7uOelm2GV6rtPvYA": {
+      "price": 2980,
+      "title": "Cuadro Flores Dorado y Gris",
+      "updatedAt": "2026-12-22T19:43:12.794Z"
+    },
     "drv:1gp617C8G3q3lugIMU4X0NJOMvDVulUPi": {
       "price": 660,
       "title": "Manzanas de Ónix Decorativas",
       "updatedAt": "2026-12-22T19:35:45.291Z"
+    },
+    "drv:1gtZuzrYiSVmdhYOlFHSXtZDtIszl--1U": {
+      "price": 190,
+      "title": "Portarretrato Mariposa",
+      "updatedAt": "2026-12-22T19:43:42.889Z"
+    },
+    "drv:1guEw4nYyVWKgZka99naGLL479vzHGxOz": {
+      "price": 100,
+      "title": "Elefante Dorado Geométrico",
+      "updatedAt": "2026-12-22T19:45:54.612Z"
     },
     "drv:1h5dUQjYikKGAgzo-Do3Q2PbBjPcleT6K": {
       "price": 660,
@@ -1348,6 +2313,26 @@
       "title": "Cerezas Decorativas de Vidrio",
       "updatedAt": "2026-12-22T19:39:26.684Z"
     },
+    "drv:1hKkwMf_7fDa1JrBXAZ-4zz7A-aoBI_D2": {
+      "price": 980,
+      "title": "Portavelas Corona Dorados Par",
+      "updatedAt": "2026-12-22T19:41:37.736Z"
+    },
+    "drv:1hNFCJ8GbswUiMcQNLADRly3LE5KR07Ur": {
+      "price": 1480,
+      "title": "Decoración de pared mariposa con flores",
+      "updatedAt": "2026-12-22T19:41:26.822Z"
+    },
+    "drv:1hTq6iv-O2E91B1pziHqfvRSfurXbBhum": {
+      "price": 820,
+      "title": "Set de Tres Espejos Árboles",
+      "updatedAt": "2026-12-22T19:41:31.252Z"
+    },
+    "drv:1hXPrFSjizJZwnyu_Ld5eNsjxxsZiCcwy": {
+      "price": 980,
+      "title": "Veladoras de Corona Dorada",
+      "updatedAt": "2026-12-22T19:42:07.425Z"
+    },
     "drv:1hmbwMom4JiDkU5A00zAtVYytVhPvrJ21": {
       "price": 270,
       "title": "Par de Portavelas con Vela",
@@ -1357,6 +2342,11 @@
       "price": 750,
       "title": "Cuadro Mariposas Amarillas",
       "updatedAt": "2026-12-22T19:36:53.160Z"
+    },
+    "drv:1htEGCX-HSAmlV2TGMi9ZowVCocHbAK4R": {
+      "price": 260,
+      "title": "Maceta Cuadrada con Flores Blancas",
+      "updatedAt": "2026-12-22T19:43:50.554Z"
     },
     "drv:1hxHtxpT0C-KAXyF5gv-ZszRKX1dzvoM1": {
       "price": 660,
@@ -1372,6 +2362,11 @@
       "price": 630,
       "title": "Figura decorativa de mujer con mosaico de espejo",
       "updatedAt": "2026-12-22T19:38:19.544Z"
+    },
+    "drv:1iEzyH6Kexj238cnWuQuFjp-Iuy37nJw5": {
+      "price": 1050,
+      "title": "Libélula con mosaicos",
+      "updatedAt": "2026-12-22T19:48:01.842Z"
     },
     "drv:1iaMCukWKjbwmunti-pHRks4dPBRwq_b1": {
       "price": 520,
@@ -1393,6 +2388,16 @@
       "title": "Set de tres jirafas decorativas",
       "updatedAt": "2026-12-22T19:35:14.429Z"
     },
+    "drv:1ix5CfOZ_eONOJXOb57icOZXwl-xuULzw": {
+      "price": 480,
+      "title": "Adorno Family Plateado",
+      "updatedAt": "2026-12-22T19:43:20.313Z"
+    },
+    "drv:1j-y4jU7C0DslJMHnBk0Z6rCBJgPYx0js": {
+      "price": 630,
+      "title": "Manzana Decorativa Plateada",
+      "updatedAt": "2026-12-22T19:45:53.932Z"
+    },
     "drv:1jHbUZ8vUfob6fj0fGejbbQ5LbYkyzBq6": {
       "price": 650,
       "title": "Escultura de Dama con Jarrón",
@@ -1403,10 +2408,25 @@
       "title": "Reflejos del Caracol",
       "updatedAt": "2026-12-22T19:38:00.187Z"
     },
+    "drv:1jlXavjRtr0yxvUA1ty3Uzbx-j5_vcuuJ": {
+      "price": 250,
+      "title": "Vela decorativa con textura",
+      "updatedAt": "2026-12-22T19:48:05.557Z"
+    },
     "drv:1jlpEnK9xhSg3axUe0hHMy5OH20eSu75E": {
       "price": 1580,
       "title": "Lámparas de Ónix Cilíndricas",
       "updatedAt": "2026-12-22T19:40:55.414Z"
+    },
+    "drv:1jlqZ2VPm9s0ekGjnaPKb4mUTf-GCiIQ5": {
+      "price": 740,
+      "title": "Esfera de Vidrio con Base Metálica",
+      "updatedAt": "2026-12-22T19:45:51.837Z"
+    },
+    "drv:1jn7AJjuXpuJFSx06BhUUmzd89QYKdjRE": {
+      "price": 2980,
+      "title": "Cuadro Plumas Grises",
+      "updatedAt": "2026-12-22T19:43:02.754Z"
     },
     "drv:1jnqH9gjSVxgJwteAdxkEeh6Gord6avLE": {
       "price": 200,
@@ -1418,20 +2438,40 @@
       "title": "Set de 3 floreros blancos con flores doradas",
       "updatedAt": "2026-12-22T19:34:23.622Z"
     },
+    "drv:1kXhqqSJcvtnVY8pze1yZ7-w4NNWXKPKs": {
+      "price": 220,
+      "title": "Portarretrato de Piedra",
+      "updatedAt": "2026-12-22T19:43:29.231Z"
+    },
     "drv:1keHX723NlYMJm-wQ9Q1Xdw2m2LwII6WW": {
       "price": 280,
       "title": "Set de Tres Jarrones Rostro Mujer",
       "updatedAt": "2026-12-22T19:39:58.783Z"
+    },
+    "drv:1ki71cV0oBBwPe1b2o9qvNAmc1-K25YrM": {
+      "price": 0,
+      "title": "Espejo Rectangular con Marco Texturizado",
+      "updatedAt": "2026-12-22T19:45:00.103Z"
     },
     "drv:1kiyxx18f0rjV7Sr_a_amwbG1FfxDrD4r": {
       "price": 3300,
       "title": "",
       "updatedAt": "2026-12-22T19:34:10.544Z"
     },
+    "drv:1ks2P605zveIFox4NLi2NhWyJCRCrG8oP": {
+      "price": 520,
+      "title": "Portabotellas de ónix rectangular",
+      "updatedAt": "2026-12-22T19:44:51.761Z"
+    },
     "drv:1ktC5y_vQKuu1b-8wMg00cj6nFqPCWrGN": {
       "price": 3780,
       "title": "",
       "updatedAt": "2026-12-22T19:11:28.413Z"
+    },
+    "drv:1kuQdl5l_DHh6QwGLq4hGs2e8vQpdKBBP": {
+      "price": 180,
+      "title": "Portarretrato con Mariposa de Ónix",
+      "updatedAt": "2026-12-22T19:43:28.781Z"
     },
     "drv:1kuZWQ_P_qRv_EceKNiE_QESjVIKdLt4I": {
       "price": 780,
@@ -1442,6 +2482,16 @@
       "price": 0,
       "title": "Set de tres pajaritos dorados",
       "updatedAt": "2026-12-22T19:40:35.788Z"
+    },
+    "drv:1lHQpMXYikmXC49NbXDbTs19FTaOrEMp9": {
+      "price": 1050,
+      "title": "Libélula de Mosaico",
+      "updatedAt": "2026-12-22T19:48:02.377Z"
+    },
+    "drv:1lJ2qpvdNBGr3xofQgvuEEB0CE1QmgRRE": {
+      "price": 440,
+      "title": "Adorno Mano Pulgar Arriba",
+      "updatedAt": "2026-12-22T19:48:18.528Z"
     },
     "drv:1lKRAqZUdYrouy7Uhj7AUZsuk0SNIYKG2": {
       "price": 530,
@@ -1473,6 +2523,31 @@
       "title": "Set de 3 jarrones decorativos",
       "updatedAt": "2026-12-22T19:38:15.923Z"
     },
+    "drv:1lqcUqrKo7fV7RwWySwiC0NjR_amdnPJy": {
+      "price": 0,
+      "title": "Cuadro La Última Cena",
+      "updatedAt": "2026-12-22T19:45:31.917Z"
+    },
+    "drv:1ltiOEr_Rb4k9i3TsIhth4hWlsaNJX6z9": {
+      "price": 3450,
+      "title": "Cuadro Mariposas Armonía",
+      "updatedAt": "2026-12-22T19:42:14.767Z"
+    },
+    "drv:1lx0mZsbQFg20GANFkxNXEzGgyTG8TTqa": {
+      "price": 200,
+      "title": "Suculenta en maceta de piedra",
+      "updatedAt": "2026-12-22T19:44:17.335Z"
+    },
+    "drv:1lx1JmL6HrcKZyMtHjpnyYMBtDZ-lSLyS": {
+      "price": 720,
+      "title": "Esferas de Mosaico con Base Negra",
+      "updatedAt": "2026-12-22T19:48:24.858Z"
+    },
+    "drv:1m10EXCZX6XsVWhDBs3WGu7QgQktz14JG": {
+      "price": 720,
+      "title": "Mariposas en el Estanque",
+      "updatedAt": "2026-12-22T19:45:21.109Z"
+    },
     "drv:1mOT5ymbsAJEeIYVFsZG2QvEz75OnaITO": {
       "price": 780,
       "title": "Botanero Giratorio",
@@ -1483,10 +2558,30 @@
       "title": "",
       "updatedAt": "2026-12-22T19:01:24.128Z"
     },
+    "drv:1mUYM-AAOyrAbxV8sJNUe26yMhzMf6LuJ": {
+      "price": 490,
+      "title": "Set de Pajaritos Dorados",
+      "updatedAt": "2026-12-22T19:48:45.312Z"
+    },
+    "drv:1mmCVBbkitKKGhS4VnQsejbAoOSoOm-47": {
+      "price": 520,
+      "title": "Set de Tequileros con Base de Ónix",
+      "updatedAt": "2026-12-22T19:44:54.571Z"
+    },
+    "drv:1moyyZGAwXCZMgVcuj7m_RjSQ4H5uHyEw": {
+      "price": 430,
+      "title": "Corazón Dorado Decorativo",
+      "updatedAt": "2026-12-22T19:45:47.167Z"
+    },
     "drv:1msH8o7dlag4SKscKvNf8kD0FrEhx839A": {
       "price": 1280,
       "title": "",
       "updatedAt": "2026-12-22T18:59:47.537Z"
+    },
+    "drv:1n02Av7vNtnJWWG2uogxIy3dal8w0VYjE": {
+      "price": 620,
+      "title": "Pareja de Conejos Dorados",
+      "updatedAt": "2026-12-22T19:47:36.843Z"
     },
     "drv:1n2F9hru9c9r_uuh881hD0q_xh1zu7MEA": {
       "price": 620,
@@ -1508,6 +2603,16 @@
       "title": "Set de Piñas Decorativas Doradas",
       "updatedAt": "2026-12-22T19:35:24.096Z"
     },
+    "drv:1nKpCOvIt4uDBuN6h_JA73bUij0wuEA5k": {
+      "price": 620,
+      "title": "Figuras de Conejos de Madera",
+      "updatedAt": "2026-12-22T19:49:51.869Z"
+    },
+    "drv:1nN-lnZwdAw7tbmVqLpsG_6APcia6PX2S": {
+      "price": 1200,
+      "title": "Jarrón Negro con Dorado y Pluma",
+      "updatedAt": "2026-12-22T19:42:12.994Z"
+    },
     "drv:1nUkozeLYbNEAXFZjmGsCHx1AOribUPth": {
       "price": 3600,
       "title": "Espejo Rectangular de Madera",
@@ -1522,6 +2627,11 @@
       "price": 1200,
       "title": "Manzanas Doradas Decorativas",
       "updatedAt": "2026-12-22T19:39:01.537Z"
+    },
+    "drv:1ng5cnQ_qe9C9ExmF8ga4TpKTL1LXz5e1": {
+      "price": 0,
+      "title": "Espejo Rectangular con Marco Oscuro",
+      "updatedAt": "2026-12-22T19:45:01.458Z"
     },
     "drv:1nq9vKslnYZucxxSu8-uKGPH4MNQ9WPjZ": {
       "price": 1900,
@@ -1538,6 +2648,21 @@
       "title": "Espejos Redondos Mosaico",
       "updatedAt": "2026-12-22T19:33:58.389Z"
     },
+    "drv:1oH4dp3VQAgK0_HwQnPY7WVjTtckXm7LQ": {
+      "price": 0,
+      "title": "Trio de Elefantes Plateados con Piedras",
+      "updatedAt": "2026-12-22T19:49:11.630Z"
+    },
+    "drv:1oJ2emQ4rh2oIl0NLoXQEdq-P1iJygImp": {
+      "price": 0,
+      "title": "Set de tres floreros moteados",
+      "updatedAt": "2026-12-22T19:49:14.817Z"
+    },
+    "drv:1oLz3LIAy81Cxl5gWqUF3MYFr-EEpwpGo": {
+      "price": 650,
+      "title": "Set de Figura y Jarrones Decorativos",
+      "updatedAt": "2026-12-22T19:44:37.162Z"
+    },
     "drv:1oMwDFh-P908rJc5fWOewfjf93e4Vy5va": {
       "price": 1480,
       "title": "",
@@ -1553,10 +2678,40 @@
       "title": "Escultura de Cerezas",
       "updatedAt": "2026-12-22T19:35:22.878Z"
     },
+    "drv:1og1c83MVO2goyTXnLYtvavK6EpL-_Vtu": {
+      "price": 980,
+      "title": "Candelabro Triple de Cristal",
+      "updatedAt": "2026-12-22T19:42:06.401Z"
+    },
+    "drv:1orfNCqSbaPEDP4XBYEQxpe7IBFrBkll5": {
+      "price": 2980,
+      "title": "Cuadro de Barco Pesquero",
+      "updatedAt": "2026-12-22T19:41:34.127Z"
+    },
+    "drv:1oxPXncaFx1mOZFIDLtR3arJjE0UnoJGA": {
+      "price": 220,
+      "title": "Jirafa Decorativa",
+      "updatedAt": "2026-12-22T19:48:44.917Z"
+    },
+    "drv:1p8oGcHEjuJFpD2j7FpL9Ia-29uq09rQx": {
+      "price": 0,
+      "title": "Set de Tres Jarrones con Flores y Piedras",
+      "updatedAt": "2026-12-22T19:48:58.238Z"
+    },
     "drv:1pG3NBi6pKvA5VclfMLiIIpFF8yymf_4U": {
       "price": 1400,
       "title": "Set de Tres Esferas Metálicas",
       "updatedAt": "2026-12-22T19:36:34.126Z"
+    },
+    "drv:1pGj_ALunVK3vjP3miSJVCky3RphmDQ74": {
+      "price": 2980,
+      "title": "Cuadro Árbol Dorado",
+      "updatedAt": "2026-12-22T19:47:02.391Z"
+    },
+    "drv:1pH3F1zNPg8Jpfx-k_PQxH04kKTvX6Phv": {
+      "price": 760,
+      "title": "Conejo Plateado sobre Pera",
+      "updatedAt": "2026-12-22T19:46:10.390Z"
     },
     "drv:1pHF5jhnurOQmBCeGyG_iJyFerVNqqbn8": {
       "price": 610,
@@ -1568,6 +2723,16 @@
       "title": "Caja en Forma de Labios",
       "updatedAt": "2026-12-22T19:37:03.671Z"
     },
+    "drv:1pLundtKpocSF0EJkzZ7Kj-0Jmp-Mtsa2": {
+      "price": 420,
+      "title": "Mariposas Decorativas",
+      "updatedAt": "2026-12-22T19:47:56.552Z"
+    },
+    "drv:1pMwd__Nh_gwOpKNtera69kj-ylDxKVCR": {
+      "price": 1480,
+      "title": "Set de 3 Hojas Mosaico Dorado",
+      "updatedAt": "2026-12-22T19:49:12.017Z"
+    },
     "drv:1pbB8ow8Smm1WtR9LUbS-zJrzU5kud3an": {
       "price": 1280,
       "title": "Espejos Circulares Mosaico",
@@ -1577,6 +2742,11 @@
       "price": 610,
       "title": "Figuras Africanas Negras y Doradas",
       "updatedAt": "2026-12-22T19:39:44.271Z"
+    },
+    "drv:1ppBmklRDeLC25fqUWH2F7l8uLIv_mCMX": {
+      "price": 380,
+      "title": "Letrero Decorativo Home",
+      "updatedAt": "2026-12-22T19:47:25.620Z"
     },
     "drv:1q633i4jksK8PImhoCsOIw1WgOWrBE0QG": {
       "price": 310,
@@ -1588,10 +2758,45 @@
       "title": "",
       "updatedAt": "2026-12-22T19:21:27.248Z"
     },
+    "drv:1qQARaItbYO2lSc3YLabCBeCVO5Zf7WxF": {
+      "price": 220,
+      "title": "Macetita con flores decorativas",
+      "updatedAt": "2026-12-22T19:44:16.025Z"
+    },
+    "drv:1qcwme1EOxOLjVUDhXLqScpXMewW4NinM": {
+      "price": 2500,
+      "title": "Lámpara de Piso Tres Luces Flores",
+      "updatedAt": "2026-12-22T19:45:10.040Z"
+    },
+    "drv:1qdc-HSYst0tWYS0QzOjMJAEag0HLSMUq": {
+      "price": 290,
+      "title": "Planta decorativa en maceta cuadrada",
+      "updatedAt": "2026-12-22T19:44:17.662Z"
+    },
+    "drv:1qntmiQiYPYRnbvVzF9YPtAd6uW8j-TRk": {
+      "price": 550,
+      "title": "Escultura de Figura Femenina Dorada",
+      "updatedAt": "2026-12-22T19:46:55.926Z"
+    },
+    "drv:1qrhYkmiBFYpONhwg0I9W6XnHxXF636nN": {
+      "price": 1150,
+      "title": "Adorno de Pared Mariposas y Ramas",
+      "updatedAt": "2026-12-22T19:47:18.809Z"
+    },
+    "drv:1r29e1iA62IK_Lz7Yei_7_0DfLk5LWd4U": {
+      "price": 590,
+      "title": "Jarras Decorativas con Tapa",
+      "updatedAt": "2026-12-22T19:49:10.059Z"
+    },
     "drv:1rP64VmSzQTdCfWpt2N_QRN1vSLgU_J8Q": {
       "price": 260,
       "title": "Set de Candelabros de Cerámica",
       "updatedAt": "2026-12-22T19:40:55.709Z"
+    },
+    "drv:1rQR0omn7U-Fz8FbOaRJptUcKbcF9M8Hx": {
+      "price": 80,
+      "title": "Portarretrato cuadrado de mármol",
+      "updatedAt": "2026-12-22T19:43:37.499Z"
     },
     "drv:1ra3985VxJs9oAqZjSjEyPt5OCaplsUCz": {
       "price": 2100,
@@ -1618,6 +2823,11 @@
       "title": "Gato Decorativo Dorado",
       "updatedAt": "2026-12-22T19:34:03.858Z"
     },
+    "drv:1s2mYTfSbTdul0iy03q2KrtaQKwaUenBS": {
+      "price": 2600,
+      "title": "Espejo Decorativo Rectangular",
+      "updatedAt": "2026-12-22T19:42:34.070Z"
+    },
     "drv:1sFRBScekOd6CQEh5sdkOuN0VeuIrCIZB": {
       "price": 0,
       "title": "Trio de Elefantes Dorados",
@@ -1628,10 +2838,50 @@
       "title": "Tiburón Decorativo Submarino",
       "updatedAt": "2026-12-22T19:36:27.256Z"
     },
+    "drv:1sOuAki-v49uOylRNLrcQmKIXF8Uf3dEz": {
+      "price": 730,
+      "title": "Pareja de Novios Dorada",
+      "updatedAt": "2026-12-22T19:46:16.422Z"
+    },
+    "drv:1sVLLROHgcKasfNsIhAHtyEZDn5Dp5QZO": {
+      "price": 620,
+      "title": "Pareja de Conejos Decorativos",
+      "updatedAt": "2026-12-22T19:47:24.152Z"
+    },
+    "drv:1sVg5rBTdf60A2uKQ0gPFYsska3dTw7lH": {
+      "price": 780,
+      "title": "Escultura Pareja Bailarina Dorada",
+      "updatedAt": "2026-12-22T19:46:51.962Z"
+    },
+    "drv:1scwmzhWb04_9KhGXYN9EoTKT9mb7xG0W": {
+      "price": 590,
+      "title": "",
+      "updatedAt": "2026-12-22T19:48:32.376Z"
+    },
+    "drv:1sgeQmkKVdLquCmVGVvgqbhngh6xG7F16": {
+      "price": 380,
+      "title": "Macetera decorativa carita con flores",
+      "updatedAt": "2026-12-22T19:41:29.692Z"
+    },
+    "drv:1shX_gZOHnUOd0jfCuNi7a3N-vBaMRsm4": {
+      "price": 130,
+      "title": "Portarretratos de piedra",
+      "updatedAt": "2026-12-22T19:43:27.444Z"
+    },
     "drv:1sjv46R2cjPX1ZEbZOd020-ST3THs1Aye": {
       "price": 0,
       "title": "Jarrón pareja blanco con dorado",
       "updatedAt": "2026-12-22T19:34:15.209Z"
+    },
+    "drv:1sn4NxDgBeQCj2RaA7PcPD2uc2innLwMh": {
+      "price": 150,
+      "title": "Portarretrato Corazón",
+      "updatedAt": "2026-12-22T19:43:44.964Z"
+    },
+    "drv:1ssTYl6R5Iop-MA7vd9JnECg8I5sKi_nS": {
+      "price": 1080,
+      "title": "Letrero Welcome de metal",
+      "updatedAt": "2026-12-22T19:48:18.231Z"
     },
     "drv:1sslA-IGBaQrCWYla8lUspUWb6ymNrRnA": {
       "price": 290,
@@ -1658,6 +2908,16 @@
       "title": "Set de Esferas Mosaico Rojo con Base",
       "updatedAt": "2026-12-22T19:39:06.767Z"
     },
+    "drv:1t4nKEjSxO_v1w5FksgO1wHdCGUrboL1E": {
+      "price": 2900,
+      "title": "Cuadro Hojas Doradas y Plateadas",
+      "updatedAt": "2026-12-22T19:43:08.009Z"
+    },
+    "drv:1tAkfMWwm4Aq3qMWkseGbVtfgyC-9GvkY": {
+      "price": 890,
+      "title": "",
+      "updatedAt": "2026-12-22T19:45:23.208Z"
+    },
     "drv:1tCcj8hlqMa87DMGxB1zHzN2yMKF0YXYN": {
       "price": 2000,
       "title": "Escultura Cabeza Maya Mosaico",
@@ -1667,6 +2927,36 @@
       "price": 1280,
       "title": "Set de tres espejos circulares mosaico verde",
       "updatedAt": "2026-12-22T19:37:17.263Z"
+    },
+    "drv:1tbvrMgdIQLqOvKH2H3x23QLAdNR_ev4T": {
+      "price": 0,
+      "title": "Velas Esféricas Plateadas",
+      "updatedAt": "2026-12-22T19:49:13.239Z"
+    },
+    "drv:1tdbuUfWppCIGoKOGuxJHOAnqlvDVd6Eb": {
+      "price": 0,
+      "title": "Cuadros de Manzanas Mosaico",
+      "updatedAt": "2026-12-22T19:48:55.089Z"
+    },
+    "drv:1tjmRHS47_PDszqlezuusAx5B-6fcZbCt": {
+      "price": 220,
+      "title": "Arreglo Floral Naranja en Maceta Cuadrada",
+      "updatedAt": "2026-12-22T19:44:22.651Z"
+    },
+    "drv:1tuei-jN1d7shciP8RaseLjBfT2vUz_Pr": {
+      "price": 660,
+      "title": "Decoración de mesa Family",
+      "updatedAt": "2026-12-22T19:46:04.426Z"
+    },
+    "drv:1u9x0K7YwUstbHm360SgBTilT2tozsaRr": {
+      "price": 420,
+      "title": "Gatos Dorados Corazón",
+      "updatedAt": "2026-12-22T19:46:25.091Z"
+    },
+    "drv:1uB5TrB3gmrI_UFvDxlBMho39ulY4Ute3": {
+      "price": 930,
+      "title": "Elefantes de cerámica plateados",
+      "updatedAt": "2026-12-22T19:46:07.526Z"
     },
     "drv:1uMBQf-RZg3EnSpEgMDgSiX8nZSighPXs": {
       "price": 630,
@@ -1678,10 +2968,25 @@
       "title": "",
       "updatedAt": "2026-12-22T18:59:54.781Z"
     },
+    "drv:1ugC8URtzWtyYSPmleWsvcR_UkbCMaOh1": {
+      "price": 2600,
+      "title": "Cuadro Abstracto Texturizado",
+      "updatedAt": "2026-12-22T19:43:00.782Z"
+    },
     "drv:1uvrEEL6Coj3UoBYteewfVTXFRgI1Ugh6": {
       "price": 520,
       "title": "Portarretrato de Ónix",
       "updatedAt": "2026-12-22T19:36:13.874Z"
+    },
+    "drv:1uwjanVM2bjDPiOVwM_y3fYJ9FDskKojj": {
+      "price": 160,
+      "title": "Planta Suculenta en Esfera",
+      "updatedAt": "2026-12-22T19:44:24.283Z"
+    },
+    "drv:1v3GHHVatq0a-QAvpdtZKHjy8dVsMmoO4": {
+      "price": 720,
+      "title": "Cuadro Decorativo con Esferas de Espejo",
+      "updatedAt": "2026-12-22T19:48:24.508Z"
     },
     "drv:1vF5retGFWjC_PJQ4DQ6Zczj7GtFWtOEW": {
       "price": 480,
@@ -1703,6 +3008,16 @@
       "title": "Adorno de Tiburón para Acuario",
       "updatedAt": "2026-12-22T19:37:30.318Z"
     },
+    "drv:1vZN18qlaT9UZAlkp2cUkV4erF-S8gOux": {
+      "price": 310,
+      "title": "Portarretratos Sao Paulo",
+      "updatedAt": "2026-12-22T19:41:23.966Z"
+    },
+    "drv:1vfXUZ_8rg4TNa_3edGu35aU0Sg3wSRcJ": {
+      "price": 3420,
+      "title": "Cuadro Árbol Azul y Plata",
+      "updatedAt": "2026-12-22T19:42:35.629Z"
+    },
     "drv:1vi6IbCf4VLH0aem6JbsoHXORuDr7RurU": {
       "price": 780,
       "title": "",
@@ -1723,6 +3038,11 @@
       "title": "Portarretratos de vidrio ondulado",
       "updatedAt": "2026-12-22T19:41:13.972Z"
     },
+    "drv:1vq6IcqVOcLyoPsNUi4YJT0MyQWL8ATHR": {
+      "price": 2700,
+      "title": "Cuadro decorativo con luz",
+      "updatedAt": "2026-12-22T19:45:33.153Z"
+    },
     "drv:1vrfXuBmifOPV7kQay7Qfe_QNrB2mcPgM": {
       "price": 1600,
       "title": "Cuadro de Tres Manzanas",
@@ -1738,15 +3058,40 @@
       "title": "",
       "updatedAt": "2026-12-22T19:20:39.934Z"
     },
+    "drv:1wJkcDLNQ6kIPkS9KNtyu5x7hSbu_P86p": {
+      "price": 720,
+      "title": "Florero Blanco Espiral con Follaje Rosado",
+      "updatedAt": "2026-12-22T19:42:20.260Z"
+    },
     "drv:1wPac-5kMOv1APh3nhaoTcfy94ofDrIuB": {
       "price": 530,
       "title": "Pareja de Cisnes Dorados",
       "updatedAt": "2026-12-22T19:36:17.109Z"
     },
+    "drv:1wQBoMeGGl1m7W4gUQx3xluFUY11Lit4l": {
+      "price": 270,
+      "title": "Portarretrato de Ónix Blanco",
+      "updatedAt": "2026-12-22T19:42:56.664Z"
+    },
+    "drv:1wrxAHBDwhy7uhNUnbh-gPU5Ywiy0hcMV": {
+      "price": 490,
+      "title": "Set de Tres Pájaros Dorados",
+      "updatedAt": "2026-12-22T19:49:46.182Z"
+    },
     "drv:1wxzyNpyhyRQwdr4eve-5w_IcwzceUdA4": {
       "price": 280,
       "title": "Set de Esferas Doradas Decorativas",
       "updatedAt": "2026-12-22T19:39:12.408Z"
+    },
+    "drv:1wzdcxvHM-mo7OrmizGKtvfR6Ovk3YQvE": {
+      "price": 150,
+      "title": "Mariposa de Ónix en Roca",
+      "updatedAt": "2026-12-22T19:45:05.999Z"
+    },
+    "drv:1x77HKxT-yp2FhDBKXSW8gKni5t7Zj8nH": {
+      "price": 1980,
+      "title": "Candelabros Dorados con Cristales",
+      "updatedAt": "2026-12-22T19:45:45.379Z"
     },
     "drv:1xBPk0-yVFo4T5TzUytyh3SgaynUuRp01": {
       "price": 670,
@@ -1762,6 +3107,16 @@
       "price": 610,
       "title": "Escultura Artesanía Digital Aurum Fusion",
       "updatedAt": "2026-12-22T19:35:06.762Z"
+    },
+    "drv:1xh-gubBPAvgfBTTHFelOJXALMWOx7T37": {
+      "price": 410,
+      "title": "Elefante Plateado",
+      "updatedAt": "2026-12-22T19:46:30.107Z"
+    },
+    "drv:1xyE47tNWkEBCVXre8bukzL3Vo7JwBfna": {
+      "price": 230,
+      "title": "Taza de Ónix con Plato",
+      "updatedAt": "2026-12-22T19:42:40.194Z"
     },
     "drv:1xysRBfxXWb3Wind-yo_4ZXefVIn1iRq3": {
       "price": 698,
@@ -1788,6 +3143,16 @@
       "title": "Mariposas de Mosaico Rojo",
       "updatedAt": "2026-12-22T19:36:47.954Z"
     },
+    "drv:1yomUfG8X0fD4Dt0XAVvRaBRMs4c8M5d9": {
+      "price": 160,
+      "title": "Corazón de Ónix",
+      "updatedAt": "2026-12-22T19:44:54.038Z"
+    },
+    "drv:1z-ecpH5duuZdnAo2WuSOZNb_CRwkDoGF": {
+      "price": 190,
+      "title": "Portarretrato Corazón de Ónix",
+      "updatedAt": "2026-12-22T19:43:30.903Z"
+    },
     "drv:1z1J26lkCMlQyj3c2XWaL0uUMWjyuGeT5": {
       "price": 520,
       "title": "Mariposas La Danza de Colores",
@@ -1812,6 +3177,11 @@
       "price": 550,
       "title": "",
       "updatedAt": "2026-12-22T19:39:00.121Z"
+    },
+    "drv:1zsszTqp5-1muBS9mNa2CGrKLSgB2g9kX": {
+      "price": 1750,
+      "title": "Consola de Madera con Patas Estilo Luis XV",
+      "updatedAt": "2026-12-22T19:46:46.837Z"
     },
     "drv:1zxpjEbQuSGxsgJpwIZ1RRucOh6tXfShT": {
       "price": 3980,
