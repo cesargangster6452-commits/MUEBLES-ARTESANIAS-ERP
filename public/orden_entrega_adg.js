@@ -116,19 +116,19 @@
     const storeHeader = isSucursal
       ? {
           title: 'ORDEN DE ENTREGA - A.D.G. MUEBLES SUCURSAL',
-          addr: 'Av. Xicohténcatl 710, Col. Centro, Apizaco, Tlaxcala',
-          contact: 'Tel. 241-417-91-75 | Cel. 241-132-62-13 | adgsucursal.apizaco@gmail.com',
+          addr: 'Calle Xicohténcatl No. 710, Col. Centro, Apizaco, Tlaxcala',
+          contact: 'Tel. 241 417 91 75 | Cel. 241 132 62 13 | adgsucursal.apizaco@gmail.com',
           footer: `A.D.G. Muebles Sucursal — Orden de Entrega Nota ${d.noteNumber}`
         }
       : {
           title: 'ORDEN DE ENTREGA - A.D.G. MUEBLES MATRIZ',
-          addr: 'Av. Juárez esq. 2 de Abril, Apizaco, Tlaxcala',
-          contact: 'Tel. 241-417-91-75 | Cel. 241-132-62-13 | mueblesadgoficial@gmail.com',
+          addr: '',
+          contact: '',
           footer: `A.D.G. Muebles Matriz — Orden de Entrega Nota ${d.noteNumber}`
         };
 
-    const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.address || storeHeader.addr)}`;
-    const amapsUrl = `https://maps.apple.com/?q=${encodeURIComponent(d.address || storeHeader.addr)}`;
+    const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.address || storeHeader.addr || 'Apizaco, Tlaxcala')}`;
+    const amapsUrl = `https://maps.apple.com/?q=${encodeURIComponent(d.address || storeHeader.addr || 'Apizaco, Tlaxcala')}`;
     const logoUrl = `${window.location.origin}/logo-original.jpg`;
 
     const rowsHtml = (d.items.length ? d.items : [{
@@ -207,8 +207,8 @@
       <img src="${esc(logoUrl)}" alt="Logo A.D.G." />
       <div class="store-info">
         <h1>${esc(storeHeader.title)}</h1>
-        <p>${esc(storeHeader.addr)}</p>
-        <p>${esc(storeHeader.contact)}</p>
+        ${storeHeader.addr ? `<p>${esc(storeHeader.addr)}</p>` : ''}
+        ${storeHeader.contact ? `<p>${esc(storeHeader.contact)}</p>` : ''}
       </div>
     </div>
     <div class="note-box">

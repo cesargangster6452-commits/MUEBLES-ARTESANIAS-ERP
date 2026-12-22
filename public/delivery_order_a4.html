@@ -91,9 +91,9 @@
     <div class="header">
       <img src="/adg-logo-2.jpg" alt="Logo A.D.G. Muebles" />
       <div class="store-info">
-        <h1 id="storeTitle">ORDEN DE ENTREGA - A.D.G. MUEBLES MATRIZ</h1>
-        <p id="storeAddress">Av. Juárez esq. 2 de Abril No. 302, Col. Centro, Apizaco, Tlaxcala</p>
-        <p id="storeContact">Tel. 241 417 93 50 | Cel. 241 124 98 36 | adgmuebles.apizaco@gmail.com</p>
+        <h1 id="storeTitle">ORDEN DE ENTREGA - A.D.G. MUEBLES</h1>
+        <p id="storeAddress" style="display:none;"></p>
+        <p id="storeContact" style="display:none;"></p>
       </div>
       <div class="folio-box">
         <span>NOTA DE VENTA</span>
@@ -187,8 +187,8 @@
   const STORES_CLIENT = {
     MATRIZ: {
       headerTitle: "ORDEN DE ENTREGA - A.D.G. MUEBLES MATRIZ",
-      address: "Av. Juárez esq. 2 de Abril No. 302, Col. Centro, Apizaco, Tlaxcala",
-      contact: "Tel. 241 417 93 50 | Cel. 241 124 98 36 | adgmuebles.apizaco@gmail.com"
+      address: "",
+      contact: ""
     },
     SUCURSAL: {
       headerTitle: "ORDEN DE ENTREGA - A.D.G. MUEBLES SUCURSAL",
@@ -290,11 +290,17 @@
     const order = payload.order || payload;
     const location = payload.location || {};
     const storeId = String(order.store_id || "MATRIZ").toUpperCase() === "SUCURSAL" ? "SUCURSAL" : "MATRIZ";
-    const store = payload.store || STORES_CLIENT[storeId];
+    const store = storeId === "SUCURSAL" ? (payload.store || STORES_CLIENT.SUCURSAL) : STORES_CLIENT.MATRIZ;
 
-    document.getElementById("storeTitle").textContent = store.headerTitle;
-    document.getElementById("storeAddress").textContent = store.address;
-    document.getElementById("storeContact").textContent = store.contact;
+    document.getElementById("storeTitle").textContent = store.headerTitle || (storeId === "SUCURSAL" ? STORES_CLIENT.SUCURSAL.headerTitle : STORES_CLIENT.MATRIZ.headerTitle);
+    const addrEl = document.getElementById("storeAddress");
+    const contactEl = document.getElementById("storeContact");
+    const addrText = storeId === "SUCURSAL" ? String(store.address || STORES_CLIENT.SUCURSAL.address || "").trim() : "";
+    const contactText = storeId === "SUCURSAL" ? String(store.contact || STORES_CLIENT.SUCURSAL.contact || "").trim() : "";
+    addrEl.textContent = addrText;
+    addrEl.style.display = addrText ? "" : "none";
+    contactEl.textContent = contactText;
+    contactEl.style.display = contactText ? "" : "none";
     document.getElementById("folioNum").textContent = order.folio || "0000";
 
     const customer = order.customer || {};

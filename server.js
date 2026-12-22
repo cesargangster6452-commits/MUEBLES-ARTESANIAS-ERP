@@ -2757,7 +2757,7 @@ app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'm
       const titleRaw = Array.isArray(ext.items) && ext.items.length
         ? ext.items.map((it) => `${Number(it.quantity) || 1}x ${it.description || 'Mueble'}`).join(' + ')
         : `Nota capturada por OCR (${fileName})`;
-      const address = String(ext.delivery_address || '').trim() || resolveOriginAddress(resolvedUnit);
+      const address = String(ext.delivery_address || '').trim() || (resolvedUnit === 'Sucursal' ? resolveOriginAddress('Sucursal') : 'Por confirmar');
       const amount = Math.max(0, Number(ext.total_venta) || 0);
       const depositAmount = Math.max(0, Number(ext.deposit_amount) || 0);
       const balanceDue = Math.max(0, amount - depositAmount);

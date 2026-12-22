@@ -16,8 +16,8 @@ const STORES_CONFIG = {
     unitName: 'Matriz',
     matchKeys: ['juarez', 'juárez', '302', '241 417 93 50', '2414179350', '241 124 98 36', '2411249836', 'adgmuebles.apizaco'],
     headerTitle: 'ORDEN DE ENTREGA - A.D.G. MUEBLES MATRIZ',
-    address: 'Av. Juárez esq. 2 de Abril No. 302, Col. Centro, Apizaco, Tlaxcala',
-    contact: 'Tel. 241 417 93 50 | Cel. 241 124 98 36 | adgmuebles.apizaco@gmail.com',
+    address: '',
+    contact: '',
     getCalendarId: () => process.env.GOOGLE_CALENDAR_ID || 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com'
   },
   SUCURSAL: {

@@ -863,9 +863,12 @@
                 <label for="ord-store-override" class="block text-slate-300 font-semibold mb-1">Tienda (Detección)</label>
                 <select id="ord-store-override" class="w-full px-3 py-2 text-xs">
                   <option value="">✨ Auto-detectar (Matriz / Sucursal)</option>
-                  <option value="MATRIZ">🏢 Forzar MATRIZ (Av. Juárez 302)</option>
-                  <option value="SUCURSAL">🏬 Forzar SUCURSAL (Xicohténcatl 710)</option>
+                  <option value="MATRIZ">🏢 Forzar MATRIZ</option>
+                  <option value="SUCURSAL">🏬 Forzar SUCURSAL (Calle Xicohténcatl No. 710 · 241 417 91 75)</option>
                 </select>
+                <p id="ord-store-sucursal-note" class="mt-1.5 text-[11px] text-slate-300 leading-snug">
+                  <strong>Sucursal:</strong> Calle Xicohténcatl No. 710, Col. Centro, Apizaco, Tlaxcala · Tel. 241 417 91 75 · Cel. 241 132 62 13 · adgsucursal.apizaco@gmail.com
+                </p>
               </div>
               <div class="flex flex-col justify-center gap-1.5 pt-1">
                 <label class="inline-flex items-center gap-2 text-slate-200 cursor-pointer">
@@ -3065,14 +3068,16 @@
       // OCR LOGISTICS DISPATCH PROCESSOR
       // =========================================================
       function extraerDatosLogisticosOCR(textoCompletoImagen) {
+        const txt = String(textoCompletoImagen || '');
         const datosLogistica = {
           ubicacionOrigen: 'Sucursal Matriz',
           requiereDespachoEspecial: false
         };
-        const patronBodega = /bodega/i;
-        if (patronBodega.test(textoCompletoImagen || '')) {
+        if (/bodega|atotonilco|domingo\s+arenas/i.test(txt)) {
           datosLogistica.ubicacionOrigen = 'Bodega San Antonio Atotonilco';
           datosLogistica.requiereDespachoEspecial = true;
+        } else if (/sucursal|xicohtencatl|xicohténcatl|xicotencatl|710|701|adgsucursal/i.test(txt)) {
+          datosLogistica.ubicacionOrigen = 'Sucursal Centro';
         }
         return datosLogistica;
       }
@@ -4644,13 +4649,17 @@
         const tsVal = document.getElementById('f-timestamp').value || `${today}T12:00`;
         const reqDel = document.getElementById('f-requires-delivery').checked;
         const rawOcrTxt = document.getElementById('ocr-raw-text').value || '';
+        const selectedUnit = document.getElementById('f-unit').value;
         const datosLogistica = extraerDatosLogisticosOCR(rawOcrTxt);
+        if (!datosLogistica.requiereDespachoEspecial && selectedUnit === 'Sucursal') {
+          datosLogistica.ubicacionOrigen = 'Sucursal Centro';
+        }
         const depositVal = Number(document.getElementById('f-deposit')?.value || 0) || 0;
 
         return {
           timestamp: tsVal.length === 16 ? tsVal + ':00' : tsVal,
-          receipt_image_url: document.getElementById('f-drive-url').value.trim() || `gdrive://${document.getElementById('f-unit').value.toLowerCase()}/notas/IMG_${Date.now()}.jpg`,
-          location_unit: document.getElementById('f-unit').value,
+          receipt_image_url: document.getElementById('f-drive-url').value.trim() || `gdrive://${selectedUnit.toLowerCase()}/notas/IMG_${Date.now()}.jpg`,
+          location_unit: selectedUnit,
           client: document.getElementById('f-client').value.trim() || 'Cliente Mostrador',
           note_number: document.getElementById('f-note-number')?.value.trim() || '',
           client_phone: document.getElementById('f-client-phone')?.value.trim() || '',
@@ -4693,7 +4702,10 @@
         const specialBadge = document.getElementById('ocr-special-badge');
         const banner = document.getElementById('ocr-logistics-banner');
         if (originLbl && specialBadge && banner) {
-          originLbl.textContent = p.scheduling.ubicacionOrigen;
+          const isSucursalOrigin = p.scheduling.ubicacionOrigen === 'Sucursal Centro' || p.location_unit === 'Sucursal';
+          originLbl.textContent = isSucursalOrigin && !p.scheduling.requiereDespachoEspecial
+            ? 'Sucursal Centro · Calle Xicohténcatl No. 710, Col. Centro, Apizaco · Tel. 241 417 91 75 · Cel. 241 132 62 13 · adgsucursal.apizaco@gmail.com'
+            : p.scheduling.ubicacionOrigen;
           const isSpecial = p.scheduling.requiereDespachoEspecial;
           specialBadge.classList.toggle('hidden', !isSpecial);
           banner.className = isSpecial
@@ -7596,8 +7608,9 @@ Muebles & Artesanías`
             <div class="p-2.5 rounded-xl bg-slate-900/70 border border-white/10"><div class="text-[10px] text-slate-400">Saldo Restante</div><div class="text-sm font-bold text-amber-300">${fmtMoney(fin.balance_due)}</div></div>
           </div>
           <div class="space-y-1 text-slate-200">
-            <div><strong>Dirección:</strong> ${escapeHtml(loc.formatted_address || ord.customer?.raw_address || 'Por confirmar')}${loc.coordinates ? ` <span class="text-[10px] text-emerald-300 font-mono">(${Number(loc.coordinates.lat).toFixed(5)}, ${Number(loc.coordinates.lng).toFixed(5)})</span>` : ''}</div>
-            <div><strong>Teléfonos:</strong> ${escapeHtml((ord.customer?.phones || []).join(' / ') || 'Por confirmar')}</div>
+            ${String(ord.store_id || '').toUpperCase() === 'SUCURSAL' && res.store?.address ? `<div><strong>Sucursal:</strong> ${escapeHtml(res.store.address)}${res.store?.contact ? ` · ${escapeHtml(res.store.contact)}` : ''}</div>` : ''}
+            <div><strong>Dirección entrega:</strong> ${escapeHtml(loc.formatted_address || ord.customer?.raw_address || 'Por confirmar')}${loc.coordinates ? ` <span class="text-[10px] text-emerald-300 font-mono">(${Number(loc.coordinates.lat).toFixed(5)}, ${Number(loc.coordinates.lng).toFixed(5)})</span>` : ''}</div>
+            <div><strong>Teléfonos cliente:</strong> ${escapeHtml((ord.customer?.phones || []).join(' / ') || 'Por confirmar')}</div>
           </div>
           <div class="flex flex-wrap items-center gap-2 pt-1">
             <a href="${escapeHtml(loc.google_maps_url || '#')}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-blue-500/20 border border-blue-400/40 text-blue-200 font-bold hover:bg-blue-500/30">📍 Google Maps ↗</a>
@@ -8629,7 +8642,7 @@ Muebles & Artesanías`
     })();
   </script>
   <script src="intro_catalog_checkout.js?v=6.1"></script>
-  <script src="orden_entrega_adg.js"></script>
+  <script src="orden_entrega_adg.js?v=2.1"></script>
   <script src="owner_mode.js"></script>
   <script src="role_profiles.js"></script>
   <script src="catalog_ai_addon.js"></script>
