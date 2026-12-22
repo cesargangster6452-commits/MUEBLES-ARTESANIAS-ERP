@@ -867,10 +867,22 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
     return { allowed: true, attachmentNames: rawAttachments };
   }
 
+  function resolveSyncSecret() {
+    const direct = process.env.ADG_SYNC_SECRET || process.env.SYNC_SECRET || process.env.WEBHOOK_SECRET || process.env.GMAIL_SYNC_SECRET || process.env.ADG_WEBHOOK_SECRET;
+    if (direct && String(direct).trim()) return String(direct).trim();
+    for (const [k, v] of Object.entries(process.env || {})) {
+      const norm = String(k || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      if ((norm === 'ADGSYNCSECRET' || norm === 'SYNCSECRET' || norm === 'WEBHOOKSECRET') && v && String(v).trim()) {
+        return String(v).trim();
+      }
+    }
+    return '';
+  }
+
   // Automated Gmail Apps Script / External OCR webhook ingestion endpoint (Multi-Account + Filtering)
   app.post('/api/audit/ingest-webhook', async (req, res) => {
     try {
-      const configuredSecret = String(process.env.ADG_SYNC_SECRET || process.env.WEBHOOK_SECRET || '').trim();
+      const configuredSecret = resolveSyncSecret();
       const providedSecret = String(req.headers['x-adg-sync-secret'] || req.body?.secret || '').trim();
       if (!configuredSecret || providedSecret !== configuredSecret) {
         return res.status(401).json({ ok: false, error: 'Webhook no autorizado (configura ADG_SYNC_SECRET).' });
@@ -995,7 +1007,7 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
       const messages = db.prepare('SELECT * FROM admin_email_inbox ORDER BY created_at DESC LIMIT 300').all();
       const accounts = db.prepare('SELECT * FROM admin_gmail_accounts ORDER BY created_at ASC').all();
       const unreadCount = messages.filter((m) => !m.is_read).length;
-      const syncSecretConfigured = !!String(process.env.ADG_SYNC_SECRET || process.env.WEBHOOK_SECRET || '').trim();
+      const syncSecretConfigured = !!resolveSyncSecret();
       res.json({
         ok: true,
         unreadCount,
