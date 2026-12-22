@@ -7,6 +7,8 @@
  * - Triggers via: (1) 10-min cron + boot sync, (2) POST /api/catalog/drive-sync-webhook,
  *   and (3) Admin 1-click POST /api/catalog/sync-drive.
  */
+const fs = require('fs');
+const path = require('path');
 const { google } = require('googleapis');
 
 const DEFAULT_SYNC_CONFIG = {
@@ -71,17 +73,18 @@ function cleanFileTitle(filename = '') {
 }
 
 function parsePriceFromFilename(filename = '') {
-  const base = String(filename || '').replace(/\.(jpg|jpeg|png|webp|gif|heic)$/i, '');
-  // Match explicit $ price (e.g. $750, $1,250) or trailing _640 / _1250
+  const base = String(filename || '').replace(/\.(jpg|jpeg|png|webp|gif|heic)$/i, '').trim();
+  // Match explicit $ price (e.g. $750, $1,250)
   const dollarM = base.match(/\$\s*([0-9][0-9,]{1,6})/);
   if (dollarM) {
     const n = Number(dollarM[1].replace(/,/g, ''));
     if (Number.isFinite(n) && n >= 50 && n <= 200000) return n;
   }
+  // Ignore camera / sequence filenames like "DSC 5042", "IMG_1234", "SIN DECORACION 111"
+  if (/^(?:DSC|IMG|PXL|DCIM|FOTO|PHOTO|SIN\s+DECORACI[OÓ]N|WHATSAPP)/i.test(base)) return 0;
   const tailM = base.match(/(?:_|\s)(\d{3,5})$/);
   if (tailM) {
     const n = Number(tailM[1]);
-    // Avoid matching years like 2025/2026 or pixel widths if clearly not a price
     if (Number.isFinite(n) && n >= 100 && n <= 95000 && n !== 2024 && n !== 2025 && n !== 2026) return n;
   }
   return 0;
@@ -731,14 +734,14 @@ module.exports = function registerDriveCatalogSync(app, deps) {
     }
   });
 
-  // 6. Automatic Gemini Vision Price Reader (reads printed "$750" tags right off Drive catalog photos!)
+  // 6. Automatic Gemini Vision Price Reader (reads printed "$1,900" tags right off Drive & local catalog photos!)
   let priceScanRunning = false;
   async function extractPricesFromDrivePhotos(limit = 20) {
     if (priceScanRunning) return { ok: true, skipped: true, reason: 'already_running' };
     const auth = typeof getGoogleAuthClient === 'function' ? getGoogleAuthClient() : null;
     const apiKey = process.env.VISION_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!auth || !aiClient || !apiKey || apiKey.startsWith('TU_API_KEY')) {
-      return { ok: false, error: 'Falta Google Service Account o VISION_API_KEY para leer precios de fotos.' };
+    if (!aiClient || !apiKey || apiKey.startsWith('TU_API_KEY')) {
+      return { ok: false, error: 'Falta VISION_API_KEY para leer precios de fotos.' };
     }
 
     priceScanRunning = true;
@@ -746,17 +749,22 @@ module.exports = function registerDriveCatalogSync(app, deps) {
     let scanned = 0;
     let priced = 0;
     let renamed = 0;
+    let failed = 0;
+    let lastError = '';
 
     try {
-      const drive = google.drive({ version: 'v3', auth });
+      const drive = auth ? google.drive({ version: 'v3', auth }) : null;
       const rows = db.prepare(`
-        SELECT id, title, category, description, price, drive_file_id, drive_folder_name
+        SELECT id, title, category, description, price, image_url, drive_file_id, drive_folder_name
         FROM catalog_items
         WHERE folder_status = 'Disponible'
-          AND drive_file_id IS NOT NULL AND drive_file_id != ''
+          AND (
+            (drive_file_id IS NOT NULL AND drive_file_id != '')
+            OR (image_url LIKE '/catalog-photos/%')
+          )
           AND (price IS NULL OR price <= 0)
           AND (drive_price_scanned IS NULL OR drive_price_scanned = 0)
-        ORDER BY updated_at DESC
+        ORDER BY CASE WHEN drive_file_id IS NOT NULL AND drive_file_id != '' THEN 0 ELSE 1 END, updated_at DESC
         LIMIT ?
       `).all(maxBatch);
 
@@ -770,12 +778,27 @@ module.exports = function registerDriveCatalogSync(app, deps) {
       for (const row of rows) {
         scanned += 1;
         try {
-          const media = await drive.files.get(
-            { fileId: row.drive_file_id, alt: 'media', supportsAllDrives: true },
-            { responseType: 'arraybuffer' }
-          );
-          const buf = Buffer.from(media.data);
-          const mime = media.headers?.['content-type'] || 'image/jpeg';
+          let buf = null;
+          let mime = 'image/jpeg';
+          if (row.drive_file_id && drive) {
+            const media = await drive.files.get(
+              { fileId: row.drive_file_id, alt: 'media', supportsAllDrives: true },
+              { responseType: 'arraybuffer' }
+            );
+            buf = Buffer.from(media.data);
+            mime = media.headers?.['content-type'] || 'image/jpeg';
+          } else if (String(row.image_url || '').startsWith('/catalog-photos/')) {
+            const rel = String(row.image_url).split('?')[0].replace(/^\/+/, '');
+            const fullPath = path.join(__dirname, 'public', rel);
+            if (!fullPath.startsWith(path.join(__dirname, 'public', 'catalog-photos')) || !fs.existsSync(fullPath)) {
+              markScanned.run(row.id);
+              continue;
+            }
+            buf = fs.readFileSync(fullPath);
+            mime = /\.png$/i.test(fullPath) ? 'image/png' : (/\.webp$/i.test(fullPath) ? 'image/webp' : 'image/jpeg');
+          } else {
+            continue;
+          }
           const needsTitle = /^whatsapp\s+image|^img[_-]|^\d+$/i.test(String(row.title || '').trim());
 
           const prompt = `Mira esta foto de catálogo de A.D.G. Muebles & Artesanías.
@@ -785,21 +808,27 @@ Extrae EXCLUSIVAMENTE JSON válido:
   "short_title": ""
 }
 Reglas:
-- "price_mxn": número entero del precio impreso en la foto (ej. si dice "$750" o "$2,500" pon 750 o 2500). Si NO hay precio visible en la foto, pon 0.
-- "short_title": ${needsTitle ? 'nombre comercial corto en español del artículo (ej. "Elefante Dorado Corazón", "Cuadro Abstracto Dorado", "Jarrón Blanco con Flores")' : 'dejar vacío ""'}.`;
+- "price_mxn": número entero del precio impreso en la foto (ej. si dice "$750", "$1,900 MXN" o "$2,980" pon 750, 1900 o 2980). Ignora números de código como "#71" o medidas como "150 x 80" o "1.70*1". Si NO hay precio visible en la foto, pon 0.
+- "short_title": ${needsTitle ? 'nombre comercial corto en español del artículo (ej. "Cuadro Floral Rosa", "Elefante Dorado Corazón", "Jarrón Blanco con Flores")' : 'dejar vacío ""'}.`;
 
           const aiRes = await aiClient.callGeminiVisionWithFallback(apiKey, [
             { text: prompt },
             { inline_data: { mime_type: mime, data: buf.toString('base64') } }
           ], {
-            modelChain: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'],
+            modelChain: ['gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'],
             responseMimeType: 'application/json',
             timeoutMs: 14000,
-            totalTimeoutMs: 22000
+            totalTimeoutMs: 24000
           });
 
           const parsed = aiRes.ok ? (aiRes.json || aiClient.tryParseJson(aiRes.text || '')) : null;
-          const foundPrice = parsed && Number(parsed.price_mxn) >= 50 && Number(parsed.price_mxn) <= 250000
+          if (!aiRes.ok || !parsed || typeof parsed !== 'object') {
+            failed += 1;
+            lastError = String(aiRes.error || 'Respuesta OCR inválida').slice(0, 200);
+            continue;
+          }
+
+          const foundPrice = Number(parsed.price_mxn) >= 50 && Number(parsed.price_mxn) <= 250000
             ? Math.round(Number(parsed.price_mxn))
             : 0;
           const newTitle = needsTitle && parsed?.short_title && String(parsed.short_title).trim().length >= 3
@@ -817,18 +846,21 @@ Reglas:
           } else {
             markScanned.run(row.id);
           }
-        } catch (_) {
+        } catch (err) {
+          failed += 1;
+          lastError = String(err.message || err).slice(0, 200);
           // Leave drive_price_scanned = 0 so next run retries transient network issues
         }
       }
 
       const remaining = db.prepare(`
         SELECT COUNT(*) AS cnt FROM catalog_items
-        WHERE folder_status = 'Disponible' AND drive_file_id != ''
+        WHERE folder_status = 'Disponible'
+          AND ((drive_file_id IS NOT NULL AND drive_file_id != '') OR image_url LIKE '/catalog-photos/%')
           AND (price IS NULL OR price <= 0) AND (drive_price_scanned IS NULL OR drive_price_scanned = 0)
       `).get()?.cnt || 0;
 
-      return { ok: true, scanned, priced, renamed, remaining };
+      return { ok: true, scanned, priced, renamed, failed, lastError, remaining };
     } finally {
       priceScanRunning = false;
     }

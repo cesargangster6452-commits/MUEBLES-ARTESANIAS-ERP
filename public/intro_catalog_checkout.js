@@ -320,6 +320,9 @@
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/92 text-[#3a3129] border border-[#e3dacb] shadow-sm">${esc(it.category)}</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${consultOnly ? 'bg-amber-900/90 text-amber-100' : 'bg-[#1b1714]/88 text-[#ebd08e]'}">${esc(locMeta.badge)}</span>
           </div>
+          <div class="absolute bottom-2.5 right-2.5 z-10">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shadow-md border ${hasPrice ? 'bg-[#1b1714]/92 text-[#ebd08e] border-[#c9a66b]/70' : 'bg-white/92 text-[#5b472b] border-[#d8cbb6]'}">${hasPrice ? `${fmtMXN(it.price)} MXN` : (consultOnly ? 'Consultar' : 'Ver en foto')}</span>
+          </div>
         </div>
         <div class="p-4 flex-1 flex flex-col justify-between gap-3">
           <div class="space-y-1.5">
@@ -328,9 +331,9 @@
               <span class="text-xs uppercase tracking-wider font-bold adg-gold-text whitespace-nowrap pt-1">${consultOnly ? 'Consultar' : fmtPriceOrQuote(it.price)}</span>
             </div>
             ${skuText ? `<p class="text-[10px] font-mono uppercase tracking-wider text-[#8c7a66]">Código: ${esc(skuText)}</p>` : ''}
-            <div class="text-xs text-[#4a4036] leading-relaxed bg-[#faf8f5] border border-[#efe9df] rounded-lg px-2.5 py-2 space-y-1">
-              <p class="font-extrabold text-[#1b1714]">💰 Precio: ${hasPrice ? `<span class="text-[#8c6429]">${fmtMXN(it.price)} MXN</span>` : '<span class="text-[#7a6348]">Ver precio en foto / Consultar</span>'}</p>
+            <div class="text-xs text-[#4a4036] leading-relaxed bg-[#faf8f5] border border-[#efe9df] rounded-lg px-2.5 py-2 space-y-1.5">
               <p>${esc(detailsText)}</p>
+              <p class="pt-1 border-t border-[#e7dfd3] text-[13px] font-extrabold text-[#1b1714]">💰 Precio: ${hasPrice ? `<span class="text-[#8c6429]">${fmtMXN(it.price)} MXN</span>` : '<span class="text-[#7a6348] text-xs">Ver precio en foto / Consultar</span>'}</p>
             </div>
             <div class="text-[11px] text-[#5b472b] bg-[#fbf6ec] border border-[#eadcc4] rounded-lg px-2.5 py-1.5 space-y-0.5">
               <p class="font-bold">${esc(locMeta.label)}</p>
