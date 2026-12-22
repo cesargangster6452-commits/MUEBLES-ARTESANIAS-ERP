@@ -1053,7 +1053,14 @@ async function fetchEventsFromGoogleCalendarApi() {
   }
   const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
   const timeMin = new Date(Date.now() - 180 * 86400000).toISOString();
-  const targets = [...new Set([LIVE_CALENDAR_ID_SUCURSAL, LIVE_CALENDAR_ID_MATRIZ].filter(Boolean))];
+  const explicitUnified = (process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG.trim()))
+    ? process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG.trim()
+    : ((process.env.GOOGLE_CALENDAR_ID && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID.trim()))
+      ? process.env.GOOGLE_CALENDAR_ID.trim()
+      : '');
+  const targets = explicitUnified
+    ? [explicitUnified]
+    : [...new Set([LIVE_CALENDAR_ID_SUCURSAL, LIVE_CALENDAR_ID_MATRIZ].filter(Boolean))];
   const merged = [];
   for (const calId of targets) {
     try {
@@ -1070,11 +1077,11 @@ async function fetchEventsFromGoogleCalendarApi() {
         const startDate = it.start?.date
           || (it.start?.dateTime ? getTlaxcalaDateStr(new Date(it.start.dateTime)) : '');
         if (!startDate) continue;
-        const unitHint = calId === LIVE_CALENDAR_ID_MATRIZ ? '[Matriz] ' : '[Sucursal] ';
+        const unitHint = explicitUnified ? '' : (calId === LIVE_CALENDAR_ID_MATRIZ ? '[Matriz] ' : '[Sucursal] ');
         merged.push(normalizeExternalCalendarEvent({
           uid: it.id || it.iCalUID || `${startDate}-${it.summary || 'evento'}`,
           date: startDate,
-          summary: String(it.summary || 'Evento Google Calendar').startsWith('[') ? it.summary : `${unitHint}${it.summary || 'Evento Google Calendar'}`,
+          summary: (!unitHint || String(it.summary || '').startsWith('[')) ? (it.summary || 'Evento Google Calendar') : `${unitHint}${it.summary || 'Evento Google Calendar'}`,
           description: it.description || '',
           location: it.location || ''
         }));
