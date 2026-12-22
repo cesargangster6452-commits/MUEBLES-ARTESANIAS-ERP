@@ -116,7 +116,7 @@
     const storeHeader = isSucursal
       ? {
           title: 'ORDEN DE ENTREGA - A.D.G. MUEBLES SUCURSAL',
-          addr: 'Calle Xicohténcatl No. 710, Col. Centro, Apizaco, Tlaxcala',
+          addr: 'Calle Xicohténcatl No. 701, Col. Centro, Apizaco, Tlaxcala',
           contact: 'Tel. 241 417 91 75 | Cel. 241 132 62 13 | adgsucursal.apizaco@gmail.com',
           footer: `A.D.G. Muebles Sucursal — Orden de Entrega Nota ${d.noteNumber}`
         }

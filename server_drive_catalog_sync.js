@@ -134,6 +134,102 @@ module.exports = function registerDriveCatalogSync(app, deps) {
     );
   `);
 
+  const PRICE_CACHE_PATH = path.join(__dirname, 'data', 'catalog_price_cache.json');
+  let priceCache = {};
+
+  function priceCacheKey(row) {
+    const dfid = String(row?.drive_file_id || '').trim();
+    if (dfid) return `drv:${dfid}`;
+    const img = String(row?.image_url || '').split('?')[0].trim();
+    if (img.startsWith('/catalog-photos/')) return `loc:${img}`;
+    return '';
+  }
+
+  function loadPriceCache() {
+    try {
+      if (fs.existsSync(PRICE_CACHE_PATH)) {
+        const raw = JSON.parse(fs.readFileSync(PRICE_CACHE_PATH, 'utf8'));
+        const entries = (raw && typeof raw.entries === 'object') ? raw.entries : (raw && typeof raw === 'object' ? raw : {});
+        priceCache = entries || {};
+      }
+    } catch (err) {
+      console.warn('[PriceCache] Load warning:', err.message);
+      priceCache = {};
+    }
+    return priceCache;
+  }
+
+  function savePriceCache() {
+    try {
+      fs.mkdirSync(path.dirname(PRICE_CACHE_PATH), { recursive: true });
+      const tmp = `${PRICE_CACHE_PATH}.tmp`;
+      const keys = Object.keys(priceCache).sort();
+      const sorted = {};
+      let pricedCount = 0;
+      for (const k of keys) {
+        sorted[k] = priceCache[k];
+        if (Number(priceCache[k]?.price || 0) > 0) pricedCount += 1;
+      }
+      fs.writeFileSync(tmp, JSON.stringify({
+        updatedAt: new Date().toISOString(),
+        totalCached: keys.length,
+        pricedCount,
+        entries: sorted
+      }, null, 2));
+      fs.renameSync(tmp, PRICE_CACHE_PATH);
+    } catch (err) {
+      console.warn('[PriceCache] Save warning:', err.message);
+    }
+  }
+
+  function hydrateCatalogPricesFromCache() {
+    const keys = Object.keys(priceCache);
+    if (!keys.length) return { hydrated: 0, marked: 0 };
+    let hydrated = 0;
+    let marked = 0;
+    try {
+      const rows = db.prepare(`
+        SELECT id, title, description, price, image_url, drive_file_id, drive_price_scanned
+        FROM catalog_items
+        WHERE (drive_file_id IS NOT NULL AND drive_file_id != '') OR image_url LIKE '/catalog-photos/%'
+      `).all();
+      const updFull = db.prepare(`
+        UPDATE catalog_items
+        SET price = ?, title = ?, description = ?, drive_price_scanned = 1
+        WHERE id = ?
+      `);
+      const updMark = db.prepare('UPDATE catalog_items SET drive_price_scanned = 1 WHERE id = ?');
+      for (const row of rows) {
+        const k = priceCacheKey(row);
+        if (!k || !priceCache[k]) continue;
+        const c = priceCache[k];
+        const curPrice = Number(row.price || 0);
+        const cachedPrice = Number(c.price || 0);
+        const nextPrice = curPrice > 0 ? curPrice : (cachedPrice > 0 ? cachedPrice : 0);
+        const needsTitle = /^whatsapp\s+image|^img[_-]|^\d+$/i.test(String(row.title || '').trim());
+        const nextTitle = (needsTitle && c.title && String(c.title).trim().length >= 3) ? String(c.title).trim() : row.title;
+        if (nextPrice !== curPrice || nextTitle !== row.title) {
+          const baseDesc = String(row.description || '').replace(/\s*·\s*Precio de tienda:\s*\$[0-9,]+(\.\d+)?\s*MXN/gi, '').trim();
+          const nextDesc = nextPrice > 0
+            ? `${baseDesc} · Precio de tienda: $${nextPrice.toLocaleString('es-MX')} MXN`
+            : baseDesc;
+          updFull.run(nextPrice, nextTitle, nextDesc, row.id);
+          hydrated += 1;
+        } else if (!Number(row.drive_price_scanned || 0)) {
+          updMark.run(row.id);
+          marked += 1;
+        }
+      }
+    } catch (err) {
+      console.warn('[PriceCache] Hydrate warning:', err.message);
+    }
+    return { hydrated, marked };
+  }
+
+  loadPriceCache();
+  hydrateCatalogPricesFromCache();
+  setTimeout(() => { hydrateCatalogPricesFromCache(); }, 6000);
+
   let syncInProgress = false;
   // Small in-memory image cache (max 50 entries, 10 min TTL)
   const imageCache = new Map();
@@ -387,6 +483,7 @@ module.exports = function registerDriveCatalogSync(app, deps) {
             archived += 1;
           }
         }
+        hydrateCatalogPricesFromCache();
       }
 
       const summary = {
@@ -736,7 +833,7 @@ module.exports = function registerDriveCatalogSync(app, deps) {
 
   // 6. Automatic Gemini Vision Price Reader (reads printed "$1,900" tags right off Drive & local catalog photos!)
   let priceScanRunning = false;
-  async function extractPricesFromDrivePhotos(limit = 20) {
+  async function extractPricesFromDrivePhotos(limit = 20, concurrency = 3) {
     if (priceScanRunning) return { ok: true, skipped: true, reason: 'already_running' };
     const auth = typeof getGoogleAuthClient === 'function' ? getGoogleAuthClient() : null;
     const apiKey = process.env.VISION_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
@@ -745,14 +842,19 @@ module.exports = function registerDriveCatalogSync(app, deps) {
     }
 
     priceScanRunning = true;
-    const maxBatch = Math.min(40, Math.max(1, Number(limit) || 20));
+    const startedMs = Date.now();
+    const maxBatch = Math.min(60, Math.max(1, Number(limit) || 20));
+    const maxWorkers = Math.min(5, Math.max(1, Number(concurrency) || 3));
     let scanned = 0;
     let priced = 0;
     let renamed = 0;
     let failed = 0;
     let lastError = '';
+    let cacheDirty = false;
+    let rateLimited = false;
 
     try {
+      hydrateCatalogPricesFromCache();
       const drive = auth ? google.drive({ version: 'v3', auth }) : null;
       const rows = db.prepare(`
         SELECT id, title, category, description, price, image_url, drive_file_id, drive_folder_name
@@ -775,8 +877,9 @@ module.exports = function registerDriveCatalogSync(app, deps) {
       `);
       const markScanned = db.prepare('UPDATE catalog_items SET drive_price_scanned = 1 WHERE id = ?');
 
-      for (const row of rows) {
+      async function processRow(row) {
         scanned += 1;
+        const cKey = priceCacheKey(row);
         try {
           let buf = null;
           let mime = 'image/jpeg';
@@ -792,12 +895,13 @@ module.exports = function registerDriveCatalogSync(app, deps) {
             const fullPath = path.join(__dirname, 'public', rel);
             if (!fullPath.startsWith(path.join(__dirname, 'public', 'catalog-photos')) || !fs.existsSync(fullPath)) {
               markScanned.run(row.id);
-              continue;
+              if (cKey) { priceCache[cKey] = { price: 0, title: '', updatedAt: new Date().toISOString() }; cacheDirty = true; }
+              return;
             }
             buf = fs.readFileSync(fullPath);
             mime = /\.png$/i.test(fullPath) ? 'image/png' : (/\.webp$/i.test(fullPath) ? 'image/webp' : 'image/jpeg');
           } else {
-            continue;
+            return;
           }
           const needsTitle = /^whatsapp\s+image|^img[_-]|^\d+$/i.test(String(row.title || '').trim());
 
@@ -818,14 +922,15 @@ Reglas:
             modelChain: ['gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'],
             responseMimeType: 'application/json',
             timeoutMs: 14000,
-            totalTimeoutMs: 24000
+            totalTimeoutMs: 22000
           });
 
           const parsed = aiRes.ok ? (aiRes.json || aiClient.tryParseJson(aiRes.text || '')) : null;
           if (!aiRes.ok || !parsed || typeof parsed !== 'object') {
             failed += 1;
             lastError = String(aiRes.error || 'Respuesta OCR inválida').slice(0, 200);
-            continue;
+            if (/429|quota|rate|resource_exhausted/i.test(lastError)) rateLimited = true;
+            return;
           }
 
           const foundPrice = Number(parsed.price_mxn) >= 50 && Number(parsed.price_mxn) <= 250000
@@ -834,13 +939,23 @@ Reglas:
           const newTitle = needsTitle && parsed?.short_title && String(parsed.short_title).trim().length >= 3
             ? String(parsed.short_title).trim()
             : row.title;
+          const nowIso = new Date().toISOString();
+
+          if (cKey) {
+            priceCache[cKey] = {
+              price: foundPrice,
+              title: newTitle !== row.title ? newTitle : '',
+              updatedAt: nowIso
+            };
+            cacheDirty = true;
+          }
 
           if (foundPrice > 0 || newTitle !== row.title) {
             const baseDesc = String(row.description || '').replace(/\s*·\s*Precio de tienda:\s*\$[0-9,]+(\.\d+)?\s*MXN/gi, '').trim();
             const nextDesc = foundPrice > 0
               ? `${baseDesc} · Precio de tienda: $${foundPrice.toLocaleString('es-MX')} MXN`
               : baseDesc;
-            updStmt.run(foundPrice, newTitle, nextDesc, new Date().toISOString(), row.id);
+            updStmt.run(foundPrice, newTitle, nextDesc, nowIso, row.id);
             if (foundPrice > 0) priced += 1;
             if (newTitle !== row.title) renamed += 1;
           } else {
@@ -849,9 +964,22 @@ Reglas:
         } catch (err) {
           failed += 1;
           lastError = String(err.message || err).slice(0, 200);
+          if (/429|quota|rate|resource_exhausted/i.test(lastError)) rateLimited = true;
           // Leave drive_price_scanned = 0 so next run retries transient network issues
         }
       }
+
+      let cursor = 0;
+      const workerCount = Math.min(maxWorkers, rows.length || 1);
+      await Promise.all(Array.from({ length: workerCount }, async () => {
+        while (cursor < rows.length) {
+          const idx = cursor++;
+          await processRow(rows[idx]);
+          if (rateLimited) await new Promise((r) => setTimeout(r, 1200));
+        }
+      }));
+
+      if (cacheDirty) savePriceCache();
 
       const remaining = db.prepare(`
         SELECT COUNT(*) AS cnt FROM catalog_items
@@ -860,15 +988,74 @@ Reglas:
           AND (price IS NULL OR price <= 0) AND (drive_price_scanned IS NULL OR drive_price_scanned = 0)
       `).get()?.cnt || 0;
 
-      return { ok: true, scanned, priced, renamed, failed, lastError, remaining };
+      return {
+        ok: true,
+        scanned,
+        priced,
+        renamed,
+        failed,
+        rateLimited,
+        lastError,
+        remaining,
+        cacheCount: Object.keys(priceCache).length,
+        elapsedMs: Date.now() - startedMs
+      };
     } finally {
       priceScanRunning = false;
     }
   }
 
+  // Export persistent price cache (merged with SQLite scanned/priced items) so it can be committed to Git
+  app.get('/api/catalog/price-cache', requireAuth, requireAnyPermission('editarCatalogoFotos', 'panelAdministracion', 'verModoDueno'), (_req, res) => {
+    const merged = { ...priceCache };
+    try {
+      const rows = db.prepare(`
+        SELECT title, price, image_url, drive_file_id, drive_price_scanned, updated_at
+        FROM catalog_items
+        WHERE ((drive_file_id IS NOT NULL AND drive_file_id != '') OR image_url LIKE '/catalog-photos/%')
+          AND (price > 0 OR drive_price_scanned = 1)
+      `).all();
+      for (const row of rows) {
+        const k = priceCacheKey(row);
+        if (!k) continue;
+        const p = Number(row.price || 0);
+        const existing = merged[k];
+        if (!existing || (p > 0 && Number(existing.price || 0) <= 0)) {
+          merged[k] = {
+            price: p,
+            title: existing?.title || (/^whatsapp\s+image|^img[_-]|^\d+$/i.test(String(row.title || '').trim()) ? '' : ''),
+            updatedAt: row.updated_at || new Date().toISOString()
+          };
+        }
+      }
+    } catch (_) {}
+    const stats = db.prepare(`
+      SELECT
+        COUNT(*) AS totalEligible,
+        SUM(CASE WHEN price > 0 THEN 1 ELSE 0 END) AS pricedCount,
+        SUM(CASE WHEN (price IS NULL OR price <= 0) AND (drive_price_scanned IS NULL OR drive_price_scanned = 0) THEN 1 ELSE 0 END) AS remaining
+      FROM catalog_items
+      WHERE folder_status = 'Disponible'
+        AND ((drive_file_id IS NOT NULL AND drive_file_id != '') OR image_url LIKE '/catalog-photos/%')
+    `).get() || {};
+    const keys = Object.keys(merged).sort();
+    const entries = {};
+    for (const k of keys) entries[k] = merged[k];
+    res.json({
+      ok: true,
+      updatedAt: new Date().toISOString(),
+      totalEligible: Number(stats.totalEligible || 0),
+      totalCached: keys.length,
+      pricedCount: Number(stats.pricedCount || 0),
+      remaining: Number(stats.remaining || 0),
+      entries
+    });
+  });
+
   app.post('/api/catalog/extract-drive-prices', requireAuth, requireAnyPermission('editarCatalogoFotos', 'panelAdministracion', 'verModoDueno'), async (req, res) => {
     const limit = Number(req.body?.limit || req.query?.limit || 20);
-    const result = await extractPricesFromDrivePhotos(limit);
+    const concurrency = Number(req.body?.concurrency || req.query?.concurrency || 3);
+    const result = await extractPricesFromDrivePhotos(limit, concurrency);
     res.status(result.ok ? 200 : 500).json(result);
   });
 
@@ -877,10 +1064,10 @@ Reglas:
   async function syncAndExtractPrices(trigger = 'manual') {
     const res = await origSync(trigger);
     if (res && res.ok && !res.skipped) {
-      setTimeout(() => { extractPricesFromDrivePhotos(15).catch(() => {}); }, 2000);
+      setTimeout(() => { extractPricesFromDrivePhotos(15, 2).catch(() => {}); }, 2000);
     }
     return res;
   }
 
-  return { syncCatalogFromGoogleDrive: syncAndExtractPrices, extractPricesFromDrivePhotos };
+  return { syncCatalogFromGoogleDrive: syncAndExtractPrices, extractPricesFromDrivePhotos, hydrateCatalogPricesFromCache };
 };

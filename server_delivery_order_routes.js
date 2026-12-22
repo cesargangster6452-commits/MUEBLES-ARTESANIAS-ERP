@@ -25,7 +25,7 @@ const STORES_CONFIG = {
     unitName: 'Sucursal',
     matchKeys: ['xicohtencatl', 'xicohténcatl', '710', '701', '241 417 91 75', '2414179175', '241 132 62 13', '2411326213', 'adgsucursal.apizaco'],
     headerTitle: 'ORDEN DE ENTREGA - A.D.G. MUEBLES SUCURSAL',
-    address: 'Calle Xicohténcatl No. 710, Col. Centro, Apizaco, Tlaxcala',
+    address: 'Calle Xicohténcatl No. 701, Col. Centro, Apizaco, Tlaxcala',
     contact: 'Tel. 241 417 91 75 | Cel. 241 132 62 13 | adgsucursal.apizaco@gmail.com',
     getCalendarId: () => process.env.GOOGLE_CALENDAR_ID_SUCURSAL || process.env.GOOGLE_CALENDAR_ID || '86059b120c4bbee0311d311978d97e1223006752611b4b23d696f09e234c618d@group.calendar.google.com'
   }
@@ -239,7 +239,7 @@ async function parseSalesNoteImage(imageBuffer, mimeType, opts = {}) {
 
   const prompt = `
 Analiza esta nota de venta de A.D.G. Muebles.
-1. Identifica si es MATRIZ (Av. Juárez 302 / Tel 241 417 93 50 / Cel 241 124 98 36 / adgmuebles.apizaco) o SUCURSAL (Calle Xicohténcatl 710 / Tel 241 417 91 75 / Cel 241 132 62 13 / adgsucursal.apizaco).
+1. Identifica si es MATRIZ (Av. Juárez 302 / Tel 241 417 93 50 / Cel 241 124 98 36 / adgmuebles.apizaco) o SUCURSAL (Calle Xicohténcatl 701 / Tel 241 417 91 75 / Cel 241 132 62 13 / adgsucursal.apizaco).
 2. Extrae folio, fechas (order_date y delivery_date en formato YYYY-MM-DD), vendedora, cliente, teléfonos, dirección completa, artículos (cantidad, ubicación UBI, nombre/descripción, medidas L/A/F, observaciones, flete, piso de maniobra, precio unitario e importe final) y totales (subtotal_items, discount_note, freight_total, grand_total, deposit_paid, balance_due).
 3. NUNCA incluyas nombres de proveedores internos externos a ADG Muebles (jamás menciones Muebles San Francisco, Taller MSF ni Navisa).
 4. Si un dato manuscrito no es legible, usa "Por confirmar".
