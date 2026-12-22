@@ -5842,6 +5842,12 @@ if (fs.existsSync(auditRoutesPath)) {
   require('./server_audit_routes')(app, sharedDeps);
 }
 
+// Centro diario de Precios de Tienda, Catálogos de Salas (PDF) e Inventarios Bodega/MSF (Solo Admin)
+const referenceDocsPath = path.join(__dirname, 'server_reference_docs.js');
+if (fs.existsSync(referenceDocsPath)) {
+  require('./server_reference_docs')(app, sharedDeps);
+}
+
 // Sincronización en vivo Google Drive <-> Catálogo Público (solo carpetas compartidas designadas)
 let driveCatalogSync = null;
 const driveCatalogSyncPath = path.join(__dirname, 'server_drive_catalog_sync.js');

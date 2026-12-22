@@ -528,6 +528,10 @@
             <i data-lucide="boxes" class="w-4 h-4"></i>
             <span>3. Inventario y Caja</span>
           </button>
+          <button type="button" data-tab="docs" class="tab-btn text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
+            <i data-lucide="book-marked" class="w-4 h-4"></i>
+            <span id="docs-tab-label">📚 Precios y Salas</span>
+          </button>
           <button type="button" data-tab="reports" class="tab-btn text-stone-600 hover:text-stone-900 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap">
             <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
             <span>4. Reportes</span>
@@ -1864,6 +1868,10 @@
 
     <section id="view-inbox" class="hidden space-y-6">
       <div id="admin-inbox-root"></div>
+    </section>
+
+    <section id="view-docs" class="hidden space-y-6">
+      <div id="reference-docs-root"></div>
     </section>
 
     <section id="view-reports" class="hidden space-y-6">
@@ -3856,6 +3864,7 @@
 
       function canAccessTab(user, tabId) {
         if (!user) return false;
+        if (tabId === 'docs') return true;
         if (tabId === 'inventory') {
           return verificarAccesoChofer(user, 'verInventarioAmbasTiendas') || verificarAccesoChofer(user, 'gestionarCaja');
         }
@@ -3866,6 +3875,8 @@
       function applyUserPermissions() {
         if (!currentUser) return;
         const isAdminOnly = currentUser.rol === 'ADMIN' || currentUser.rol === 'DESARROLLADOR' || verificarAccesoChofer(currentUser, 'verModoDueno');
+        const docsLabel = document.getElementById('docs-tab-label');
+        if (docsLabel) docsLabel.textContent = isAdminOnly ? '📚 Precios y Bodegas' : '📚 Precios y Salas';
         const isDriver = currentUser.rol === 'CHOFER_LOGISTICA';
         const isCapturaOnly = currentUser.rol === 'CAPTURA_AGENDA';
         const canManageUsers = verificarAccesoChofer(currentUser, 'gestionarUsuarios');
@@ -4013,6 +4024,7 @@
           captura: 'view-captura',
           calendar: 'view-calendar',
           inventory: 'view-inventory',
+          docs: 'view-docs',
           reports: 'view-reports',
           audit: 'view-audit',
           inbox: 'view-inbox',
@@ -4035,6 +4047,7 @@
         if (tabId === 'captura') renderCapturaModule();
         if (tabId === 'calendar') renderCalendarModule();
         if (tabId === 'inventory') renderInventoryAndCash();
+        if (tabId === 'docs' && window.loadReferenceDocs) window.loadReferenceDocs();
         if (tabId === 'reports') renderReportsModule();
         if (tabId === 'audit' && window.renderAuditModule) window.renderAuditModule();
         if (tabId === 'inbox' && window.renderAdminInboxModule) window.renderAdminInboxModule();
@@ -8686,6 +8699,7 @@ Muebles & Artesanías`
   <script src="role_profiles.js"></script>
   <script src="catalog_ai_addon.js"></script>
   <script src="audit_reconciliation.js?v=2.2"></script>
+  <script src="reference_docs.js?v=1.0"></script>
   <script>
     (function wireStudioMarketingCopy() {
       const btn = document.getElementById('btn-studio-gen-copy');
