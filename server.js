@@ -820,13 +820,24 @@ async function uploadToGoogleDrive(filePath, fileName, mimeType, unit, toApartad
   }
 }
 
-const UNIFIED_GOOGLE_CALENDAR_ID = (
-  process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG.trim())
+const LIVE_CALENDAR_ID_MATRIZ = (process.env.GOOGLE_CALENDAR_ID_MATRIZ && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_MATRIZ.trim()))
+  ? process.env.GOOGLE_CALENDAR_ID_MATRIZ.trim()
+  : '9bd488c956952968aa180c1895cb7f52a3eae2d2d1820986df4e5c40e19a123b@group.calendar.google.com';
+const LIVE_CALENDAR_ID_SUCURSAL = (process.env.GOOGLE_CALENDAR_ID_SUCURSAL && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_SUCURSAL.trim()))
+  ? process.env.GOOGLE_CALENDAR_ID_SUCURSAL.trim()
+  : '86059b120c4bbee0311d311978d97e1223006752611b4b23d696f09e234c618d@group.calendar.google.com';
+
+function resolveTargetCalendarId(unit = 'Sucursal') {
+  const explicitUnified = (process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG.trim()))
     ? process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG.trim()
-    : (process.env.GOOGLE_CALENDAR_ID && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID.trim())
-        ? process.env.GOOGLE_CALENDAR_ID.trim()
-        : 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com')
-);
+    : ((process.env.GOOGLE_CALENDAR_ID && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID.trim()))
+      ? process.env.GOOGLE_CALENDAR_ID.trim()
+      : '');
+  if (explicitUnified) return explicitUnified;
+  return String(unit || '').toLowerCase().includes('matriz') ? LIVE_CALENDAR_ID_MATRIZ : LIVE_CALENDAR_ID_SUCURSAL;
+}
+
+const UNIFIED_GOOGLE_CALENDAR_ID = resolveTargetCalendarId('Sucursal');
 const UNIFIED_GOOGLE_CALENDAR_ICS_URL = (
   process.env.GOOGLE_CALENDAR_ICS_URL && /^https?:\/\//i.test(process.env.GOOGLE_CALENDAR_ICS_URL.trim())
     ? process.env.GOOGLE_CALENDAR_ICS_URL.trim()
@@ -1034,29 +1045,37 @@ async function fetchEventsFromGoogleCalendarApi() {
   }
   const calendar = google.calendar({ version: 'v3', auth: googleAuthClient });
   const timeMin = new Date(Date.now() - 180 * 86400000).toISOString();
-  const resp = await calendar.events.list({
-    calendarId: UNIFIED_GOOGLE_CALENDAR_ID,
-    singleEvents: true,
-    orderBy: 'startTime',
-    maxResults: 250,
-    timeMin
-  }, { timeout: 10000 });
-  const items = Array.isArray(resp.data?.items) ? resp.data.items : [];
-  return items
-    .filter((it) => String(it.status || '').toLowerCase() !== 'cancelled')
-    .map((it) => {
-      const startDate = it.start?.date
-        || (it.start?.dateTime ? getTlaxcalaDateStr(new Date(it.start.dateTime)) : '');
-      if (!startDate) return null;
-      return normalizeExternalCalendarEvent({
-        uid: it.id || it.iCalUID || `${startDate}-${it.summary || 'evento'}`,
-        date: startDate,
-        summary: it.summary || 'Evento Google Calendar',
-        description: it.description || '',
-        location: it.location || ''
-      });
-    })
-    .filter(Boolean);
+  const targets = [...new Set([LIVE_CALENDAR_ID_SUCURSAL, LIVE_CALENDAR_ID_MATRIZ].filter(Boolean))];
+  const merged = [];
+  for (const calId of targets) {
+    try {
+      const resp = await calendar.events.list({
+        calendarId: calId,
+        singleEvents: true,
+        orderBy: 'startTime',
+        maxResults: 250,
+        timeMin
+      }, { timeout: 10000 });
+      const items = Array.isArray(resp.data?.items) ? resp.data.items : [];
+      for (const it of items) {
+        if (String(it.status || '').toLowerCase() === 'cancelled') continue;
+        const startDate = it.start?.date
+          || (it.start?.dateTime ? getTlaxcalaDateStr(new Date(it.start.dateTime)) : '');
+        if (!startDate) continue;
+        const unitHint = calId === LIVE_CALENDAR_ID_MATRIZ ? '[Matriz] ' : '[Sucursal] ';
+        merged.push(normalizeExternalCalendarEvent({
+          uid: it.id || it.iCalUID || `${startDate}-${it.summary || 'evento'}`,
+          date: startDate,
+          summary: String(it.summary || 'Evento Google Calendar').startsWith('[') ? it.summary : `${unitHint}${it.summary || 'Evento Google Calendar'}`,
+          description: it.description || '',
+          location: it.location || ''
+        }));
+      }
+    } catch (e) {
+      console.warn('[Google Calendar] Warning reading calendar', calId, e.message);
+    }
+  }
+  return merged;
 }
 
 async function syncFromUnifiedGoogleCalendarIcs() {
@@ -1132,7 +1151,7 @@ async function syncFromUnifiedGoogleCalendarIcs() {
 }
 
 async function syncEventToGoogleCalendar(ev) {
-  const calendarId = UNIFIED_GOOGLE_CALENDAR_ID;
+  const calendarId = resolveTargetCalendarId(ev.unit);
 
   if (ev.gcal_event_id) {
     return { synced: true, alreadySynced: true, eventId: ev.gcal_event_id, calendarId };
@@ -4231,9 +4250,13 @@ CRITICAL RULES:
     });
 
     if (!genRes.ok || !genRes.imageBase64) {
-      return res.status(502).json({
+      const rawErr = String(genRes.error || '');
+      const isQuota = /429|quota|billing/i.test(rawErr);
+      return res.status(isQuota ? 402 : 502).json({
         ok: false,
-        error: genRes.error || 'El modelo de imagen IA no devolvió fotografía en este intento. Intenta de nuevo en unos segundos.'
+        error: isQuota
+          ? 'Tu llave de Gemini en Render está en plan gratuito (límite 0 para generación de imágenes IA). Activa la facturación en Google AI Studio para usar "Escena Luxury IA". El editor de fondo blanco, texto, medidas, precio y subida a Drive siguen funcionando normal.'
+          : (rawErr || 'El modelo de imagen IA no devolvió fotografía en este intento. Intenta de nuevo en unos segundos.')
       });
     }
 

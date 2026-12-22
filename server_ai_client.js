@@ -28,7 +28,7 @@ const IMAGE_MODEL_CHAIN = [
   'gemini-nano-banana-2.1',
   'gemini-3.1-flash-lite-image',
   'gemini-2.5-flash-image',
-  'gemini-2.0-flash-exp-image-generation'
+  'gemini-3.1-flash-image'
 ];
 
 const RETRYABLE_HTTP_STATUSES = new Set([400, 404, 429, 500, 502, 503, 504]);
@@ -462,8 +462,8 @@ async function callGeminiImageEdit(options = {}) {
       error: res.ok ? `Model ${model} returned no image data` : (res.error || `Model ${model} failed`)
     };
 
-    // Stop immediately only on authentication/permission failure (401/403)
-    if (res.error && /^HTTP (?:401|403)\b/.test(res.error)) {
+    // Stop immediately on authentication/permission failure (401/403) or account-wide quota/billing exhaustion (429)
+    if (res.error && (/^HTTP (?:401|403)\b/.test(res.error) || (/^HTTP 429\b/.test(res.error) && /quota|billing/i.test(res.error)))) {
       return lastResult;
     }
   }

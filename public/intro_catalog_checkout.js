@@ -980,12 +980,19 @@
     document.getElementById('lb-step-badge').textContent = '¡Pedido Registrado con Éxito!';
     document.getElementById('lb-header-title').textContent = `Folio ${data.orderId}`;
 
+    const gcalArr = Array.isArray(data.gcalResults) ? data.gcalResults : [];
+    const gcalOk = gcalArr.length > 0 && gcalArr.some((g) => g && g.synced);
+    const gcalErr = gcalArr.find((g) => g && g.error)?.error || '';
+    const gcalText = gcalOk
+      ? 'Agendado ✓'
+      : (gcalErr ? `Pendiente (${gcalErr.slice(0, 60)})` : 'Registrado en Calendario ERP');
+
     const internalStatus = isClientCatalogMode
       ? ''
       : `
         <p>🔔 <strong>Alerta a empleados:</strong> Enviada (${data.pushSent || 0} push)</p>
         <p>📧 <strong>Correo a tienda:</strong> ${esc(data.emailStatus || 'registrado')}</p>
-        <p>📅 <strong>Google Calendar (${esc(data.storeUnit)}):</strong> Agendado ✓</p>
+        <p>📅 <strong>Google Calendar (${esc(data.storeUnit)}):</strong> ${esc(gcalText)}</p>
       `;
 
     document.getElementById('lb-body').innerHTML = `

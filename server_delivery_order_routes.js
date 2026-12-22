@@ -18,7 +18,7 @@ const STORES_CONFIG = {
     headerTitle: 'ORDEN DE ENTREGA - A.D.G. MUEBLES MATRIZ',
     address: '',
     contact: '',
-    getCalendarId: () => process.env.GOOGLE_CALENDAR_ID || 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com'
+    getCalendarId: () => process.env.GOOGLE_CALENDAR_ID_MATRIZ || process.env.GOOGLE_CALENDAR_ID || '9bd488c956952968aa180c1895cb7f52a3eae2d2d1820986df4e5c40e19a123b@group.calendar.google.com'
   },
   SUCURSAL: {
     id: 'SUCURSAL',
@@ -27,7 +27,7 @@ const STORES_CONFIG = {
     headerTitle: 'ORDEN DE ENTREGA - A.D.G. MUEBLES SUCURSAL',
     address: 'Calle Xicohténcatl No. 710, Col. Centro, Apizaco, Tlaxcala',
     contact: 'Tel. 241 417 91 75 | Cel. 241 132 62 13 | adgsucursal.apizaco@gmail.com',
-    getCalendarId: () => process.env.GOOGLE_CALENDAR_ID || 'a999b816f7d581dfc64fde33c5afb3374c2f0420d1fc8c21ecf8ec32f8965ea7@group.calendar.google.com'
+    getCalendarId: () => process.env.GOOGLE_CALENDAR_ID_SUCURSAL || process.env.GOOGLE_CALENDAR_ID || '86059b120c4bbee0311d311978d97e1223006752611b4b23d696f09e234c618d@group.calendar.google.com'
   }
 };
 
