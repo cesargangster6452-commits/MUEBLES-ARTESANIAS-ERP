@@ -567,7 +567,7 @@ module.exports = function registerAuditRoutes(app, deps) {
         'adgsucursal.apizaco@gmail.com',
         'Sucursal Apizaco',
         '',
-        'APARTADO, VENTA, LIQUIDADO, NOTA, PEDIDO, SAN FRANCISCO, CORTE',
+        '',
         'jpg, jpeg, png, xlsx, pdf',
         0,
         now,
@@ -879,19 +879,34 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
     return '';
   }
 
+  const recentWebhookPings = [];
+  function recordWebhookPing(entry) {
+    recentWebhookPings.unshift({ at: new Date().toISOString(), ...entry });
+    if (recentWebhookPings.length > 25) recentWebhookPings.length = 25;
+    console.log('[Gmail Webhook]', JSON.stringify(entry));
+  }
+
   // Automated Gmail Apps Script / External OCR webhook ingestion endpoint (Multi-Account + Filtering)
   app.post('/api/audit/ingest-webhook', async (req, res) => {
+    const b = req.body || {};
+    const accountEmail = String(b.account_email || 'mueblesadgoficial@gmail.com').trim().toLowerCase();
+    const subjectLog = String(b.email_subject || '').trim().slice(0, 120);
+    const senderLog = String(b.sender_email || '').trim().slice(0, 100);
     try {
       const configuredSecret = resolveSyncSecret();
-      const providedSecret = String(req.headers['x-adg-sync-secret'] || req.body?.secret || '').trim();
+      const providedSecret = String(req.headers['x-adg-sync-secret'] || b.secret || '').trim();
       if (!configuredSecret || providedSecret !== configuredSecret) {
+        recordWebhookPing({ account_email: accountEmail, sender_email: senderLog, subject: subjectLog, status: 401, outcome: 'unauthorized', reason: 'Secret inválido o faltante' });
         return res.status(401).json({ ok: false, error: 'Webhook no autorizado (configura ADG_SYNC_SECRET).' });
       }
-      const b = req.body || {};
-      const accountEmail = String(b.account_email || 'mueblesadgoficial@gmail.com').trim().toLowerCase();
+      if (b.test_ping) {
+        recordWebhookPing({ account_email: accountEmail, sender_email: senderLog, subject: 'TEST PING', status: 200, outcome: 'test_ok', reason: 'Conexión y clave verificadas' });
+        return res.json({ ok: true, test: true, account_email: accountEmail, message: 'Conexión exitosa con ERP ADG.' });
+      }
       const accountRow = db.prepare('SELECT * FROM admin_gmail_accounts WHERE LOWER(email) = ?').get(accountEmail);
       const filterCheck = evaluateAccountFilter(accountRow, b);
       if (!filterCheck.allowed) {
+        recordWebhookPing({ account_email: accountEmail, sender_email: senderLog, subject: subjectLog, status: 200, outcome: 'skipped', reason: filterCheck.reason });
         return res.json({ ok: true, skipped: true, account_email: accountEmail, reason: filterCheck.reason });
       }
       const accountLabel = String(b.account_label || accountRow?.label || accountEmail).trim();
@@ -957,36 +972,56 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
         );
       }
 
-      // Also save directly into Admin Email Inbox tab (📬 Correo / Inbox) tagged with account_email
+      // Also save directly into Admin Email Inbox tab (📬 Correo / Inbox) tagged with account_email (deduplicated)
       const emailId = `EML-${Date.now().toString().slice(-7)}-${Math.random().toString(36).slice(2, 5)}`;
+      let duplicateEmail = false;
       try {
-        db.prepare(`
-          INSERT INTO admin_email_inbox (
-            id, account_email, account_label, sender_name, sender_email, subject, body_preview, received_at,
-            status_tag, nota, photo_url, drive_url, attachments_json, is_read, source, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'gmail_webhook', ?)
-        `).run(
-          emailId,
-          accountEmail,
-          accountLabel,
-          senderName,
-          senderEmail,
-          subject || `Nota ${nota}`,
-          String(ext.raw_text || reasonText || itemDesc).slice(0, 600),
-          receivedAt,
-          status,
-          nota,
-          savedPhotoUrl,
-          driveUrl,
-          JSON.stringify(attachmentNames),
-          nowIso
-        );
+        const dup = db.prepare(`
+          SELECT id FROM admin_email_inbox
+          WHERE LOWER(account_email) = ? AND LOWER(sender_email) = ? AND subject = ? AND received_at = ?
+          LIMIT 1
+        `).get(accountEmail, senderEmail.toLowerCase(), subject || `Nota ${nota}`, receivedAt);
+        if (dup) {
+          duplicateEmail = true;
+        } else {
+          db.prepare(`
+            INSERT INTO admin_email_inbox (
+              id, account_email, account_label, sender_name, sender_email, subject, body_preview, received_at,
+              status_tag, nota, photo_url, drive_url, attachments_json, is_read, source, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'gmail_webhook', ?)
+          `).run(
+            emailId,
+            accountEmail,
+            accountLabel,
+            senderName,
+            senderEmail,
+            subject || `Nota ${nota}`,
+            String(ext.raw_text || reasonText || itemDesc).slice(0, 600),
+            receivedAt,
+            status,
+            nota,
+            savedPhotoUrl,
+            driveUrl,
+            JSON.stringify(attachmentNames),
+            nowIso
+          );
+        }
       } catch (_) {}
+
+      recordWebhookPing({
+        account_email: accountEmail,
+        sender_email: senderLog,
+        subject: subjectLog,
+        status: 200,
+        outcome: duplicateEmail ? 'duplicate' : 'ingested',
+        reason: ocrMeta.error ? `Guardado (OCR aviso: ${String(ocrMeta.error).slice(0, 60)})` : (duplicateEmail ? 'Ya estaba en bandeja' : 'Guardado en Correo Admin')
+      });
 
       res.json({
         ok: true,
         id,
         email_id: emailId,
+        duplicate: duplicateEmail,
         account_email: accountEmail,
         account_label: accountLabel,
         nota,
@@ -996,6 +1031,7 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
         ocr_model: ocrMeta.model
       });
     } catch (err) {
+      recordWebhookPing({ account_email: accountEmail, sender_email: senderLog, subject: subjectLog, status: 500, outcome: 'error', reason: err.message });
       res.status(500).json({ ok: false, error: err.message });
     }
   });
@@ -1014,6 +1050,7 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
         totalCount: messages.length,
         syncSecretConfigured,
         webhookUrl: '/api/audit/ingest-webhook',
+        recentWebhookPings,
         accounts,
         messages
       });

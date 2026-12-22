@@ -698,7 +698,7 @@
     const keywords = String(acc.subject_keywords || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
     const exts = String(acc.allowed_extensions || 'jpg, jpeg, png, xlsx, pdf').split(/[,;\n]+/).map((s) => s.trim().replace(/^\./, '').toLowerCase()).filter(Boolean);
 
-    const queryParts = ['newer_than:7d', '-label:ADG_SYNCED'];
+    const queryParts = ['newer_than:14d', '-label:ADG_SYNCED'];
     if (senders.length === 1) queryParts.push(`from:${senders[0]}`);
     else if (senders.length > 1) queryParts.push(`(${senders.map((s) => `from:${s}`).join(' OR ')})`);
     if (keywords.length > 0) queryParts.push(`(${keywords.map((k) => `"${k.replace(/"/g, '')}"`).join(' OR ')})`);
@@ -710,8 +710,9 @@
  * Cuenta configurada: ${acc.email} (${acc.label})
  * Instrucciones:
  * 1. Abre https://script.google.com iniciado con ${acc.email}
- * 2. Pega este código y reemplaza ADG_SYNC_SECRET con la misma clave guardada en Render -> Environment.
- * 3. En Activadores (reloj) crea un activador por tiempo cada 5 minutos para syncIncomingAdgEmails.
+ * 2. Pega este código y reemplaza PON_AQUI_TU_ADG_SYNC_SECRET con tu clave ADG_SYNC_SECRET de Render -> Environment.
+ * 3. Ejecuta testWebhookPing() primero para verificar la conexión (revisa Registro de ejecución).
+ * 4. En Activadores (reloj) crea un activador por tiempo cada 5 minutos para syncIncomingAdgEmails.
  */
 const WEBHOOK_URL = '${origin}/api/audit/ingest-webhook';
 const SYNC_SECRET = 'PON_AQUI_TU_ADG_SYNC_SECRET';
@@ -720,9 +721,27 @@ const ACCOUNT_LABEL = '${String(acc.label || '').replace(/'/g, '')}';
 const ALLOWED_EXTENSIONS = ${JSON.stringify(exts)};
 const SEARCH_QUERY = '${searchQuery.replace(/'/g, "\\'")}';
 
+function testWebhookPing() {
+  if (!SYNC_SECRET || SYNC_SECRET === 'PON_AQUI_TU_ADG_SYNC_SECRET') {
+    throw new Error('Reemplaza PON_AQUI_TU_ADG_SYNC_SECRET con tu ADG_SYNC_SECRET real de Render.');
+  }
+  const resp = UrlFetchApp.fetch(WEBHOOK_URL, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'x-adg-sync-secret': SYNC_SECRET },
+    payload: JSON.stringify({ test_ping: true, account_email: ACCOUNT_EMAIL }),
+    muteHttpExceptions: true
+  });
+  Logger.log('TEST HTTP ' + resp.getResponseCode() + ': ' + resp.getContentText());
+}
+
 function syncIncomingAdgEmails() {
+  if (!SYNC_SECRET || SYNC_SECRET === 'PON_AQUI_TU_ADG_SYNC_SECRET') {
+    throw new Error('Reemplaza PON_AQUI_TU_ADG_SYNC_SECRET con tu ADG_SYNC_SECRET real de Render.');
+  }
   const label = GmailApp.getUserLabelByName('ADG_SYNCED') || GmailApp.createLabel('ADG_SYNCED');
-  const threads = GmailApp.search(SEARCH_QUERY, 0, 20);
+  const threads = GmailApp.search(SEARCH_QUERY, 0, 25);
+  Logger.log('Hilos encontrados para ' + ACCOUNT_EMAIL + ' (' + SEARCH_QUERY + '): ' + threads.length);
   threads.forEach(function (thread) {
     const msgs = thread.getMessages();
     let syncedAny = false;
@@ -758,7 +777,12 @@ function syncIncomingAdgEmails() {
         payload: JSON.stringify(payload),
         muteHttpExceptions: true
       });
-      if (resp.getResponseCode() >= 200 && resp.getResponseCode() < 300) {
+      const code = resp.getResponseCode();
+      const bodyTxt = resp.getContentText() || '';
+      Logger.log('[' + subject + '] HTTP ' + code + ': ' + bodyTxt.slice(0, 200));
+      let parsed = null;
+      try { parsed = JSON.parse(bodyTxt); } catch (e) {}
+      if (code >= 200 && code < 300 && parsed && parsed.ok && !parsed.skipped) {
         syncedAny = true;
       }
     });
@@ -968,6 +992,31 @@ function syncIncomingAdgEmails() {
         <!-- Account Switcher Bar -->
         <div class="flex flex-wrap items-center gap-2">
           ${accountTabsHtml}
+        </div>
+
+        <!-- Live Webhook Diagnostics (latest hits since last restart) -->
+        <div class="card p-3.5 text-xs space-y-1.5 border border-stone-200 bg-stone-50/70">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="font-bold text-stone-800">📡 Últimos intentos del webhook Gmail</span>
+            <span class="text-[11px] text-stone-500">Se muestra en vivo cada vez que Google Apps Script envía o prueba conexión</span>
+          </div>
+          ${(inboxData.recentWebhookPings && inboxData.recentWebhookPings.length > 0)
+            ? `<div class="space-y-1 max-h-36 overflow-y-auto">${inboxData.recentWebhookPings.slice(0, 6).map((p) => {
+                const badgeCls = p.outcome === 'ingested' || p.outcome === 'test_ok'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : (p.outcome === 'unauthorized' || p.outcome === 'error'
+                    ? 'bg-rose-100 text-rose-800'
+                    : 'bg-amber-100 text-amber-800');
+                return `<div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-white border border-stone-200">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-1.5 py-0.5 rounded font-bold text-[10px] ${badgeCls}">${esc(p.outcome)} (${p.status})</span>
+                    <span class="font-semibold text-stone-800">${esc(p.account_email || '')}</span>
+                    <span class="text-stone-500">${esc(p.subject || '')}</span>
+                  </div>
+                  <span class="text-[10px] text-stone-500">${esc(p.reason || '')}</span>
+                </div>`;
+              }).join('')}</div>`
+            : `<p class="text-[11px] text-stone-500">Aún no se recibe ningún intento desde el último reinicio. En <strong>script.google.com</strong> (iniciado con <code>adgsucursal.apizaco@gmail.com</code>), pega el script actualizado de <strong>⚙️ Cuentas y Filtros</strong>, pon tu <code>ADG_SYNC_SECRET</code> real y ejecuta <code>testWebhookPing()</code> para verlo aparecer aquí al instante.</p>`}
         </div>
 
         <!-- Collapsible Multi-Gmail Account & Filter Manager -->
