@@ -489,7 +489,15 @@ const STORE_WORKER_STRICT_PERMS = {
 
 const ADMINISTRADORA_PERMS = { ...STORE_WORKER_STRICT_PERMS };
 const VENDEDORA_PERMS = { ...STORE_WORKER_STRICT_PERMS };
-const DRIVER_PERMS = { ...STORE_WORKER_STRICT_PERMS };
+const DRIVER_PERMS = {
+  ...STORE_WORKER_STRICT_PERMS,
+  subirNotas: false,
+  gestionarCaja: false,
+  verCalendarioOperativo: true,
+  confirmarEntrega: true,
+  verRutaAsignadaGoogleMaps: true,
+  verDetalleCargaDimensiones: true
+};
 
 const CAPTURA_PERMS = {
   subirNotas: false,
