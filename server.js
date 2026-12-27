@@ -470,8 +470,8 @@ const STORE_WORKER_STRICT_PERMS = {
   reportarDesdeCatalogo: false,
   liberarApartado: false,
   verInventarioAmbasTiendas: false,
-  gestionarCaja: true, // 3. Saldo / Arqueo de Caja esperado (sin Inventario ni Reportes internos)
-  verCalendarioOperativo: true, // 2. Calendario / Agenda Digital
+  gestionarCaja: false, // OCR-only mode for staff today (re-enable when ready)
+  verCalendarioOperativo: false, // OCR-only mode for staff today (POST /api/movimientos & A4 orders still work via subirNotas)
   verRutaAsignadaGoogleMaps: false,
   confirmarEntrega: false,
   verDetalleCargaDimensiones: false,

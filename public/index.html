@@ -3866,7 +3866,7 @@
 
       function canAccessTab(user, tabId) {
         if (!user) return false;
-        if (tabId === 'docs') return user.rol !== 'CHOFER_LOGISTICA';
+        if (tabId === 'docs') return user.rol === 'ADMIN' || user.rol === 'DESARROLLADOR' || verificarAccesoChofer(user, 'verModoDueno');
         if (tabId === 'inventory') {
           return verificarAccesoChofer(user, 'verInventarioAmbasTiendas') || verificarAccesoChofer(user, 'gestionarCaja');
         }
@@ -3917,6 +3917,22 @@
         if (!canUseStudio) {
           document.getElementById('ocr-studio-panel')?.classList.add('hidden');
           document.getElementById('ocr-notes-panel')?.classList.remove('hidden');
+        }
+        // OCR-only streamlined experience for staff (vendedora / administradora)
+        const ocrAdv = document.getElementById('ocr-advanced-details');
+        if (ocrAdv) ocrAdv.classList.toggle('hidden', !isAdminOnly);
+        const ocrTitle = document.querySelector('#view-ocr h2');
+        if (ocrTitle) ocrTitle.textContent = isAdminOnly
+          ? 'Módulo 1 · Capturar Nota y Editar Fotos con IA de MACEYA'
+          : 'Capturar Nota (OCR)';
+        const ocrSub = document.querySelector('#view-ocr p.text-sm');
+        if (ocrSub) ocrSub.textContent = isAdminOnly
+          ? 'Digitaliza notas con verificación exacta contra LISTA DE PRECIOS ADG o edita y ambienta fotos de muebles/artesanías con IA para Drive.'
+          : 'Toma o sube la foto de la nota para leer datos, verificar precios y agendar en Agenda Digital.';
+        const ocrTabLabel = document.querySelector('[data-tab="ocr"] span');
+        if (ocrTabLabel) ocrTabLabel.textContent = isAdminOnly ? '1. Capturar Nota' : 'Capturar Nota (OCR)';
+        if (!isAdminOnly) {
+          document.getElementById('expiring-layaways-banner')?.classList.add('hidden');
         }
 
         // Module 3: Admin sees Inventory + Caja; non-admin store workers see ONLY Caja balance
