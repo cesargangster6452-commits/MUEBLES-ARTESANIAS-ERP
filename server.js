@@ -1062,6 +1062,7 @@ async function fetchEventsFromGoogleCalendarApi() {
     ? [explicitUnified]
     : [...new Set([LIVE_CALENDAR_ID_SUCURSAL, LIVE_CALENDAR_ID_MATRIZ].filter(Boolean))];
   const merged = [];
+  const readErrors = [];
   for (const calId of targets) {
     try {
       const resp = await calendar.events.list({
@@ -1087,8 +1088,12 @@ async function fetchEventsFromGoogleCalendarApi() {
         }));
       }
     } catch (e) {
+      readErrors.push(`${calId}: ${e.message}`);
       console.warn('[Google Calendar] Warning reading calendar', calId, e.message);
     }
+  }
+  if (targets.length > 0 && readErrors.length === targets.length) {
+    throw new Error(readErrors.join(' | '));
   }
   return merged;
 }
