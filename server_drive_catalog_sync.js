@@ -208,8 +208,15 @@ module.exports = function registerDriveCatalogSync(app, deps) {
         const nextPrice = curPrice > 0 ? curPrice : (cachedPrice > 0 ? cachedPrice : 0);
         const needsTitle = /^whatsapp\s+image|^img[_-]|^\d+$/i.test(String(row.title || '').trim());
         const nextTitle = (needsTitle && c.title && String(c.title).trim().length >= 3) ? String(c.title).trim() : row.title;
-        if (nextPrice !== curPrice || nextTitle !== row.title) {
-          const baseDesc = String(row.description || '').replace(/\s*·\s*Precio de tienda:\s*\$[0-9,]+(\.\d+)?\s*MXN/gi, '').trim();
+        const dims = String(c.dimensions || '').trim();
+        const rawDesc = String(row.description || '');
+        const hasDimsMismatch = Boolean(dims) && !rawDesc.includes(`Medidas: ${dims}`);
+        if (nextPrice !== curPrice || nextTitle !== row.title || hasDimsMismatch) {
+          let baseDesc = rawDesc
+            .replace(/\s*·\s*Medidas:\s*[^·]+/gi, '')
+            .replace(/\s*·\s*Precio de tienda:\s*\$[0-9,]+(\.\d+)?\s*MXN/gi, '')
+            .trim();
+          if (dims) baseDesc = `${baseDesc} · Medidas: ${dims}`;
           const nextDesc = nextPrice > 0
             ? `${baseDesc} · Precio de tienda: $${nextPrice.toLocaleString('es-MX')} MXN`
             : baseDesc;
@@ -942,9 +949,11 @@ Reglas:
           const nowIso = new Date().toISOString();
 
           if (cKey) {
+            const prev = priceCache[cKey] || {};
             priceCache[cKey] = {
+              ...prev,
               price: foundPrice,
-              title: newTitle !== row.title ? newTitle : '',
+              title: newTitle !== row.title ? newTitle : (prev.title || ''),
               updatedAt: nowIso
             };
             cacheDirty = true;
