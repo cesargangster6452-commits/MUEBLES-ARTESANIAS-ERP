@@ -489,7 +489,7 @@
               </select>
             </div>
             <p class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
-              <span>OCR · Agenda · Inventario · Catálogos</span>
+              <span id="header-subtitle-text">OCR · Agenda · Inventario · Catálogos</span>
               <span id="backend-status-pill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                 Conectando...
@@ -850,7 +850,7 @@
           <p class="text-sm text-stone-500">Digitaliza notas con verificación exacta contra LISTA DE PRECIOS ADG o edita y ambienta fotos de muebles/artesanías con IA para Drive.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex flex-wrap bg-slate-900/80 border border-white/15 p-1 rounded-xl gap-1">
+          <div id="ocr-mode-switcher-wrap" class="inline-flex flex-wrap bg-slate-900/80 border border-white/15 p-1 rounded-xl gap-1">
             <button type="button" id="btn-mode-ocr" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition">📄 Capturar Nota</button>
             <button type="button" id="btn-mode-studio" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition"><img id="maceya-btn-logo" src="" alt="MACEYA" class="hidden w-5 h-5 rounded object-contain bg-white/95 p-0.5 shrink-0" /><span id="maceya-btn-fallback-icon">🎨</span><span>Editar Fotos con IA de MACEYA</span></button>
             <button type="button" id="btn-mode-delivery-order" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">📋 Orden de Entrega A4 (PDF)</button>
@@ -1313,7 +1313,7 @@
           <div class="flex items-center justify-between pb-4 border-b border-stone-100">
             <div>
               <h3 class="text-base font-bold text-stone-900">Ficha de Confirmación (Editable)</h3>
-              <p class="text-xs text-stone-500">Verifica o ajusta los datos extraídos antes de impactar inventario, caja y calendario.</p>
+              <p id="ocr-confirm-subtitle" class="text-xs text-stone-500">Verifica o ajusta los datos extraídos antes de impactar inventario, caja y calendario.</p>
             </div>
             <button type="button" id="btn-clear-form" class="text-xs text-stone-500 hover:text-stone-800 px-2.5 py-1 rounded-lg border border-stone-200">
               Limpiar
@@ -1360,7 +1360,7 @@
                   <option value="Transferencia">Transferencia</option>
                 </select>
               </div>
-              <div>
+              <div id="f-drive-url-wrap">
                 <label for="f-drive-url" class="block text-xs font-semibold text-stone-700 mb-1">Respaldo Google Drive</label>
                 <input id="f-drive-url" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs font-mono text-stone-700 focus:outline-none focus:ring-2 focus:ring-amber-500" />
               </div>
@@ -1376,7 +1376,7 @@
                 <label for="f-client-phone" class="block text-xs font-semibold text-stone-700 mb-1">Teléfono Cliente (WhatsApp)</label>
                 <input id="f-client-phone" type="tel" placeholder="Ej. 2411234567" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
               </div>
-              <div>
+              <div id="f-deposit-wrap">
                 <label for="f-deposit" class="block text-xs font-semibold text-stone-700 mb-1">Anticipo / Abono ($ MXN)</label>
                 <input id="f-deposit" type="number" min="0" step="0.01" placeholder="0" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" />
               </div>
@@ -1399,7 +1399,7 @@
             <!-- Line Items Section -->
             <div class="space-y-2.5">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold text-stone-700 uppercase tracking-wider">Partidas / Conceptos (Segregación Obligatoria)</span>
+                <span id="ocr-items-heading" class="text-xs font-semibold text-stone-700 uppercase tracking-wider">Partidas / Conceptos (Segregación Obligatoria)</span>
                 <button type="button" id="btn-add-item" class="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 transition">
                   <i data-lucide="plus" class="w-3.5 h-3.5"></i> Añadir partida
                 </button>
@@ -1455,7 +1455,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-bold text-amber-200 flex items-center gap-1.5">
                   <i data-lucide="shield-check" class="w-4 h-4 text-amber-300"></i>
-                  Verificación Obligatoria de Costos vs. LISTA DE PRECIOS ADG (Drive)
+                  <span id="ocr-price-check-heading">Verificación Obligatoria de Costos vs. LISTA DE PRECIOS ADG (Drive)</span>
                 </span>
                 <button type="button" id="btn-verify-adg-prices" class="btn-secondary px-3 py-1 rounded-lg text-[11px] font-bold">
                   🔍 Verificar Precios Ahora
@@ -3899,7 +3899,7 @@
         });
 
         const m1UploadBtn = document.getElementById('btn-m1-upload-image');
-        if (m1UploadBtn) m1UploadBtn.classList.toggle('hidden', !verificarAccesoChofer(currentUser, 'subirNotas'));
+        if (m1UploadBtn) m1UploadBtn.classList.toggle('hidden', !isAdminOnly || !verificarAccesoChofer(currentUser, 'subirNotas'));
         const studioUploadBtn = document.getElementById('btn-studio-upload-image');
         if (studioUploadBtn) studioUploadBtn.classList.toggle('hidden', !isAdminOnly);
         const unitSwitcher = document.getElementById('global-unit-switcher');
@@ -3931,9 +3931,52 @@
           : 'Toma o sube la foto de la nota para leer datos, verificar precios y agendar en Agenda Digital.';
         const ocrTabLabel = document.querySelector('[data-tab="ocr"] span');
         if (ocrTabLabel) ocrTabLabel.textContent = isAdminOnly ? '1. Capturar Nota' : 'Capturar Nota (OCR)';
+        const headerSub = document.getElementById('header-subtitle-text');
+        if (headerSub) headerSub.textContent = isAdminOnly
+          ? 'OCR · Agenda · Inventario · Catálogos'
+          : 'Capturar Nota · Precios y Salas';
+        const modeWrap = document.getElementById('ocr-mode-switcher-wrap');
+        if (modeWrap) modeWrap.classList.toggle('hidden', !isAdminOnly);
+        const driveWrap = document.getElementById('f-drive-url-wrap');
+        if (driveWrap) driveWrap.classList.toggle('hidden', !isAdminOnly);
+        const confirmSub = document.getElementById('ocr-confirm-subtitle');
+        if (confirmSub) confirmSub.textContent = isAdminOnly
+          ? 'Verifica o ajusta los datos extraídos antes de impactar inventario, caja y calendario.'
+          : 'Revisa los datos y confirma para guardar en Agenda Digital.';
+        const itemsHeading = document.getElementById('ocr-items-heading');
+        if (itemsHeading) itemsHeading.textContent = isAdminOnly
+          ? 'Partidas / Conceptos (Segregación Obligatoria)'
+          : 'Artículos de la nota';
+        const priceHeading = document.getElementById('ocr-price-check-heading');
+        if (priceHeading) priceHeading.textContent = isAdminOnly
+          ? 'Verificación Obligatoria de Costos vs. LISTA DE PRECIOS ADG (Drive)'
+          : 'Comparación de precios';
+        const pdfBtn = document.getElementById('btn-generate-orden-entrega');
+        if (pdfBtn) pdfBtn.textContent = isAdminOnly ? '🖨️ Orden de Entrega ADG (Logo / PDF)' : '🖨️ Generar PDF';
+        const submitBtn = document.getElementById('btn-ocr-submit');
+        if (submitBtn) {
+          submitBtn.innerHTML = isAdminOnly
+            ? '<i data-lucide="check-circle-2" class="w-4 h-4 text-amber-400"></i> Confirmar y Agendar Movimiento'
+            : '<i data-lucide="check-circle-2" class="w-4 h-4 text-amber-400"></i> Guardar en Agenda';
+          if (window.lucide?.createIcons) window.lucide.createIcons();
+        }
+        const typeSel = document.getElementById('f-type');
+        if (typeSel) {
+          ['Entrada', 'Salida', 'Gasto'].forEach((val) => {
+            const opt = typeSel.querySelector(`option[value="${val}"]`);
+            if (opt) {
+              opt.hidden = !isAdminOnly;
+              opt.disabled = !isAdminOnly;
+            }
+          });
+          if (!isAdminOnly && !['Venta', 'Apartado'].includes(typeSel.value)) {
+            typeSel.value = 'Venta';
+          }
+        }
         if (!isAdminOnly) {
           document.getElementById('expiring-layaways-banner')?.classList.add('hidden');
         }
+        toggleDeliveryVisibility();
 
         // Module 3: Admin sees Inventory + Caja; non-admin store workers see ONLY Caja balance
         const cashCard = document.getElementById('cash-register-card');
@@ -4800,6 +4843,12 @@
         const delSec = document.getElementById('delivery-section');
         const delFields = document.getElementById('delivery-fields');
         const chk = document.getElementById('f-requires-delivery');
+        const isLayaway = mType === 'Apartado';
+        const isAdminRole = !!(currentUser && (currentUser.rol === 'ADMIN' || currentUser.rol === 'DESARROLLADOR' || verificarAccesoChofer(currentUser, 'verModoDueno')));
+        const layawayExtra = document.getElementById('ocr-layaway-extra');
+        const depositWrap = document.getElementById('f-deposit-wrap');
+        if (layawayExtra) layawayExtra.classList.toggle('hidden', !isAdminRole && !isLayaway);
+        if (depositWrap) depositWrap.classList.toggle('hidden', !isAdminRole && !isLayaway);
 
         if (mType === 'Venta' || mType === 'Apartado') {
           delSec.classList.remove('hidden');
