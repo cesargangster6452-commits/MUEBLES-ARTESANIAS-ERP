@@ -8813,7 +8813,7 @@ Muebles & Artesanías`
         const res = await fetch('/api/catalog/extract-drive-prices', {
           method: 'POST',
           headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}),
-          body: JSON.stringify({ limit: 30 })
+          body: JSON.stringify({ limit: 10, concurrency: 1 })
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));

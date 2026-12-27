@@ -1053,18 +1053,19 @@ Reglas:
   });
 
   app.post('/api/catalog/extract-drive-prices', requireAuth, requireAnyPermission('editarCatalogoFotos', 'panelAdministracion', 'verModoDueno'), async (req, res) => {
-    const limit = Number(req.body?.limit || req.query?.limit || 20);
-    const concurrency = Number(req.body?.concurrency || req.query?.concurrency || 3);
+    const limit = Number(req.body?.limit || req.query?.limit || 5);
+    const concurrency = Number(req.body?.concurrency || req.query?.concurrency || 1);
     const result = await extractPricesFromDrivePhotos(limit, concurrency);
     res.status(result.ok ? 200 : 500).json(result);
   });
 
-  // Trigger a gentle background price scan right after syncCatalogFromGoogleDrive succeeds
+  // Basic-quota mode: only auto-scan newly added Drive photos (max 5, sequential) so routine 10-min syncs never consume daily OCR quota
   const origSync = syncCatalogFromGoogleDrive;
   async function syncAndExtractPrices(trigger = 'manual') {
     const res = await origSync(trigger);
-    if (res && res.ok && !res.skipped) {
-      setTimeout(() => { extractPricesFromDrivePhotos(15, 2).catch(() => {}); }, 2000);
+    if (res && res.ok && !res.skipped && Number(res.created || 0) > 0 && !String(trigger).startsWith('boot')) {
+      const cap = Math.min(5, Number(res.created));
+      setTimeout(() => { extractPricesFromDrivePhotos(cap, 1).catch(() => {}); }, 2000);
     }
     return res;
   }
