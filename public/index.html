@@ -3866,7 +3866,7 @@
 
       function canAccessTab(user, tabId) {
         if (!user) return false;
-        if (tabId === 'docs') return user.rol === 'ADMIN' || user.rol === 'DESARROLLADOR' || verificarAccesoChofer(user, 'verModoDueno');
+        if (tabId === 'docs') return user.rol !== 'CHOFER_LOGISTICA';
         if (tabId === 'inventory') {
           return verificarAccesoChofer(user, 'verInventarioAmbasTiendas') || verificarAccesoChofer(user, 'gestionarCaja');
         }
