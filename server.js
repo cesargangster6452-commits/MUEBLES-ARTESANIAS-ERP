@@ -830,10 +830,10 @@ async function uploadToGoogleDrive(filePath, fileName, mimeType, unit, toApartad
 
 const LIVE_CALENDAR_ID_MATRIZ = (process.env.GOOGLE_CALENDAR_ID_MATRIZ && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_MATRIZ.trim()))
   ? process.env.GOOGLE_CALENDAR_ID_MATRIZ.trim()
-  : '9bd488c956952968aa180c1895cb7f52a3eae2d2d1820986df4e5c40e19a123b@group.calendar.google.com';
+  : 'mueblesadgoficial@gmail.com';
 const LIVE_CALENDAR_ID_SUCURSAL = (process.env.GOOGLE_CALENDAR_ID_SUCURSAL && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_SUCURSAL.trim()))
   ? process.env.GOOGLE_CALENDAR_ID_SUCURSAL.trim()
-  : '86059b120c4bbee0311d311978d97e1223006752611b4b23d696f09e234c618d@group.calendar.google.com';
+  : 'mueblesadgoficial@gmail.com';
 
 function resolveTargetCalendarId(unit = 'Sucursal') {
   const explicitUnified = (process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG && !/^(ID_CALENDARIO|id_calendario)/i.test(process.env.GOOGLE_CALENDAR_ID_AGENDA_ADG.trim()))
