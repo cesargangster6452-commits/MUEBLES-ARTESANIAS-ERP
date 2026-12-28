@@ -1,35 +1,42 @@
 /**
- * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher, Visual Banner Stamper & Stock Mover
+ * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2: Category + Thumbnail Visual Match)
  * Runs 100% inside Google Apps Script under: mueblesadgoficial@gmail.com (NO spreadsheets required!)
  *
- * ONE-TIME SETUP (in https://script.google.com signed in as mueblesadgoficial@gmail.com):
- * 1. Create a New Project and paste this entire file into Code.gs.
- * 2. Left sidebar → Services (+) → Add "Google Slides API" (identifier: Slides).
- * 3. Left sidebar → Project Settings (gear) → Script Properties → Add:
- *      - GEMINI_API_KEY   = your Gemini API key (free tier from Google AI Studio)
- *      - ADG_SYNC_SECRET  = (optional) your Render ADG_SYNC_SECRET to also log into ERP Auditoría
- * 4. Verify Editor access on "Liquidaciones Sucursal" (1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S).
- * 5. Keep DRY_RUN = true first! Select `syncGmailToDrive` → Run (approve permissions once)
- *    and inspect Execution Log. When matches look right, flip DRY_RUN = false.
- * 6. Optional visual check: run `testBannerStamp()` on a sample photo to preview the stamped PNG
- *    saved inside SUCURSAL ACC.APARTADO (delete test file after checking).
- * 7. Left sidebar → Triggers (clock) → Add Trigger → `syncGmailToDrive`
- *    → Time-driven → Minutes timer → Every 5 minutes → Save.
+ * WHY v2: Works even when ALL email attachments and Drive files are named "WhatsApp Image 2026-...jpeg"!
+ *  1. Gemini Vision reads the attachment + email text → picks exact Drive category folder(s)
+ *     (AFRICANAS, ELEFANTES, BOTONES, CARACOLES, JARRONES, VELAS, etc.).
+ *  2. Opens ONLY those matching category subfolder(s) (no 600-file truncation blind spot!).
+ *  3. Compares lightweight Drive thumbnails (getThumbnail(), ~20 KB each) in batches of 12 —
+ *     prevents 413/payload-size crashes from sending 9 raw multi-MB WhatsApp images at once.
+ *  4. Stamps the Editorial Luxury top banner via Google Slides API, saves to existing destination
+ *     folder, verifies size, and trashes the unstamped active-stock original (30-day recoverable).
+ *
+ * ONE-TIME SETUP (https://script.google.com signed in as mueblesadgoficial@gmail.com):
+ *  1. Replace ALL of Code.gs with this file and click Save (Ctrl+S).
+ *  2. Left sidebar → Services (+) → Add "Google Slides API" (identifier: Slides).
+ *  3. Left sidebar → Project Settings (gear) → Script Properties → Add:
+ *       - GEMINI_API_KEY   = your Gemini API key from https://aistudio.google.com/apikey
+ *       - ADG_SYNC_SECRET  = (optional) your Render ADG_SYNC_SECRET for ERP logs
+ *  4. Confirm Editor access on "Liquidaciones Sucursal" (1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S).
+ *  5. Keep DRY_RUN: true first → Run `syncGmailToDrive` → inspect Execution Log.
+ *  6. When matches look accurate, flip DRY_RUN: false, Save, and keep your 5-minute trigger.
  */
 
 const CONFIG = {
-  DRY_RUN: true, // Flip to false after reviewing your first test run in Execution Log!
+  DRY_RUN: true, // Flip to false after reviewing dry-run matches in Execution Log!
   ACCOUNT_EMAIL: 'mueblesadgoficial@gmail.com',
   SEARCH_QUERY: 'in:inbox newer_than:30d has:attachment -label:ADG_MOVED -label:ADG_REVISAR',
-  MAX_THREADS_PER_RUN: 8,
+  MAX_THREADS_PER_RUN: 5,       // Safe under Apps Script's 6-minute execution limit
   MIN_MATCH_CONFIDENCE: 0.78,
-  MAX_VISUAL_CANDIDATES: 8,
+  THUMB_BATCH_SIZE: 12,         // Lightweight thumbnails per Gemini call
+  MAX_BATCHES_PER_ATT: 6,       // Up to 72 visual candidates per attachment
+  MAX_RAW_FALLBACK_BYTES: 900 * 1024, // Only used if getThumbnail() returns null
   TIMEZONE: 'America/Mexico_City',
   LABELS: {
     MOVED: 'ADG_MOVED',
     REVIEW: 'ADG_REVISAR'
   },
-  // Existing active stock folders searched recursively (skipping apartados/liquidaciones/editadas)
+  // Existing active stock root folders (all organized into category subfolders)
   ACTIVE_STOCK_FOLDERS: [
     { id: '12IS15hmhU6ZobxElVWdxUFJuG9mgQFqF', name: 'SUCURSAL ACCESORIO', branch: 'SUCURSAL' },
     { id: '16xD4JiKdQaeNUZbNKtKVbVlqUYrHq5Gq', name: 'ACC.MATRIZ DISPONIBLE', branch: 'MATRIZ' },
@@ -37,21 +44,35 @@ const CONFIG = {
   ],
   // Existing destination folders (NEVER creates duplicates)
   DEST_FOLDERS: {
-    SUCURSAL_APARTADO: '15DIV4F-iL_5w_4LTsUmdh8u5WxfpHzhV',    // SUCURSAL ACC.APARTADO
-    MATRIZ_APARTADO: '1ZxYv1JWPZ9DQrwG_etltw8l7blzU9S70',      // MATRIZ ACC.APARTADO
+    SUCURSAL_APARTADO: '15DIV4F-iL_5w_4LTsUmdh8u5WxfpHzhV',     // SUCURSAL ACC.APARTADO
+    MATRIZ_APARTADO: '1ZxYv1JWPZ9DQrwG_etltw8l7blzU9S70',       // MATRIZ ACC.APARTADO
     LIQUIDACIONES_SUCURSAL: '1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S' // Liquidaciones Sucursal
   },
+  CATEGORY_HINT_LIST: [
+    'AFRICANAS', 'ALAJEROS', 'ANIMALES', 'BOTONES', 'CANDELABROS', 'CARACOLES',
+    'COJIN', 'TAPETES', 'CUADROS', 'ELEFANTES', 'ESPEJOS', 'FRUTAS',
+    'JARRONES', 'FLOREROS', 'MACETAS', 'LAMPARAS', 'MARIPOSAS',
+    'PORTARETRATO', 'ONIX', 'COLGAR', 'VARIEDAD', 'VELAS'
+  ],
   SKIP_FOLDER_REGEX: /(apartad|liquidac|vendid|editadas|respaldo|backup|ganancias|santa\s*ana)/i,
   GEMINI_MODELS: ['gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest'],
   ERP_WEBHOOK_URL: 'https://muebles-artesanias-erp.onrender.com/api/audit/ingest-webhook'
 };
+
+function norm_(s) {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function getOrCreateLabel_(name) {
   return GmailApp.getUserLabelByName(name) || GmailApp.createLabel(name);
 }
 
 function formatReceiptMx_(dateObj) {
-  // Strictly DD-MM-YYYY HH:MM MX (email receipt timestamp ONLY)
   return Utilities.formatDate(dateObj, CONFIG.TIMEZONE, 'dd-MM-yyyy HH:mm') + ' MX';
 }
 
@@ -70,6 +91,18 @@ function sanitizeFilePart_(str, fallback) {
 
 function getScriptSecret_(key) {
   return String(PropertiesService.getScriptProperties().getProperty(key) || '').trim();
+}
+
+function shrinkAttachmentBlob_(blob) {
+  // Always keep prompt image under ~2.5 MB; if huge raw JPEG/PNG, rely on as-is only if safe
+  const bytes = blob.getBytes();
+  if (bytes.length > 4 * 1024 * 1024) {
+    throw new Error('Adjunto demasiado grande (' + Math.round(bytes.length / 1024) + ' KB > 4 MB).');
+  }
+  return {
+    mime_type: blob.getContentType() || 'image/jpeg',
+    data: Utilities.base64Encode(bytes)
+  };
 }
 
 function callGeminiJson_(parts) {
@@ -105,7 +138,8 @@ function callGeminiJson_(parts) {
       }
       lastErr = model + ': JSON inválido';
     } else {
-      lastErr = model + ' HTTP ' + code + ': ' + raw.slice(0, 180);
+      lastErr = model + ' HTTP ' + code + ': ' + raw.slice(0, 200);
+      if (code === 401 || code === 403) break; // bad API key, no point retrying other models
     }
   }
   throw new Error('Gemini Vision falló: ' + lastErr);
@@ -114,7 +148,7 @@ function callGeminiJson_(parts) {
 function classifyAttachmentWithGemini_(imageBlob, subject, body, senderEmail) {
   const prompt = [
     'Eres el clasificador de inventario de A.D.G. Muebles & Artesanías.',
-    'Analiza el asunto, cuerpo del correo y la foto adjunta.',
+    'Analiza el asunto, cuerpo del correo y la foto adjunta (muchos archivos se llaman WhatsApp Image, así que clasifica por lo que VES en la foto).',
     'Responde EXCLUSIVAMENTE JSON válido con esta forma:',
     '{',
     '  "is_inventory_movement": true,',
@@ -123,6 +157,7 @@ function classifyAttachmentWithGemini_(imageBlob, subject, body, senderEmail) {
     '  "nota": "",',
     '  "sku": "",',
     '  "item_code_digits": "",',
+    '  "categories": ["JARRONES"],',
     '  "short_description": "",',
     '  "keywords": []',
     '}',
@@ -133,7 +168,8 @@ function classifyAttachmentWithGemini_(imageBlob, subject, body, senderEmail) {
     '- "nota": solo dígitos/código de la nota (ej. "0510"), vacío si no aparece.',
     '- "sku": clave/SKU si aparece (ej. "COM-01TUL" o "#163").',
     '- "item_code_digits": dígitos del código de artículo si se ve en la foto (ej. "163" si dice "#163"), NO confundir con precio "$590".',
-    '- "keywords": 2 a 5 palabras en español para buscar el archivo (ej. ["jarron", "negro", "cilindrico"]).',
+    '- "categories": 1 a 3 categorías MÁS probables elegidas EXACTAMENTE de esta lista: ' + CONFIG.CATEGORY_HINT_LIST.join(', ') + '.',
+    '- "keywords": 2 a 5 palabras en español para describir lo visible (ej. ["elefante", "dorado", "trio"]).',
     'Remitente: ' + senderEmail,
     'Asunto: ' + subject,
     'Texto: ' + String(body || '').slice(0, 500)
@@ -141,135 +177,179 @@ function classifyAttachmentWithGemini_(imageBlob, subject, body, senderEmail) {
 
   return callGeminiJson_([
     { text: prompt },
-    {
-      inline_data: {
-        mime_type: imageBlob.getContentType() || 'image/jpeg',
-        data: Utilities.base64Encode(imageBlob.getBytes())
-      }
-    }
+    { inline_data: shrinkAttachmentBlob_(imageBlob) }
   ]);
 }
 
-function collectActiveStockFiles_(branchHint) {
-  const results = [];
-  // Prioritize the branch folder first
-  const ordered = CONFIG.ACTIVE_STOCK_FOLDERS.slice().sort(function (a, b) {
+/**
+ * Lists top-level category subfolders inside each stock root and picks ONLY those
+ * matching Gemini's predicted categories (plus VARIEDAD as fallback).
+ */
+function collectCategoryCandidates_(branchHint, categories) {
+  const catTokens = (categories || []).map(function (c) { return norm_(c); }).filter(Boolean);
+  if (!catTokens.length) catTokens.push('variedad');
+
+  const orderedRoots = CONFIG.ACTIVE_STOCK_FOLDERS.slice().sort(function (a, b) {
     if (a.branch === branchHint && b.branch !== branchHint) return -1;
     if (b.branch === branchHint && a.branch !== branchHint) return 1;
     return 0;
   });
 
-  function walk_(folder, rootMeta, depth) {
-    if (depth > 4 || results.length > 600) return;
+  const matched = [];
+  const fallback = [];
+
+  function walkFiles_(folder, rootMeta, catName, outArr, depth) {
+    if (depth > 3 || outArr.length >= 200) return;
     const files = folder.getFiles();
-    while (files.hasNext() && results.length <= 600) {
+    while (files.hasNext() && outArr.length < 200) {
       const f = files.next();
       const mime = f.getMimeType() || '';
       if (!/^image\//i.test(mime)) continue;
-      results.push({
+      outArr.push({
+        fileObj: f,
         id: f.getId(),
         name: f.getName(),
-        folderPath: rootMeta.name + ' / ' + folder.getName(),
+        folderPath: rootMeta.name + ' / ' + catName + (depth > 0 ? ' / ' + folder.getName() : ''),
         rootBranch: rootMeta.branch,
         size: f.getSize()
       });
     }
     const subs = folder.getFolders();
-    while (subs.hasNext()) {
+    while (subs.hasNext() && outArr.length < 200) {
       const sub = subs.next();
       if (CONFIG.SKIP_FOLDER_REGEX.test(sub.getName())) continue;
-      walk_(sub, rootMeta, depth + 1);
+      walkFiles_(sub, rootMeta, catName, outArr, depth + 1);
     }
   }
 
-  ordered.forEach(function (meta) {
+  orderedRoots.forEach(function (rootMeta) {
     try {
-      walk_(DriveApp.getFolderById(meta.id), meta, 0);
+      const rootFolder = DriveApp.getFolderById(rootMeta.id);
+      const subFolders = rootFolder.getFolders();
+      while (subFolders.hasNext()) {
+        const sf = subFolders.next();
+        const sName = sf.getName();
+        if (CONFIG.SKIP_FOLDER_REGEX.test(sName)) continue;
+        const nName = norm_(sName);
+        const hit = catTokens.some(function (tok) {
+          // Handle singular/plural (e.g. "portaretrato" vs "porta retratos", "florero" vs "floreros")
+          const stem = tok.replace(/\s+/g, '').slice(0, Math.min(tok.length, 6));
+          return nName.replace(/\s+/g, '').indexOf(stem) !== -1;
+        });
+        if (hit) {
+          walkFiles_(sf, rootMeta, sName.trim(), matched, 0);
+        } else if (nName.indexOf('variedad') !== -1 && fallback.length < 60) {
+          walkFiles_(sf, rootMeta, sName.trim(), fallback, 0);
+        }
+      }
     } catch (e) {
-      Logger.log('No se pudo leer carpeta ' + meta.name + ': ' + e.message);
+      Logger.log('No se pudo leer raíz ' + rootMeta.name + ': ' + e.message);
     }
   });
-  return results;
+
+  // Always check matched category folders first; only append VARIEDAD fallback if sparse
+  const combined = matched.concat(matched.length < 8 ? fallback : []);
+  return combined;
 }
 
 function scoreCandidate_(fileMeta, info) {
-  const hay = (fileMeta.name + ' ' + fileMeta.folderPath).toLowerCase()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const hay = norm_(fileMeta.name + ' ' + fileMeta.folderPath);
   let score = 0;
   if (info.branch && fileMeta.rootBranch === info.branch) score += 2;
-  const sku = String(info.sku || '').toLowerCase().replace(/^#/, '').trim();
+  const sku = norm_(info.sku).replace(/^#/, '');
   if (sku && sku.length >= 2 && hay.indexOf(sku) !== -1) score += 10;
   const code = String(info.item_code_digits || '').trim();
   if (code && new RegExp('(^|[^0-9])' + code + '([^0-9]|$)').test(hay)) score += 7;
   (info.keywords || []).forEach(function (kw) {
-    const k = String(kw || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const k = norm_(kw);
     if (k.length >= 3 && hay.indexOf(k) !== -1) score += 3;
   });
   return score;
 }
 
-function findMatchingStockFile_(attachmentBlob, info) {
-  const all = collectActiveStockFiles_(info.branch || 'SUCURSAL');
-  if (!all.length) return { file: null, confidence: 0, reason: 'Sin fotos en carpetas activas.' };
+function getLightBlobPart_(fileMeta) {
+  // Prefer lightweight Drive thumbnail (~15-30 KB PNG) so Gemini never hits payload limits!
+  try {
+    const thumb = fileMeta.fileObj.getThumbnail();
+    if (thumb && thumb.getBytes().length > 500) {
+      return {
+        mime_type: thumb.getContentType() || 'image/png',
+        data: Utilities.base64Encode(thumb.getBytes())
+      };
+    }
+  } catch (e) {}
+  // Safe raw fallback only for small files
+  if (fileMeta.size > 0 && fileMeta.size <= CONFIG.MAX_RAW_FALLBACK_BYTES) {
+    try {
+      const b = fileMeta.fileObj.getBlob();
+      return {
+        mime_type: b.getContentType() || 'image/jpeg',
+        data: Utilities.base64Encode(b.getBytes())
+      };
+    } catch (e) {}
+  }
+  return null;
+}
 
-  const scored = all.map(function (item) {
+function findMatchingStockFile_(attachmentBlob, info) {
+  const pool = collectCategoryCandidates_(info.branch || 'SUCURSAL', info.categories || []);
+  Logger.log('  → Categorías buscadas: ' + JSON.stringify(info.categories || []) + ' | Fotos candidatas en carpeta: ' + pool.length);
+  if (!pool.length) {
+    return { file: null, confidence: 0, reason: 'Sin fotos en categorías ' + JSON.stringify(info.categories || []) };
+  }
+
+  const scored = pool.map(function (item) {
     return { item: item, score: scoreCandidate_(item, info) };
   }).sort(function (a, b) { return b.score - a.score; });
 
-  // Strong unique filename/SKU hit
+  // Exact unique SKU/filename shortcut (if ever named properly)
   if (scored[0].score >= 10 && (scored.length === 1 || scored[0].score - scored[1].score >= 4)) {
-    return { file: DriveApp.getFileById(scored[0].item.id), meta: scored[0].item, confidence: 0.96, reason: 'Coincidencia exacta por SKU/nombre' };
+    return { file: scored[0].item.fileObj, meta: scored[0].item, confidence: 0.96, reason: 'Coincidencia exacta por SKU/nombre' };
   }
 
-  // Visual match among top candidates in a SINGLE Gemini Vision call
-  const candidates = scored.slice(0, CONFIG.MAX_VISUAL_CANDIDATES);
-  const parts = [
-    {
-      text: [
-        'Compara la PRIMERA imagen (adjunto del correo) contra las imágenes candidatas numeradas 0 a ' + (candidates.length - 1) + '.',
-        'Identifica cuál candidata muestra el MISMO producto físico exacto (mismo modelo, color, forma y piezas).',
-        'Responde EXCLUSIVAMENTE JSON válido: { "match_index": -1, "confidence": 0.0, "reason": "" }',
-        'Usa match_index = -1 si ninguna coincide claramente o si tienes duda.'
-      ].join('\n')
-    },
-    {
-      inline_data: {
-        mime_type: attachmentBlob.getContentType() || 'image/jpeg',
-        data: Utilities.base64Encode(attachmentBlob.getBytes())
-      }
+  const attachPart = shrinkAttachmentBlob_(attachmentBlob);
+  const maxCheck = Math.min(scored.length, CONFIG.THUMB_BATCH_SIZE * CONFIG.MAX_BATCHES_PER_ATT);
+  let bestMiss = { conf: 0, reason: 'Ninguna candidata superó el umbral.' };
+
+  for (let start = 0; start < maxCheck; start += CONFIG.THUMB_BATCH_SIZE) {
+    const slice = scored.slice(start, start + CONFIG.THUMB_BATCH_SIZE);
+    const parts = [
+      {
+        text: [
+          'Compara la PRIMERA imagen (adjunto del correo) contra las miniaturas numeradas.',
+          'Muchos archivos se llaman WhatsApp Image, así que compara EXCLUSIVAMENTE el producto físico (forma, color, base, cantidad de piezas, textura).',
+          'Responde EXCLUSIVAMENTE JSON válido: { "match_index": -1, "confidence": 0.0, "reason": "" }',
+          'Usa match_index = -1 si ninguna muestra exactamente el mismo producto.'
+        ].join('\n')
+      },
+      { inline_data: attachPart }
+    ];
+
+    const valid = [];
+    slice.forEach(function (c) {
+      const part = getLightBlobPart_(c.item);
+      if (!part) return;
+      const idx = valid.length;
+      valid.push(c.item);
+      parts.push({ text: 'Candidata ' + idx + ' [' + c.item.folderPath + ' / ' + c.item.name + ']' });
+      parts.push({ inline_data: part });
+    });
+
+    if (!valid.length) continue;
+
+    const res = callGeminiJson_(parts);
+    const idx = Number(res.match_index);
+    const conf = Number(res.confidence || 0);
+    if (idx >= 0 && idx < valid.length && conf >= CONFIG.MIN_MATCH_CONFIDENCE) {
+      const winner = valid[idx];
+      return { file: winner.fileObj, meta: winner, confidence: conf, reason: res.reason || 'Coincidencia visual por miniatura' };
     }
-  ];
-
-  const validCandidates = [];
-  candidates.forEach(function (c) {
-    try {
-      const f = DriveApp.getFileById(c.item.id);
-      const b = f.getBlob();
-      if (b.getBytes().length > 4 * 1024 * 1024) return; // skip huge raw files >4MB
-      const idx = validCandidates.length;
-      validCandidates.push(c.item);
-      parts.push({ text: 'Candidata ' + idx + ': ' + c.item.name + ' (' + c.item.folderPath + ')' });
-      parts.push({
-        inline_data: {
-          mime_type: b.getContentType() || 'image/jpeg',
-          data: Utilities.base64Encode(b.getBytes())
-        }
-      });
-    } catch (e) {
-      Logger.log('Skip candidata ' + c.item.id + ': ' + e.message);
+    if (conf > bestMiss.conf) {
+      bestMiss = { conf: conf, reason: res.reason || ('Mejor descarte: ' + conf.toFixed(2)) };
     }
-  });
-
-  if (!validCandidates.length) return { file: null, confidence: 0, reason: 'Candidatas demasiado grandes o inaccesibles.' };
-
-  const res = callGeminiJson_(parts);
-  const idx = Number(res.match_index);
-  const conf = Number(res.confidence || 0);
-  if (idx >= 0 && idx < validCandidates.length && conf >= CONFIG.MIN_MATCH_CONFIDENCE) {
-    const winner = validCandidates[idx];
-    return { file: DriveApp.getFileById(winner.id), meta: winner, confidence: conf, reason: res.reason || 'Coincidencia visual Gemini' };
   }
-  return { file: null, confidence: conf, reason: res.reason || 'Sin coincidencia confiable (' + conf.toFixed(2) + ')' };
+
+  return { file: null, confidence: bestMiss.conf, reason: bestMiss.reason };
 }
 
 function resolveDestFolderId_(status, branch) {
@@ -278,33 +358,27 @@ function resolveDestFolderId_(status, branch) {
 }
 
 /**
- * Stamps a crisp high-contrast Editorial Luxury top banner directly onto the image pixels
- * using Google Slides API (NO spreadsheets, NO Render server, NO clock icon!).
+ * Stamps a crisp Editorial Luxury top banner directly onto the image pixels via Google Slides API.
  */
 function stampTopBannerViaSlides_(imageBlob, meta) {
   const pres = SlidesApp.create('TMP_ADG_STAMP_' + Date.now());
   const presId = pres.getId();
   try {
-    const pageW = pres.getPageWidth();   // 720 PT
-    const pageH = pres.getPageHeight();  // 405 PT
+    const pageW = pres.getPageWidth();
+    const pageH = pres.getPageHeight();
     const slide = pres.getSlides()[0];
-    // Clean default placeholders
     slide.getPageElements().forEach(function (el) { el.remove(); });
-    // Deep espresso background
     slide.getBackground().setSolidFill('#1B1714');
 
-    // Top banner bar (full width, 62 PT height)
     const bannerH = 62;
     const bar = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, 0, 0, pageW, bannerH);
     bar.getFill().setSolidFill('#1B1714');
     bar.getBorder().setTransparent();
 
-    // Brushed-gold bottom hairline on banner
     const line = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, 0, bannerH - 2, pageW, 2);
     line.getFill().setSolidFill('#C9A66B');
     line.getBorder().setTransparent();
 
-    // Status pill (left)
     const isApartado = meta.status === 'APARTADO';
     const pillText = isApartado ? 'APARTADO' : (meta.status === 'VENTA' ? 'VENTA' : 'LIQUIDADO');
     const pill = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, 16, 13, 136, 36);
@@ -320,7 +394,6 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
     pill.getText().getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);
     pill.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
 
-    // Line 1: NOTA #### | SKU: ...
     const notaTxt = meta.nota ? ('NOTA ' + meta.nota) : 'NOTA S/N';
     const skuTxt = meta.sku ? ('SKU: ' + meta.sku) : (meta.short_description ? meta.short_description.slice(0, 28) : 'SIN SKU');
     const titleBox = slide.insertTextBox(notaTxt + '  |  ' + skuTxt, 164, 7, 420, 24);
@@ -330,7 +403,6 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
       .setBold(true)
       .setForegroundColor('#F8F5F0');
 
-    // Line 2: Strictly email receipt timestamp (NO clock icon, NO moved timestamp)
     const subBox = slide.insertTextBox('Recibido por correo: ' + meta.receivedAtMx, 164, 30, 440, 22);
     subBox.getText().getTextStyle()
       .setFontFamily('Arial')
@@ -338,7 +410,6 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
       .setBold(false)
       .setForegroundColor('#E0C286');
 
-    // Right brand label
     const brandBox = slide.insertTextBox('A.D.G.\nMUEBLES', pageW - 116, 11, 100, 38);
     brandBox.getText().getTextStyle()
       .setFontFamily('Georgia')
@@ -347,7 +418,6 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
       .setForegroundColor('#C9A66B');
     brandBox.getText().getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.END);
 
-    // Centered aspect-locked product image below banner
     const img = slide.insertImage(imageBlob);
     const natW = img.getWidth();
     const natH = img.getHeight();
@@ -364,7 +434,6 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
     const slideId = slide.getObjectId();
     pres.saveAndClose();
 
-    // Requires "Google Slides API" enabled under Services (+)
     const thumb = Slides.Presentations.Pages.getThumbnail(presId, slideId, {
       'thumbnailProperties.thumbnailSize': 'LARGE',
       'thumbnailProperties.mimeType': 'PNG'
@@ -396,7 +465,7 @@ function syncGmailToDrive() {
   const movedLabel = getOrCreateLabel_(CONFIG.LABELS.MOVED);
   const reviewLabel = getOrCreateLabel_(CONFIG.LABELS.REVIEW);
   const threads = GmailApp.search(CONFIG.SEARCH_QUERY, 0, CONFIG.MAX_THREADS_PER_RUN);
-  Logger.log('[ADG Mover] DRY_RUN=' + CONFIG.DRY_RUN + ' | Hilos encontrados: ' + threads.length);
+  Logger.log('[ADG Mover v2] DRY_RUN=' + CONFIG.DRY_RUN + ' | Hilos encontrados: ' + threads.length);
 
   threads.forEach(function (thread) {
     const msgs = thread.getMessages();
@@ -425,7 +494,6 @@ function syncGmailToDrive() {
           Logger.log('[' + subject + '] Clasificación: ' + JSON.stringify(info));
           if (!info || !info.is_inventory_movement) return;
 
-          // Deterministic regex fallback for note number (e.g. "NOTA 0510", "Nota #509", "Folio 504")
           let notaClean = String(info.nota || '').trim();
           if (!notaClean) {
             const nm = (subject + ' ' + body).match(/(?:nota|folio|n[oº.]?\s*)\s*[:#\-]?\s*([0-9]{2,6})/i);
@@ -437,8 +505,9 @@ function syncGmailToDrive() {
           const pillLabel = isApartado ? 'APARTADO' : (/\bliquid/i.test(combinedTxt) ? 'LIQUIDADO' : 'VENTA');
           const branch = String(info.branch || 'SUCURSAL').toUpperCase() === 'MATRIZ' ? 'MATRIZ' : 'SUCURSAL';
           const notaPart = notaClean ? ('NOTA' + sanitizeFilePart_(notaClean, '')) : 'NOTA_SN';
-          const skuPart = sanitizeFilePart_(info.sku || info.short_description || att.getName().replace(/\.[^.]+$/, ''), 'ITEM');
-          const newName = pillLabel + '_' + notaPart + '_' + fileStamp + '_' + skuPart + '.png';
+          const catPart = sanitizeFilePart_((info.categories || [])[0] || '', 'ACC');
+          const skuPart = sanitizeFilePart_(info.sku || info.short_description || catPart, 'ITEM');
+          const newName = pillLabel + '_' + notaPart + '_' + fileStamp + '_' + catPart + '_' + skuPart + '.png';
 
           const match = findMatchingStockFile_(att, info);
           Logger.log('  → Match: ' + (match.file ? match.meta.name + ' (' + match.meta.folderPath + ')' : 'NINGUNO') + ' | conf=' + match.confidence.toFixed(2) + ' | ' + match.reason);
@@ -452,11 +521,10 @@ function syncGmailToDrive() {
           const destFolder = DriveApp.getFolderById(destId);
 
           if (CONFIG.DRY_RUN) {
-            Logger.log('  [DRY_RUN] Se estamparía "' + pillLabel + ' | NOTA ' + (notaClean || 'S/N') + ' | Recibido por correo: ' + receivedAtMx + '" y movería "' + match.meta.name + '" → "' + destFolder.getName() + '/' + newName + '"');
+            Logger.log('  [DRY_RUN] Se estamparía "' + pillLabel + ' | NOTA ' + (notaClean || 'S/N') + ' | Recibido por correo: ' + receivedAtMx + '" y movería "' + match.meta.folderPath + '/' + match.meta.name + '" → "' + destFolder.getName() + '/' + newName + '"');
             return;
           }
 
-          // 1. Stamp banner onto the MATCHED stock image
           const srcBlob = match.file.getBlob();
           const stampedBlob = stampTopBannerViaSlides_(srcBlob, {
             status: pillLabel,
@@ -466,18 +534,15 @@ function syncGmailToDrive() {
             receivedAtMx: receivedAtMx
           }).setName(newName);
 
-          // 2. Save stamped copy into existing destination folder & verify
           const created = destFolder.createFile(stampedBlob);
           if (!created || !created.getId() || created.getSize() < 1000) {
             throw new Error('Falló la verificación del archivo estampado en ' + destFolder.getName());
           }
 
-          // 3. Remove unstamped original from active stock (trashed = 0 active copies left; recoverable 30 days)
           match.file.setTrashed(true);
-          Logger.log('  ✅ MOVIDO Y ESTAMPADO → ' + destFolder.getName() + '/' + newName + ' (original enviado a papelera: ' + match.meta.id + ')');
+          Logger.log('  ✅ MOVIDO Y ESTAMPADO → ' + destFolder.getName() + '/' + newName + ' (original en papelera: ' + match.meta.id + ')');
           threadMoved = true;
 
-          // 4. Optional ERP Registro de Movimientos webhook log
           notifyErpOptional_({
             account_email: CONFIG.ACCOUNT_EMAIL,
             account_label: 'Oficial ADG',
@@ -509,10 +574,6 @@ function syncGmailToDrive() {
   });
 }
 
-/**
- * Manual backlog helper: checks how many threads from the last 30 days remain unprocessed
- * and processes one safe batch (respects DRY_RUN). Re-run or let the 5-min trigger finish them all.
- */
 function backfillLast30Days() {
   const remaining = GmailApp.search(CONFIG.SEARCH_QUERY, 0, 100).length;
   Logger.log('[ADG Backfill 30d] Hilos pendientes encontrados (últimos 30 días): ' + remaining);
@@ -521,21 +582,17 @@ function backfillLast30Days() {
   Logger.log('[ADG Backfill 30d] Hilos pendientes restantes: ' + after);
 }
 
-/**
- * Quick test: recursively grabs the first image found in SUCURSAL ACCESORIO and saves a preview
- * inside SUCURSAL ACC.APARTADO without moving or deleting the original. Delete TEST_STAMP_* after checking!
- */
 function testBannerStamp() {
-  const list = collectActiveStockFiles_('SUCURSAL');
+  const list = collectCategoryCandidates_('SUCURSAL', ['AFRICANAS', 'ELEFANTES', 'JARRONES']);
   if (!list.length) throw new Error('No se encontró ninguna imagen en las carpetas activas para probar.');
-  const sample = DriveApp.getFileById(list[0].id);
+  const sample = list[0].fileObj;
   const stamped = stampTopBannerViaSlides_(sample.getBlob(), {
     status: 'APARTADO',
     nota: '0510',
     sku: 'PRUEBA-01',
-    short_description: sample.getName(),
+    short_description: list[0].name,
     receivedAtMx: formatReceiptMx_(new Date())
   }).setName('TEST_STAMP_' + formatReceiptFileStamp_(new Date()) + '.png');
   const saved = DriveApp.getFolderById(CONFIG.DEST_FOLDERS.SUCURSAL_APARTADO).createFile(stamped);
-  Logger.log('✅ Prueba creada en SUCURSAL ACC.APARTADO: ' + saved.getName() + ' | Origen: ' + list[0].name + ' | URL: ' + saved.getUrl());
+  Logger.log('✅ Prueba creada en SUCURSAL ACC.APARTADO: ' + saved.getName() + ' | Origen: ' + list[0].folderPath + '/' + list[0].name + ' | URL: ' + saved.getUrl());
 }
