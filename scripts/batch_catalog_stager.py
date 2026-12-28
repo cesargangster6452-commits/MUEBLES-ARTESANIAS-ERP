@@ -289,8 +289,12 @@ def main() -> int:
     cp = load_checkpoint()
     target_q = args.folder.strip().upper()
     roots = list_folder(ROOT_BODEGA_ID)
+    folders = [f for f in roots if "folder" in f.get("mimeType", "")]
     match_folder = next(
-        (f for f in roots if "folder" in f.get("mimeType", "") and target_q in f.get("name", "").upper()),
+        (f for f in folders if f.get("name", "").strip().upper() == target_q),
+        None,
+    ) or next(
+        (f for f in folders if target_q in f.get("name", "").upper()),
         None,
     )
     if not match_folder:

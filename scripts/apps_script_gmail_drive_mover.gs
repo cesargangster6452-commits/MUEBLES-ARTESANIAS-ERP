@@ -582,6 +582,15 @@ function backfillLast30Days() {
   Logger.log('[ADG Backfill 30d] Hilos pendientes restantes: ' + after);
 }
 
+function retryAdgRevisar() {
+  const reviewLabel = getOrCreateLabel_(CONFIG.LABELS.REVIEW);
+  const query = 'in:inbox newer_than:30d has:attachment label:' + CONFIG.LABELS.REVIEW + ' -label:' + CONFIG.LABELS.MOVED;
+  const threads = GmailApp.search(query, 0, 100);
+  Logger.log('[ADG Retry] Quitando ' + CONFIG.LABELS.REVIEW + ' de ' + threads.length + ' hilo(s) de los últimos 30 días...');
+  threads.forEach(function (t) { t.removeLabel(reviewLabel); });
+  backfillLast30Days();
+}
+
 function testBannerStamp() {
   const list = collectCategoryCandidates_('SUCURSAL', ['AFRICANAS', 'ELEFANTES', 'JARRONES']);
   if (!list.length) throw new Error('No se encontró ninguna imagen en las carpetas activas para probar.');
