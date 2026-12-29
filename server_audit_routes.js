@@ -555,7 +555,7 @@ module.exports = function registerAuditRoutes(app, deps) {
         'GMAIL-OFICIAL',
         'mueblesadgoficial@gmail.com',
         'Oficial ADG',
-        'adgsucursal.apizaco@gmail.com',
+        'adgsucursal.apizaco@gmail.com, adgmuebles.apizaco@gmail.com',
         'APARTADO, VENTA, LIQUIDADO, NOTA, FLORERO, PEDIDO',
         'jpg, jpeg, png, xlsx, pdf',
         0,

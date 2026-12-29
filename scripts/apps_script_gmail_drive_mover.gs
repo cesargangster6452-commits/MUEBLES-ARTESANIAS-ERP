@@ -1,22 +1,22 @@
 /**
- * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.4: Stamp & Move In-Place, Zero Trash)
+ * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.5: Strictly 2 Authorized Senders + In-Place Move)
  * Runs 100% inside Google Apps Script under: mueblesadgoficial@gmail.com (NO spreadsheets required!)
  *
- * WHY v2.4:
- *  1. Searches ALL 8 live accessory roots (Santa Ana intentionally EXCLUDED!):
- *       - Category roots: SUCURSAL ACCESORIO, ACC.MATRIZ DISPONIBLE, ACC. DISPONIBLE BODEGA A.D.G,
- *         ACC.2026BODEGA OCTUBRE, ACC.2026 OFICINA OCTUBRE, ACC. PENDIENTE X REVISAR (pantallas)
- *       - Flat-image roots (no subfolders): ACC DE TIENDA DE MAT (59 imgs), ACC.QUE SE LLEVO DE SUC. REJAS (21 imgs)
- *  2. Dedicated destination folders (NEVER mixes Matriz sales into Sucursal!):
- *       - MATRIZ:   APARTADO → MATRIZ ACC.APARTADO   | VENTA/LIQUIDADO → Ventas Matriz
- *       - SUCURSAL: APARTADO → SUCURSAL ACC.APARTADO | VENTA/LIQUIDADO → Ventas Sucursal
- *  3. Stamps & moves the EXISTING Drive file IN PLACE via Drive REST API v3 (preserves same file ID & link —
- *     ZERO product photos are ever sent to Trash!).
- *  4. 30-day coverage for BOTH email & Drive:
- *       - `backfillLast30Days()` loops up to 4.5 min across all non-spam/trash last-30d mail (inbox + archived).
- *       - `retryAdgRevisar()` clears old `ADG_REVISAR` tags from last 30d and runs `backfillLast30Days()`.
- *       - `stampExistingApartadosLast30Days()` stamps any unstamped photo from the last 30d already sitting inside
- *         `MATRIZ ACC.APARTADO` and `SUCURSAL ACC.APARTADO` in place (skips already-stamped files).
+ * AUTHORIZED SENDERS (every other sender is COMPLETELY IGNORED):
+ *   - adgmuebles.apizaco@gmail.com  → MATRIZ
+ *   - adgsucursal.apizaco@gmail.com → SUCURSAL
+ *
+ * EXACT 4 ROUTING RULES:
+ *   - MATRIZ   + APARTADO        → MATRIZ ACC.APARTADO
+ *   - MATRIZ   + VENTA/LIQUIDADO → Ventas Matriz
+ *   - SUCURSAL + APARTADO        → SUCURSAL ACC.APARTADO
+ *   - SUCURSAL + VENTA/LIQUIDADO → Ventas Sucursal
+ *
+ * HOW IT STAMPS & MOVES:
+ *   - Searches 8 live accessory folders (Santa Ana & frozen Dec-02 backups excluded).
+ *   - Draws solid Espresso/Gold top banner via Google Slides API (STATUS | NOTA | SKU | date/time MX | A.D.G. MUEBLES).
+ *   - Replaces the photo pixels, renames, and moves the file IN PLACE via Drive REST API v3 (same ID, ZERO Trash!).
+ *   - `stampExistingApartadosLast30Days()` stamps unstamped last-30d photos already inside both APARTADO folders.
  *
  * ONE-TIME SETUP (https://script.google.com signed in as mueblesadgoficial@gmail.com):
  *  1. Replace ALL of Code.gs with this file and click Save (Ctrl+S).
@@ -33,7 +33,12 @@
 const CONFIG = {
   DRY_RUN: true, // Flip to false after reviewing dry-run matches in Execution Log!
   ACCOUNT_EMAIL: 'mueblesadgoficial@gmail.com',
-  SEARCH_QUERY: 'newer_than:30d has:attachment -in:spam -in:trash -in:drafts -label:ADG_MOVED -label:ADG_REVISAR',
+  // STRICT 2-sender allow-list: maps exact lowercase email → branch (all other senders ignored!)
+  ALLOWED_SENDER_BRANCH: {
+    'adgmuebles.apizaco@gmail.com': 'MATRIZ',
+    'adgsucursal.apizaco@gmail.com': 'SUCURSAL'
+  },
+  SEARCH_QUERY: '(from:adgmuebles.apizaco@gmail.com OR from:adgsucursal.apizaco@gmail.com) newer_than:30d has:attachment -in:spam -in:trash -in:drafts -label:ADG_MOVED -label:ADG_REVISAR -label:ADG_OMITIDO',
   MAX_THREADS_PER_RUN: 5,       // Safe batch size per iteration
   BACKFILL_MAX_RUNTIME_MS: 270000, // 4.5 min safe ceiling inside backfillLast30Days()
   MIN_MATCH_CONFIDENCE: 0.78,
@@ -45,9 +50,10 @@ const CONFIG = {
   TIMEZONE: 'America/Mexico_City',
   LABELS: {
     MOVED: 'ADG_MOVED',
-    REVIEW: 'ADG_REVISAR'
+    REVIEW: 'ADG_REVISAR',
+    IGNORED: 'ADG_OMITIDO'
   },
-  // Deterministic branch signatures (checked before Gemini / folder fallback)
+  // Secondary branch signatures (kept for helper unit tests; ALLOWED_SENDER_BRANCH always wins!)
   BRANCH_SIGNATURES: {
     MATRIZ: ['matriz', 'adgmuebles.apizaco', 'juarez', '2414179350', '2411249836', 'atotonilco', 'tlaloc'],
     SUCURSAL: ['sucursal', 'adgsucursal.apizaco', 'araceli', 'xicohtencatl', '2414179175', '2411326213']
@@ -663,8 +669,9 @@ function notifyErpOptional_(payload) {
 function syncGmailToDrive() {
   const movedLabel = getOrCreateLabel_(CONFIG.LABELS.MOVED);
   const reviewLabel = getOrCreateLabel_(CONFIG.LABELS.REVIEW);
+  const ignoredLabel = getOrCreateLabel_(CONFIG.LABELS.IGNORED);
   const threads = GmailApp.search(CONFIG.SEARCH_QUERY, 0, CONFIG.MAX_THREADS_PER_RUN);
-  Logger.log('[ADG Mover v2.4] DRY_RUN=' + CONFIG.DRY_RUN + ' | Hilos encontrados: ' + threads.length);
+  Logger.log('[ADG Mover v2.5] DRY_RUN=' + CONFIG.DRY_RUN + ' | Hilos encontrados (solo 2 remitentes): ' + threads.length);
 
   threads.forEach(function (thread) {
     const msgs = thread.getMessages();
@@ -676,8 +683,16 @@ function syncGmailToDrive() {
       const body = msg.getPlainBody() || '';
       const fromRaw = msg.getFrom() || '';
       const m = fromRaw.match(/<([^>]+)>/);
-      const senderEmail = m ? m[1].trim() : fromRaw.trim();
+      const senderEmail = (m ? m[1] : fromRaw).trim().toLowerCase();
       const senderName = fromRaw.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || senderEmail;
+
+      // HARD GATE: strictly accept ONLY the 2 authorized store emails
+      const senderBranch = CONFIG.ALLOWED_SENDER_BRANCH[senderEmail] || '';
+      if (!senderBranch) {
+        Logger.log('  ⊘ Omitido (remitente no autorizado): ' + senderEmail + ' | ' + subject);
+        return;
+      }
+
       const msgDate = msg.getDate();
       const receivedAtMx = formatReceiptMx_(msgDate);
       const fileStamp = formatReceiptFileStamp_(msgDate);
@@ -693,12 +708,10 @@ function syncGmailToDrive() {
       });
       if (!atts.length) return;
 
-      const textBranch = detectBranchFromEmail_(senderEmail, subject, body);
-
       atts.forEach(function (att) {
         try {
           const info = classifyAttachmentWithGemini_(att, subject, body, senderEmail);
-          Logger.log('[' + subject + '] Clasificación: ' + JSON.stringify(info));
+          Logger.log('[' + senderBranch + ' | ' + subject + '] Clasificación: ' + JSON.stringify(info));
           if (!info || !info.is_inventory_movement) return;
 
           let notaClean = String(info.nota || '').trim();
@@ -711,11 +724,10 @@ function syncGmailToDrive() {
           const status = isApartado ? 'APARTADO' : 'VENTA';
           const pillLabel = isApartado ? 'APARTADO' : (/\bliquid/i.test(combinedTxt) ? 'LIQUIDADO' : 'VENTA');
 
-          // Layer 1 (deterministic text/sender) → Layer 2 (Gemini) for search priority
-          const geminiBranch = String(info.branch || '').toUpperCase();
-          let preBranch = textBranch || ((geminiBranch === 'MATRIZ' || geminiBranch === 'SUCURSAL') ? geminiBranch : '');
-          let branchSource = textBranch ? 'correo/firma' : (preBranch ? 'Gemini' : '');
-          info.branch = preBranch || 'SUCURSAL';
+          // Branch is strictly locked to the authorized sender email (zero guessing!)
+          const finalBranch = senderBranch;
+          const branchSource = 'remitente-autorizado (' + senderEmail + ')';
+          info.branch = finalBranch;
 
           const match = findMatchingStockFile_(att, info);
           Logger.log('  → Match: ' + (match.file ? match.meta.name + ' (' + match.meta.folderPath + ')' : 'NINGUNO') + ' | conf=' + match.confidence.toFixed(2) + ' | ' + match.reason);
@@ -723,17 +735,6 @@ function syncGmailToDrive() {
           if (!match.file) {
             threadNeedsReview = true;
             return;
-          }
-
-          // Layer 3: if email & Gemini were ambiguous, trust the matched active-stock root folder!
-          let finalBranch = preBranch;
-          if (!finalBranch && (match.meta.rootBranch === 'MATRIZ' || match.meta.rootBranch === 'SUCURSAL')) {
-            finalBranch = match.meta.rootBranch;
-            branchSource = 'carpeta-origen (' + match.meta.rootBranch + ')';
-          }
-          if (!finalBranch) {
-            finalBranch = 'SUCURSAL';
-            branchSource = 'default-sucursal';
           }
 
           const notaPart = notaClean ? ('NOTA' + sanitizeFilePart_(notaClean, '')) : 'NOTA_SN';
@@ -797,6 +798,7 @@ function syncGmailToDrive() {
     if (!CONFIG.DRY_RUN) {
       if (threadMoved && !threadNeedsReview) thread.addLabel(movedLabel);
       else if (threadNeedsReview) thread.addLabel(reviewLabel);
+      else thread.addLabel(ignoredLabel);
     }
   });
   return threads.length;
@@ -805,7 +807,7 @@ function syncGmailToDrive() {
 function backfillLast30Days() {
   const t0 = Date.now();
   const initial = GmailApp.search(CONFIG.SEARCH_QUERY, 0, 100).length;
-  Logger.log('[ADG Backfill 30d] Hilos pendientes encontrados (últimos 30 días, inbox + archivados): ' + initial);
+  Logger.log('[ADG Backfill 30d] Hilos pendientes (2 remitentes autorizados, últimos 30d): ' + initial);
   if (CONFIG.DRY_RUN) {
     syncGmailToDrive();
     Logger.log('[ADG Backfill 30d] DRY_RUN=true: solo se previsualizó 1 lote (máx ' + CONFIG.MAX_THREADS_PER_RUN + ' hilos).');
@@ -823,9 +825,9 @@ function backfillLast30Days() {
 
 function retryAdgRevisar() {
   const reviewLabel = getOrCreateLabel_(CONFIG.LABELS.REVIEW);
-  const query = 'newer_than:30d has:attachment -in:spam -in:trash label:' + CONFIG.LABELS.REVIEW + ' -label:' + CONFIG.LABELS.MOVED;
+  const query = '(from:adgmuebles.apizaco@gmail.com OR from:adgsucursal.apizaco@gmail.com) newer_than:30d has:attachment -in:spam -in:trash label:' + CONFIG.LABELS.REVIEW + ' -label:' + CONFIG.LABELS.MOVED;
   const threads = GmailApp.search(query, 0, 100);
-  Logger.log('[ADG Retry] Quitando ' + CONFIG.LABELS.REVIEW + ' de ' + threads.length + ' hilo(s) de los últimos 30 días...');
+  Logger.log('[ADG Retry] Quitando ' + CONFIG.LABELS.REVIEW + ' de ' + threads.length + ' hilo(s) de los 2 remitentes (últimos 30 días)...');
   threads.forEach(function (t) { t.removeLabel(reviewLabel); });
   backfillLast30Days();
 }
