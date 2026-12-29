@@ -1,19 +1,20 @@
 /**
- * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.1: Category + Thumbnails + 3-Layer Branch Routing)
+ * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.2: 8 Live Roots + Flat Pools + Report-Only Fallback)
  * Runs 100% inside Google Apps Script under: mueblesadgoficial@gmail.com (NO spreadsheets required!)
  *
- * WHY v2.1:
- *  1. Works when email attachments and Drive files are named "WhatsApp Image 2026-...jpeg"!
- *     Gemini Vision picks the Drive category folder(s) and compares lightweight Drive thumbnails
- *     (getThumbnail(), ~20 KB each) in batches of 12 (no 600-file truncation, no 413 crashes).
- *  2. Captures BOTH regular attachments AND inline/pasted photos (>= 15 KB; skips tiny email logos).
- *  3. 3-layer branch routing (MATRIZ vs SUCURSAL):
- *       Layer 1: Explicit sender/text signatures (e.g. adgsucursal.apizaco, Xicohténcatl, Juárez, Atotonilco)
- *       Layer 2: Gemini Vision/text classification
- *       Layer 3: Matched Drive stock folder origin (ACC.MATRIZ DISPONIBLE → MATRIZ, SUCURSAL ACCESORIO → SUCURSAL)
- *  4. Stamps the Editorial Luxury top banner via Google Slides API, saves to existing live destination
- *     folder, verifies size >= 1000 bytes, trashes the unstamped active-stock original (30-day recoverable),
- *     and optionally logs drive_url + drive_file_id + to_folder to the ERP webhook.
+ * WHY v2.2:
+ *  1. Searches ALL 8 live accessory roots (Santa Ana intentionally EXCLUDED!):
+ *       - Category roots: SUCURSAL ACCESORIO, ACC.MATRIZ DISPONIBLE, ACC. DISPONIBLE BODEGA A.D.G,
+ *         ACC.2026BODEGA OCTUBRE, ACC.2026 OFICINA OCTUBRE, ACC. PENDIENTE X REVISAR (pantallas)
+ *       - Flat-image roots (no subfolders): ACC DE TIENDA DE MAT (59 imgs), ACC.QUE SE LLEVO DE SUC. REJAS (21 imgs)
+ *     Uses category aliases (e.g. FRUTAS → manzanas/cerezas/piñas, ANIMALES → conejos/gatos/jirafas/osos/perros,
+ *     LAMPARAS → pantallas) and lightweight Drive thumbnails (~20 KB) in batches of 12.
+ *  2. Phase 1 checks matched category folders; Phase 2 checks flat/VARIEDAD/pendiente pools only if Phase 1 misses;
+ *     Phase 3 runs a metadata-only Drive-wide hint search (logs folder name ONLY — NEVER moves or trashes!).
+ *  3. Captures BOTH regular attachments AND inline/pasted photos (>= 15 KB; skips tiny email logos).
+ *  4. 3-layer branch routing (MATRIZ vs SUCURSAL): email/text signatures → Gemini → matched Drive root folder.
+ *  5. Stamps the solid Espresso/Gold top banner via Google Slides API, saves to existing live destination folder,
+ *     verifies size >= 1000 bytes, trashes unstamped original (30-day recoverable), and optionally pings ERP webhook.
  *
  * ONE-TIME SETUP (https://script.google.com signed in as mueblesadgoficial@gmail.com):
  *  1. Replace ALL of Code.gs with this file and click Save (Ctrl+S).
@@ -34,7 +35,8 @@ const CONFIG = {
   MIN_MATCH_CONFIDENCE: 0.78,
   MIN_INLINE_IMAGE_BYTES: 15 * 1024, // Ignore tiny signature icons while catching pasted photos
   THUMB_BATCH_SIZE: 12,         // Lightweight thumbnails per Gemini call
-  MAX_BATCHES_PER_ATT: 6,       // Up to 72 visual candidates per attachment
+  MAX_BATCHES_PER_ATT: 6,       // Phase 1: up to 72 category-matched candidates
+  MAX_FALLBACK_BATCHES: 8,      // Phase 2: up to 96 flat/VARIEDAD/pendiente candidates
   MAX_RAW_FALLBACK_BYTES: 900 * 1024, // Only used if getThumbnail() returns null
   TIMEZONE: 'America/Mexico_City',
   LABELS: {
@@ -46,11 +48,16 @@ const CONFIG = {
     MATRIZ: ['matriz', 'adgmuebles.apizaco', 'juarez', '2414179350', '2411249836', 'atotonilco', 'tlaloc'],
     SUCURSAL: ['sucursal', 'adgsucursal.apizaco', 'araceli', 'xicohtencatl', '2414179175', '2411326213']
   },
-  // Existing LIVE active stock root folders (do NOT swap for frozen Dec-02 backup copies!)
+  // Existing LIVE active stock root folders (Santa Ana & frozen Dec-02 backup copies EXCLUDED!)
   ACTIVE_STOCK_FOLDERS: [
     { id: '12IS15hmhU6ZobxElVWdxUFJuG9mgQFqF', name: 'SUCURSAL ACCESORIO', branch: 'SUCURSAL' },
     { id: '16xD4JiKdQaeNUZbNKtKVbVlqUYrHq5Gq', name: 'ACC.MATRIZ DISPONIBLE', branch: 'MATRIZ' },
-    { id: '1fcQsVpHXAlGoR1LQGNn_2GEyyUvcpU7W', name: 'ACC. DISPONIBLE BODEGA A.D.G', branch: 'BODEGA' }
+    { id: '1fcQsVpHXAlGoR1LQGNn_2GEyyUvcpU7W', name: 'ACC. DISPONIBLE BODEGA A.D.G', branch: 'BODEGA' },
+    { id: '1sKf-Oq6TsTrnR0Jf4WlR5u0GdZtQynsS', name: 'ACC.2026BODEGA OCTUBRE', branch: 'BODEGA' },
+    { id: '1R2iDFfqMsO8PUz9XiyROiiia3b1W7_T1', name: 'ACC.2026 OFICINA OCTUBRE', branch: 'BODEGA' },
+    { id: '13-UGsGHme7n4wFQVyYQSQjN79tC427LV', name: 'ACC DE TIENDA DE MAT', branch: 'MATRIZ', allowRootImages: true },
+    { id: '1bAUzMXtcwBIqTBApB6i0bUjkZajWvDev', name: 'ACC.QUE SE LLEVO DE SUC. REJAS', branch: 'SUCURSAL', allowRootImages: true },
+    { id: '1v3MdPfar7mqdeRUXd1rsAk3LxYRo5NxF', name: 'ACC. PENDIENTE X REVISAR', branch: 'BODEGA', includeAllSubfolders: true }
   ],
   // Existing LIVE destination folders (NEVER creates duplicates)
   DEST_FOLDERS: {
@@ -62,9 +69,18 @@ const CONFIG = {
   CATEGORY_HINT_LIST: [
     'AFRICANAS', 'ALAJEROS', 'ANIMALES', 'BOTONES', 'CANDELABROS', 'CARACOLES',
     'COJIN', 'TAPETES', 'CUADROS', 'ELEFANTES', 'ESPEJOS', 'FRUTAS',
-    'JARRONES', 'FLOREROS', 'MACETAS', 'LAMPARAS', 'MARIPOSAS',
-    'PORTARETRATO', 'ONIX', 'COLGAR', 'VARIEDAD', 'VELAS'
+    'JARRONES', 'FLOREROS', 'MACETAS', 'LAMPARAS', 'PANTALLAS', 'MARIPOSAS',
+    'PORTARETRATO', 'ONIX', 'COLGAR', 'VARIEDAD', 'VELAS',
+    'CONEJOS', 'GATOS', 'JIRAFAS', 'OSOS', 'PERROS', 'CEREZAS', 'MANZANAS', 'PINAS'
   ],
+  CATEGORY_ALIASES: {
+    animales: ['animales', 'conejos', 'gatos', 'jirafas', 'osos', 'perros', 'buhos', 'venados', 'aves'],
+    frutas: ['frutas', 'cerezas', 'manzanas', 'pinas', 'peras', 'sandias'],
+    jarrones: ['jarrones', 'floreros', 'macetas'],
+    floreros: ['floreros', 'jarrones', 'macetas'],
+    lamparas: ['lamparas', 'pantallas'],
+    pantallas: ['pantallas', 'lamparas']
+  },
   SKIP_FOLDER_REGEX: /(apartad|liquidac|vendid|editadas|respaldo|backup|ganancias|santa\s*ana)/i,
   GEMINI_MODELS: ['gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest'],
   ERP_WEBHOOK_URL: 'https://muebles-artesanias-erp.onrender.com/api/audit/ingest-webhook'
@@ -209,13 +225,31 @@ function classifyAttachmentWithGemini_(imageBlob, subject, body, senderEmail) {
   ]);
 }
 
+function expandCategoryTokens_(categories) {
+  const out = [];
+  const add = function (t) {
+    const n = norm_(t).replace(/\s+/g, '');
+    if (n && out.indexOf(n) === -1) out.push(n);
+  };
+  (categories || []).forEach(function (c) {
+    const k = norm_(c).replace(/\s+/g, '');
+    add(k);
+    if (CONFIG.CATEGORY_ALIASES[k]) {
+      CONFIG.CATEGORY_ALIASES[k].forEach(add);
+    }
+  });
+  if (!out.length) add('variedad');
+  return out;
+}
+
 /**
- * Lists top-level category subfolders inside each stock root and picks ONLY those
- * matching Gemini's predicted categories (plus VARIEDAD as fallback).
+ * Collects live stock candidates across ALL 8 configured active roots (Santa Ana excluded!).
+ * Returns { matched: [...], fallback: [...] } so Phase 1 checks exact/aliased category folders
+ * first, and Phase 2 checks flat uncategorized pools (ACC DE TIENDA DE MAT, SUC. REJAS, VARIEDAD,
+ * and ACC. PENDIENTE X REVISAR) only if Phase 1 finds no visual match.
  */
 function collectCategoryCandidates_(branchHint, categories) {
-  const catTokens = (categories || []).map(function (c) { return norm_(c); }).filter(Boolean);
-  if (!catTokens.length) catTokens.push('variedad');
+  const catTokens = expandCategoryTokens_(categories);
 
   const orderedRoots = CONFIG.ACTIVE_STOCK_FOLDERS.slice().sort(function (a, b) {
     if (a.branch === branchHint && b.branch !== branchHint) return -1;
@@ -225,49 +259,64 @@ function collectCategoryCandidates_(branchHint, categories) {
 
   const matched = [];
   const fallback = [];
+  const seenIds = {};
 
-  function walkFiles_(folder, rootMeta, catName, outArr, depth) {
-    if (depth > 3 || outArr.length >= 200) return;
+  function pushFile_(f, rootMeta, labelPath, outArr) {
+    const fid = f.getId();
+    if (seenIds[fid]) return;
+    const mime = f.getMimeType() || '';
+    if (!/^image\//i.test(mime)) return;
+    seenIds[fid] = true;
+    outArr.push({
+      fileObj: f,
+      id: fid,
+      name: f.getName(),
+      folderPath: labelPath,
+      rootBranch: rootMeta.branch,
+      size: f.getSize()
+    });
+  }
+
+  function walkFiles_(folder, rootMeta, catName, outArr, depth, maxCount) {
+    if (depth > 3 || outArr.length >= maxCount) return;
     const files = folder.getFiles();
-    while (files.hasNext() && outArr.length < 200) {
-      const f = files.next();
-      const mime = f.getMimeType() || '';
-      if (!/^image\//i.test(mime)) continue;
-      outArr.push({
-        fileObj: f,
-        id: f.getId(),
-        name: f.getName(),
-        folderPath: rootMeta.name + ' / ' + catName + (depth > 0 ? ' / ' + folder.getName() : ''),
-        rootBranch: rootMeta.branch,
-        size: f.getSize()
-      });
+    while (files.hasNext() && outArr.length < maxCount) {
+      pushFile_(files.next(), rootMeta, rootMeta.name + ' / ' + catName + (depth > 0 ? ' / ' + folder.getName() : ''), outArr);
     }
     const subs = folder.getFolders();
-    while (subs.hasNext() && outArr.length < 200) {
+    while (subs.hasNext() && outArr.length < maxCount) {
       const sub = subs.next();
       if (CONFIG.SKIP_FOLDER_REGEX.test(sub.getName())) continue;
-      walkFiles_(sub, rootMeta, catName, outArr, depth + 1);
+      walkFiles_(sub, rootMeta, catName, outArr, depth + 1, maxCount);
     }
   }
 
   orderedRoots.forEach(function (rootMeta) {
     try {
       const rootFolder = DriveApp.getFolderById(rootMeta.id);
+
+      // Flat-image roots (e.g. ACC DE TIENDA DE MAT, ACC.QUE SE LLEVO DE SUC. REJAS)
+      if (rootMeta.allowRootImages) {
+        const rootFiles = rootFolder.getFiles();
+        while (rootFiles.hasNext() && fallback.length < 180) {
+          pushFile_(rootFiles.next(), rootMeta, rootMeta.name, fallback);
+        }
+      }
+
       const subFolders = rootFolder.getFolders();
       while (subFolders.hasNext()) {
         const sf = subFolders.next();
         const sName = sf.getName();
         if (CONFIG.SKIP_FOLDER_REGEX.test(sName)) continue;
-        const nName = norm_(sName);
+        const nCompact = norm_(sName).replace(/\s+/g, '');
         const hit = catTokens.some(function (tok) {
-          // Handle singular/plural (e.g. "portaretrato" vs "porta retratos", "florero" vs "floreros")
-          const stem = tok.replace(/\s+/g, '').slice(0, Math.min(tok.length, 6));
-          return nName.replace(/\s+/g, '').indexOf(stem) !== -1;
+          const stem = tok.slice(0, Math.min(tok.length, 6));
+          return stem.length >= 3 && nCompact.indexOf(stem) !== -1;
         });
         if (hit) {
-          walkFiles_(sf, rootMeta, sName.trim(), matched, 0);
-        } else if (nName.indexOf('variedad') !== -1 && fallback.length < 60) {
-          walkFiles_(sf, rootMeta, sName.trim(), fallback, 0);
+          walkFiles_(sf, rootMeta, sName.trim(), matched, 0, 240);
+        } else if (rootMeta.includeAllSubfolders || nCompact.indexOf('variedad') !== -1) {
+          walkFiles_(sf, rootMeta, sName.trim(), fallback, 0, 180);
         }
       }
     } catch (e) {
@@ -275,9 +324,7 @@ function collectCategoryCandidates_(branchHint, categories) {
     }
   });
 
-  // Always check matched category folders first; only append VARIEDAD fallback if sparse
-  const combined = matched.concat(matched.length < 8 ? fallback : []);
-  return combined;
+  return { matched: matched, fallback: fallback };
 }
 
 function scoreCandidate_(fileMeta, info) {
@@ -319,25 +366,19 @@ function getLightBlobPart_(fileMeta) {
   return null;
 }
 
-function findMatchingStockFile_(attachmentBlob, info) {
-  const pool = collectCategoryCandidates_(info.branch || 'SUCURSAL', info.categories || []);
-  Logger.log('  → Categorías buscadas: ' + JSON.stringify(info.categories || []) + ' | Fotos candidatas en carpeta: ' + pool.length);
-  if (!pool.length) {
-    return { file: null, confidence: 0, reason: 'Sin fotos en categorías ' + JSON.stringify(info.categories || []) };
-  }
-
+function matchPoolWithGemini_(pool, attachPart, info, maxBatches, phaseLabel) {
+  if (!pool.length) return { file: null, confidence: 0, reason: phaseLabel + ': pool vacío' };
   const scored = pool.map(function (item) {
     return { item: item, score: scoreCandidate_(item, info) };
   }).sort(function (a, b) { return b.score - a.score; });
 
   // Exact unique SKU/filename shortcut (if ever named properly)
   if (scored[0].score >= 10 && (scored.length === 1 || scored[0].score - scored[1].score >= 4)) {
-    return { file: scored[0].item.fileObj, meta: scored[0].item, confidence: 0.96, reason: 'Coincidencia exacta por SKU/nombre' };
+    return { file: scored[0].item.fileObj, meta: scored[0].item, confidence: 0.96, reason: phaseLabel + ': coincidencia exacta por SKU/nombre' };
   }
 
-  const attachPart = shrinkAttachmentBlob_(attachmentBlob);
-  const maxCheck = Math.min(scored.length, CONFIG.THUMB_BATCH_SIZE * CONFIG.MAX_BATCHES_PER_ATT);
-  let bestMiss = { conf: 0, reason: 'Ninguna candidata superó el umbral.' };
+  const maxCheck = Math.min(scored.length, CONFIG.THUMB_BATCH_SIZE * maxBatches);
+  let bestMiss = { conf: 0, reason: phaseLabel + ': ninguna candidata superó el umbral.' };
 
   for (let start = 0; start < maxCheck; start += CONFIG.THUMB_BATCH_SIZE) {
     const slice = scored.slice(start, start + CONFIG.THUMB_BATCH_SIZE);
@@ -370,14 +411,65 @@ function findMatchingStockFile_(attachmentBlob, info) {
     const conf = Number(res.confidence || 0);
     if (idx >= 0 && idx < valid.length && conf >= CONFIG.MIN_MATCH_CONFIDENCE) {
       const winner = valid[idx];
-      return { file: winner.fileObj, meta: winner, confidence: conf, reason: res.reason || 'Coincidencia visual por miniatura' };
+      return { file: winner.fileObj, meta: winner, confidence: conf, reason: phaseLabel + ': ' + (res.reason || 'coincidencia visual por miniatura') };
     }
     if (conf > bestMiss.conf) {
-      bestMiss = { conf: conf, reason: res.reason || ('Mejor descarte: ' + conf.toFixed(2)) };
+      bestMiss = { conf: conf, reason: phaseLabel + ': ' + (res.reason || ('mejor descarte ' + conf.toFixed(2))) };
     }
   }
 
   return { file: null, confidence: bestMiss.conf, reason: bestMiss.reason };
+}
+
+/**
+ * Phase 3 (REPORT-ONLY, zero deletes/moves): metadata search across the rest of Drive
+ * if neither Phase 1 nor Phase 2 matched in active stock. Skips Santa Ana/backups/sold folders.
+ */
+function reportDriveWideHint_(info) {
+  const token = String(info.sku || info.item_code_digits || '').replace(/^#/, '').replace(/['"\\]/g, '').trim();
+  if (token.length < 3) return;
+  try {
+    const q = "trashed = false and mimeType contains 'image/' and name contains '" + token + "'";
+    const files = DriveApp.searchFiles(q);
+    let shown = 0;
+    while (files.hasNext() && shown < 3) {
+      const f = files.next();
+      const parents = f.getParents();
+      const pName = parents.hasNext() ? parents.next().getName() : '(raíz)';
+      if (CONFIG.SKIP_FOLDER_REGEX.test(pName)) continue;
+      Logger.log('  🔎 Pista en Drive (SOLO AVISO, NO movido): "' + f.getName() + '" | carpeta="' + pName + '" | id=' + f.getId());
+      shown++;
+    }
+  } catch (e) {
+    Logger.log('  (Aviso Phase 3 omitido: ' + e.message + ')');
+  }
+}
+
+function findMatchingStockFile_(attachmentBlob, info) {
+  const pools = collectCategoryCandidates_(info.branch || 'SUCURSAL', info.categories || []);
+  Logger.log('  → Categorías buscadas: ' + JSON.stringify(info.categories || []) + ' | Fase 1 (categorías): ' + pools.matched.length + ' | Fase 2 (planas/VARIEDAD/pendiente): ' + pools.fallback.length);
+  if (!pools.matched.length && !pools.fallback.length) {
+    reportDriveWideHint_(info);
+    return { file: null, confidence: 0, reason: 'Sin fotos en las 8 carpetas activas para ' + JSON.stringify(info.categories || []) };
+  }
+
+  const attachPart = shrinkAttachmentBlob_(attachmentBlob);
+
+  // Phase 1: Matched category subfolders across all live stock roots
+  const r1 = matchPoolWithGemini_(pools.matched, attachPart, info, CONFIG.MAX_BATCHES_PER_ATT, 'Fase1');
+  if (r1.file) return r1;
+
+  // Phase 2: Flat pools (ACC DE TIENDA DE MAT, SUC. REJAS), VARIEDAD & ACC. PENDIENTE X REVISAR
+  if (pools.fallback.length) {
+    const r2 = matchPoolWithGemini_(pools.fallback, attachPart, info, CONFIG.MAX_FALLBACK_BATCHES, 'Fase2');
+    if (r2.file) return r2;
+    reportDriveWideHint_(info);
+    return r2.confidence >= r1.confidence ? r2 : r1;
+  }
+
+  // Phase 3: Report-only hint across the rest of Drive (NEVER trashes or moves!)
+  reportDriveWideHint_(info);
+  return r1;
 }
 
 function resolveDestFolderId_(status, branch) {
@@ -656,7 +748,8 @@ function retryAdgRevisar() {
 }
 
 function testBannerStamp() {
-  const list = collectCategoryCandidates_('SUCURSAL', ['AFRICANAS', 'ELEFANTES', 'JARRONES']);
+  const pools = collectCategoryCandidates_('SUCURSAL', ['AFRICANAS', 'ELEFANTES', 'JARRONES']);
+  const list = pools.matched.concat(pools.fallback);
   if (!list.length) throw new Error('No se encontró ninguna imagen en las carpetas activas para probar.');
   const sample = list[0].fileObj;
   const stamped = stampTopBannerViaSlides_(sample.getBlob(), {
