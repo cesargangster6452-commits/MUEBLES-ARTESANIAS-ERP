@@ -1,8 +1,8 @@
 /**
- * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.3: 8 Live Roots + Ventas Matriz/Sucursal + 30d Apartado Stamper)
+ * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.4: Stamp & Move In-Place, Zero Trash)
  * Runs 100% inside Google Apps Script under: mueblesadgoficial@gmail.com (NO spreadsheets required!)
  *
- * WHY v2.3:
+ * WHY v2.4:
  *  1. Searches ALL 8 live accessory roots (Santa Ana intentionally EXCLUDED!):
  *       - Category roots: SUCURSAL ACCESORIO, ACC.MATRIZ DISPONIBLE, ACC. DISPONIBLE BODEGA A.D.G,
  *         ACC.2026BODEGA OCTUBRE, ACC.2026 OFICINA OCTUBRE, ACC. PENDIENTE X REVISAR (pantallas)
@@ -10,11 +10,13 @@
  *  2. Dedicated destination folders (NEVER mixes Matriz sales into Sucursal!):
  *       - MATRIZ:   APARTADO → MATRIZ ACC.APARTADO   | VENTA/LIQUIDADO → Ventas Matriz
  *       - SUCURSAL: APARTADO → SUCURSAL ACC.APARTADO | VENTA/LIQUIDADO → Ventas Sucursal
- *  3. 30-day coverage for BOTH email & Drive:
+ *  3. Stamps & moves the EXISTING Drive file IN PLACE via Drive REST API v3 (preserves same file ID & link —
+ *     ZERO product photos are ever sent to Trash!).
+ *  4. 30-day coverage for BOTH email & Drive:
  *       - `backfillLast30Days()` loops up to 4.5 min across all non-spam/trash last-30d mail (inbox + archived).
  *       - `retryAdgRevisar()` clears old `ADG_REVISAR` tags from last 30d and runs `backfillLast30Days()`.
  *       - `stampExistingApartadosLast30Days()` stamps any unstamped photo from the last 30d already sitting inside
- *         `MATRIZ ACC.APARTADO` and `SUCURSAL ACC.APARTADO` (skips already-stamped files).
+ *         `MATRIZ ACC.APARTADO` and `SUCURSAL ACC.APARTADO` in place (skips already-stamped files).
  *
  * ONE-TIME SETUP (https://script.google.com signed in as mueblesadgoficial@gmail.com):
  *  1. Replace ALL of Code.gs with this file and click Save (Ctrl+S).
@@ -572,6 +574,76 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
   }
 }
 
+/**
+ * Overwrites an existing Drive file's pixels with the stamped PNG, renames it,
+ * and moves it to destFolderId (if provided) IN PLACE via Drive REST API v3.
+ * Preserves the original Drive file ID & link — ZERO product photos are trashed!
+ */
+function replaceImageAndMoveInPlace_(fileObj, stampedBlob, newName, destFolderId) {
+  const fileId = fileObj.getId();
+  const stampedBytes = stampedBlob.getBytes();
+  if (!stampedBytes || stampedBytes.length < 1000) {
+    throw new Error('Imagen estampada inválida o vacía (' + (stampedBytes ? stampedBytes.length : 0) + ' bytes).');
+  }
+  const authHeader = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+
+  // Step 1: Replace binary image pixels in-place (preserves file ID & permissions)
+  const uploadUrl = 'https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(fileId) +
+    '?uploadType=media&supportsAllDrives=true&fields=id,size';
+  const mediaResp = UrlFetchApp.fetch(uploadUrl, {
+    method: 'patch',
+    headers: authHeader,
+    contentType: 'image/png',
+    payload: stampedBytes,
+    muteHttpExceptions: true
+  });
+  const mediaCode = mediaResp.getResponseCode();
+  const mediaTxt = mediaResp.getContentText() || '';
+  if (mediaCode < 200 || mediaCode >= 300) {
+    throw new Error('Drive API media PATCH falló HTTP ' + mediaCode + ': ' + mediaTxt.slice(0, 200));
+  }
+  const mediaJson = JSON.parse(mediaTxt || '{}');
+  if (!mediaJson.id || Number(mediaJson.size || 0) < 1000) {
+    throw new Error('Falló la verificación de tamaño tras estampar in-place: ' + mediaTxt.slice(0, 200));
+  }
+
+  // Step 2: Rename, set mimeType to image/png, and move folder parents (no Trash!)
+  const qs = ['supportsAllDrives=true', 'fields=id,name,webViewLink,parents'];
+  if (destFolderId) {
+    const oldParents = [];
+    let alreadyInDest = false;
+    const pIter = fileObj.getParents();
+    while (pIter.hasNext()) {
+      const pid = pIter.next().getId();
+      if (pid === destFolderId) alreadyInDest = true;
+      else oldParents.push(pid);
+    }
+    if (!alreadyInDest) qs.push('addParents=' + encodeURIComponent(destFolderId));
+    if (oldParents.length) qs.push('removeParents=' + encodeURIComponent(oldParents.join(',')));
+  }
+
+  const metaUrl = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?' + qs.join('&');
+  const metaResp = UrlFetchApp.fetch(metaUrl, {
+    method: 'patch',
+    headers: authHeader,
+    contentType: 'application/json',
+    payload: JSON.stringify({ name: newName, mimeType: 'image/png' }),
+    muteHttpExceptions: true
+  });
+  const metaCode = metaResp.getResponseCode();
+  const metaTxt = metaResp.getContentText() || '';
+  if (metaCode < 200 || metaCode >= 300) {
+    throw new Error('Drive API metadata/move PATCH falló HTTP ' + metaCode + ': ' + metaTxt.slice(0, 200));
+  }
+  const metaJson = JSON.parse(metaTxt || '{}');
+  return {
+    id: metaJson.id || fileId,
+    name: metaJson.name || newName,
+    url: metaJson.webViewLink || fileObj.getUrl(),
+    size: Number(mediaJson.size || stampedBytes.length)
+  };
+}
+
 function notifyErpOptional_(payload) {
   const secret = getScriptSecret_('ADG_SYNC_SECRET');
   if (!secret) return;
@@ -592,7 +664,7 @@ function syncGmailToDrive() {
   const movedLabel = getOrCreateLabel_(CONFIG.LABELS.MOVED);
   const reviewLabel = getOrCreateLabel_(CONFIG.LABELS.REVIEW);
   const threads = GmailApp.search(CONFIG.SEARCH_QUERY, 0, CONFIG.MAX_THREADS_PER_RUN);
-  Logger.log('[ADG Mover v2] DRY_RUN=' + CONFIG.DRY_RUN + ' | Hilos encontrados: ' + threads.length);
+  Logger.log('[ADG Mover v2.4] DRY_RUN=' + CONFIG.DRY_RUN + ' | Hilos encontrados: ' + threads.length);
 
   threads.forEach(function (thread) {
     const msgs = thread.getMessages();
@@ -691,13 +763,8 @@ function syncGmailToDrive() {
             receivedAtMx: receivedAtMx
           }).setName(newName);
 
-          const created = destFolder.createFile(stampedBlob);
-          if (!created || !created.getId() || created.getSize() < 1000) {
-            throw new Error('Falló la verificación del archivo estampado en ' + destFolder.getName());
-          }
-
-          match.file.setTrashed(true);
-          Logger.log('  ✅ MOVIDO Y ESTAMPADO [' + finalBranch + ' vía ' + branchSource + '] → ' + destFolder.getName() + '/' + newName + ' (original en papelera: ' + match.meta.id + ')');
+          const moved = replaceImageAndMoveInPlace_(match.file, stampedBlob, newName, destId);
+          Logger.log('  ✅ ESTAMPADO Y MOVIDO SIN PAPELERA [' + finalBranch + ' vía ' + branchSource + '] → ' + destFolder.getName() + '/' + moved.name + ' (mismo ID: ' + moved.id + ')');
           threadMoved = true;
 
           notifyErpOptional_({
@@ -714,9 +781,9 @@ function syncGmailToDrive() {
             reason: (body || subject).slice(0, 400),
             from_folder: match.meta.folderPath,
             to_folder: destFolder.getName(),
-            drive_file_id: created.getId(),
-            drive_url: created.getUrl(),
-            attachment_names: [newName],
+            drive_file_id: moved.id,
+            drive_url: moved.url,
+            attachment_names: [moved.name],
             image_base64: Utilities.base64Encode(stampedBlob.getBytes()),
             mime_type: 'image/png'
           });
@@ -813,13 +880,9 @@ function stampExistingApartadosLast30Days() {
         stampPrefix: 'En carpeta APARTADO: '
       }).setName(newName);
 
-      const created = folder.createFile(stampedBlob);
-      if (!created || !created.getId() || created.getSize() < 1000) {
-        throw new Error('Falló la verificación de estampado para ' + name);
-      }
-      f.setTrashed(true);
+      const updatedFile = replaceImageAndMoveInPlace_(f, stampedBlob, newName, '');
       stamped++;
-      Logger.log('  ✅ APARTADO 30d ESTAMPADO [' + t.branch + '] → ' + folder.getName() + '/' + newName + ' (original en papelera: ' + f.getId() + ')');
+      Logger.log('  ✅ APARTADO 30d ESTAMPADO SIN PAPELERA [' + t.branch + '] → ' + folder.getName() + '/' + updatedFile.name + ' (mismo ID: ' + updatedFile.id + ')');
     }
   });
   Logger.log('[ADG Apartados 30d] Encontrados sin sello (últimos 30d): ' + found + ' | Estampados: ' + stamped + ' (DRY_RUN=' + CONFIG.DRY_RUN + ')');
