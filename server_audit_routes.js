@@ -925,12 +925,14 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
 
       const ext = ocrMeta.parsed || {};
       const subject = String(b.email_subject || '').trim();
-      const isApartado = /APARTAD|A\/C/i.test(`${b.status || ''} ${subject} ${ext.status || ''}`);
-      const isLiquidado = /VENTA|LIQUIDAD|VENDID|FLORERO|PAGO/i.test(`${b.status || ''} ${subject} ${ext.status || ''}`);
-      const status = isApartado ? 'APARTADO' : (isLiquidado ? 'LIQUIDADO' : 'GENERAL');
+      const statusHay = `${b.status || ''} ${subject} ${ext.status || ''}`;
+      const isDesapartado = /\bDESAPARTAD|\bCANCEL\w*\s+APARTAD|\bLIBER\w*\s+APARTAD/i.test(statusHay);
+      const isApartado = !isDesapartado && /APARTAD|A\/C/i.test(statusHay);
+      const isLiquidado = !isDesapartado && !isApartado && /VENTA|LIQUIDAD|VENDID|FLORERO|PAGO/i.test(statusHay);
+      const status = isDesapartado ? 'DESAPARTADO' : (isApartado ? 'APARTADO' : (isLiquidado ? 'LIQUIDADO' : 'GENERAL'));
       const nota = String(b.nota || ext.nota || (subject.match(/\b(\d{3,5})\b/) || [])[1] || 'S/N').trim();
       const id = `MOV-WH-${nota.replace(/[^A-Za-z0-9]/g, '') || 'ADG'}-${Date.now().toString().slice(-5)}`;
-      const toFolder = String(b.to_folder || '').trim() || (status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Ventas Sucursal');
+      const toFolder = String(b.to_folder || '').trim() || (status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : (status === 'DESAPARTADO' ? 'SUCURSAL ACCESORIO' : 'Ventas Sucursal'));
 
       const nowIso = new Date().toISOString();
       const senderName = String(b.sender_name || accountLabel || 'Sucursal Apizaco').trim();
@@ -940,7 +942,7 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
       const itemDesc = String(b.item_description || ext.item_description || subject || `Nota ${nota}`).trim();
       const reasonText = String(b.reason || `Ingesta automática (${accountLabel}): ${subject}`).trim();
 
-      if (status === 'APARTADO' || status === 'LIQUIDADO') {
+      if (status === 'APARTADO' || status === 'DESAPARTADO' || status === 'LIQUIDADO') {
         db.prepare(`
           INSERT INTO audit_movement_log (
             id, nota, sku, item_description, price_mxn, status, reason,

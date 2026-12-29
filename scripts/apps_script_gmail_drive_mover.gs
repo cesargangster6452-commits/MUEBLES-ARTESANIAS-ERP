@@ -1,22 +1,25 @@
 /**
- * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.5: Strictly 2 Authorized Senders + In-Place Move)
+ * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.6: 2 Senders + Apartado/Desapartado/Vendido)
  * Runs 100% inside Google Apps Script under: mueblesadgoficial@gmail.com (NO spreadsheets required!)
  *
  * AUTHORIZED SENDERS (every other sender is COMPLETELY IGNORED):
  *   - adgmuebles.apizaco@gmail.com  → MATRIZ
  *   - adgsucursal.apizaco@gmail.com → SUCURSAL
  *
- * EXACT 4 ROUTING RULES:
- *   - MATRIZ   + APARTADO        → MATRIZ ACC.APARTADO
- *   - MATRIZ   + VENTA/LIQUIDADO → Ventas Matriz
- *   - SUCURSAL + APARTADO        → SUCURSAL ACC.APARTADO
- *   - SUCURSAL + VENTA/LIQUIDADO → Ventas Sucursal
+ * EXACT 6 ROUTING RULES:
+ *   - MATRIZ   + APARTADO              → MATRIZ ACC.APARTADO
+ *   - MATRIZ   + DESAPARTADO           → ACC.MATRIZ DISPONIBLE (back to stock!)
+ *   - MATRIZ   + VENTA/VENDIDO/LIQ.    → Ventas Matriz
+ *   - SUCURSAL + APARTADO              → SUCURSAL ACC.APARTADO
+ *   - SUCURSAL + DESAPARTADO           → SUCURSAL ACCESORIO (back to stock!)
+ *   - SUCURSAL + VENTA/VENDIDO/LIQ.    → Ventas Sucursal
  *
  * HOW IT STAMPS & MOVES:
- *   - Searches 8 live accessory folders (Santa Ana & frozen Dec-02 backups excluded).
- *   - Draws solid Espresso/Gold top banner via Google Slides API (STATUS | NOTA | SKU | date/time MX | A.D.G. MUEBLES).
- *   - Replaces the photo pixels, renames, and moves the file IN PLACE via Drive REST API v3 (same ID, ZERO Trash!).
- *   - `stampExistingApartadosLast30Days()` stamps unstamped last-30d photos already inside both APARTADO folders.
+ *   - For APARTADO / VENTA / VENDIDO: searches 8 live accessory folders (Santa Ana & backups excluded).
+ *   - For DESAPARTADO: searches inside that branch's APARTADO folder and moves it back to stock.
+ *   - Draws Espresso/Gold top banner via Google Slides API (Gold=APARTADO, Green=DESAPARTADO, Burgundy=VENTA/VENDIDO/LIQUIDADO).
+ *   - Replaces photo pixels, renames, and moves the file IN PLACE via Drive REST API v3 (same ID, ZERO Trash!).
+ *   - Missing note numbers stamp cleanly as NOTA S/N and still move normally.
  *
  * ONE-TIME SETUP (https://script.google.com signed in as mueblesadgoficial@gmail.com):
  *  1. Replace ALL of Code.gs with this file and click Save (Ctrl+S).
@@ -60,8 +63,8 @@ const CONFIG = {
   },
   // Existing LIVE active stock root folders (Santa Ana & frozen Dec-02 backup copies EXCLUDED!)
   ACTIVE_STOCK_FOLDERS: [
-    { id: '12IS15hmhU6ZobxElVWdxUFJuG9mgQFqF', name: 'SUCURSAL ACCESORIO', branch: 'SUCURSAL' },
-    { id: '16xD4JiKdQaeNUZbNKtKVbVlqUYrHq5Gq', name: 'ACC.MATRIZ DISPONIBLE', branch: 'MATRIZ' },
+    { id: '12IS15hmhU6ZobxElVWdxUFJuG9mgQFqF', name: 'SUCURSAL ACCESORIO', branch: 'SUCURSAL', allowRootImages: true },
+    { id: '16xD4JiKdQaeNUZbNKtKVbVlqUYrHq5Gq', name: 'ACC.MATRIZ DISPONIBLE', branch: 'MATRIZ', allowRootImages: true },
     { id: '1fcQsVpHXAlGoR1LQGNn_2GEyyUvcpU7W', name: 'ACC. DISPONIBLE BODEGA A.D.G', branch: 'BODEGA' },
     { id: '1sKf-Oq6TsTrnR0Jf4WlR5u0GdZtQynsS', name: 'ACC.2026BODEGA OCTUBRE', branch: 'BODEGA' },
     { id: '1R2iDFfqMsO8PUz9XiyROiiia3b1W7_T1', name: 'ACC.2026 OFICINA OCTUBRE', branch: 'BODEGA' },
@@ -71,10 +74,12 @@ const CONFIG = {
   ],
   // Existing LIVE destination folders (NEVER creates duplicates; NEVER mixes Matriz into Sucursal!)
   DEST_FOLDERS: {
-    SUCURSAL_APARTADO: '15DIV4F-iL_5w_4LTsUmdh8u5WxfpHzhV', // SUCURSAL ACC.APARTADO (live)
-    MATRIZ_APARTADO: '1ZxYv1JWPZ9DQrwG_etltw8l7blzU9S70',   // MATRIZ ACC.APARTADO (live)
-    VENTAS_SUCURSAL: '1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S',   // Ventas Sucursal (live, renamed from Liquidaciones Sucursal)
-    VENTAS_MATRIZ: '18ZUHqQyoKkXczxIOGRJdnnByeP9BCYYD'      // Ventas Matriz (live, inside ACCESORIO MATRIZ)
+    SUCURSAL_APARTADO: '15DIV4F-iL_5w_4LTsUmdh8u5WxfpHzhV',  // SUCURSAL ACC.APARTADO (live)
+    MATRIZ_APARTADO: '1ZxYv1JWPZ9DQrwG_etltw8l7blzU9S70',    // MATRIZ ACC.APARTADO (live)
+    VENTAS_SUCURSAL: '1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S',    // Ventas Sucursal (live)
+    VENTAS_MATRIZ: '18ZUHqQyoKkXczxIOGRJdnnByeP9BCYYD',      // Ventas Matriz (live)
+    SUCURSAL_DISPONIBLE: '12IS15hmhU6ZobxElVWdxUFJuG9mgQFqF', // SUCURSAL ACCESORIO (DESAPARTADO return)
+    MATRIZ_DISPONIBLE: '16xD4JiKdQaeNUZbNKtKVbVlqUYrHq5Gq'    // ACC.MATRIZ DISPONIBLE (DESAPARTADO return)
   },
   CATEGORY_HINT_LIST: [
     'AFRICANAS', 'ALAJEROS', 'ANIMALES', 'BOTONES', 'CANDELABROS', 'CARACOLES',
@@ -216,8 +221,8 @@ function classifyAttachmentWithGemini_(imageBlob, subject, body, senderEmail) {
     '  "keywords": []',
     '}',
     'Reglas:',
-    '- "is_inventory_movement": true SOLO si el correo reporta un apartado, venta, liquidación o producto vendido.',
-    '- "status": "APARTADO" si dice apartado / A/c / separa / reserva; "LIQUIDADO" si dice venta / vendido / liquidado / liquidación / pagado.',
+    '- "is_inventory_movement": true SOLO si el correo reporta un apartado, desapartado, venta, liquidación o producto vendido.',
+    '- "status": "DESAPARTADO" si dice desapartado / cancela apartado / libera apartado / regresa a stock; "APARTADO" si dice apartado / A/c / separa / reserva; "LIQUIDADO" si dice venta / vendido / liquidado / liquidación / pagado.',
     '- "branch": "MATRIZ" si el remitente o texto indica Matriz/Av. Juárez/Atotonilco; "SUCURSAL" si indica Sucursal/Xicohténcatl/Apizaco/Araceli; vacío "" si NO está claro.',
     '- "nota": solo dígitos/código de la nota (ej. "0510"), vacío si no aparece.',
     '- "sku": clave/SKU si aparece (ej. "COM-01TUL" o "#163").',
@@ -482,7 +487,50 @@ function findMatchingStockFile_(attachmentBlob, info) {
   return r1;
 }
 
+/**
+ * Searches inside the branch's APARTADO folder to locate an item being released (DESAPARTADO).
+ * Uses exact NOTA number shortcut first (instant, 0 extra Gemini calls) before visual thumbnail matching.
+ */
+function findMatchingApartadoFile_(attachmentBlob, branch, info, notaClean) {
+  const srcId = branch === 'MATRIZ' ? CONFIG.DEST_FOLDERS.MATRIZ_APARTADO : CONFIG.DEST_FOLDERS.SUCURSAL_APARTADO;
+  const folder = DriveApp.getFolderById(srcId);
+  const fName = folder.getName();
+  const pool = [];
+  const files = folder.getFiles();
+  while (files.hasNext() && pool.length < 200) {
+    const f = files.next();
+    if (!/^image\//i.test(f.getMimeType() || '')) continue;
+    pool.push({
+      fileObj: f,
+      id: f.getId(),
+      name: f.getName(),
+      folderPath: fName,
+      rootBranch: branch,
+      size: f.getSize()
+    });
+  }
+  Logger.log('  → [DESAPARTADO] Buscando en ' + fName + ' | candidatos=' + pool.length + ' | nota=' + (notaClean || 'S/N'));
+  if (!pool.length) {
+    return { file: null, confidence: 0, reason: 'Sin fotos en ' + fName };
+  }
+  if (notaClean) {
+    const notaDigits = notaClean.replace(/^0+/, '').replace(/[^0-9A-Za-z]/g, '');
+    if (notaDigits) {
+      const notaRe = new RegExp('(?:nota[\\s_\\-]*)?0*' + notaDigits + '(?:[^0-9]|$)', 'i');
+      const notaHits = pool.filter(function (item) { return notaRe.test(item.name); });
+      if (notaHits.length === 1) {
+        return { file: notaHits[0].fileObj, meta: notaHits[0], confidence: 0.97, reason: 'Coincidencia única por NOTA ' + notaClean + ' en ' + fName };
+      }
+    }
+  }
+  const attachPart = shrinkAttachmentBlob_(attachmentBlob);
+  return matchPoolWithGemini_(pool, attachPart, info, CONFIG.MAX_FALLBACK_BATCHES, 'ApartadoPool');
+}
+
 function resolveDestFolderId_(status, branch) {
+  if (status === 'DESAPARTADO') {
+    return branch === 'MATRIZ' ? CONFIG.DEST_FOLDERS.MATRIZ_DISPONIBLE : CONFIG.DEST_FOLDERS.SUCURSAL_DISPONIBLE;
+  }
   if (status === 'LIQUIDADO') {
     if (branch === 'MATRIZ') {
       return CONFIG.DEST_FOLDERS.VENTAS_MATRIZ || ''; // NEVER route Matriz sales into Sucursal!
@@ -515,15 +563,18 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
     line.getBorder().setTransparent();
 
     const isApartado = meta.status === 'APARTADO';
-    const pillText = isApartado ? 'APARTADO' : (meta.status === 'VENTA' ? 'VENTA' : 'LIQUIDADO');
-    const pill = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, 16, 13, 136, 36);
-    pill.getFill().setSolidFill(isApartado ? '#C9A66B' : '#7B1E24');
+    const isDesapartado = meta.status === 'DESAPARTADO';
+    const pillText = isDesapartado ? 'DESAPARTADO' : (isApartado ? 'APARTADO' : (meta.status === 'VENDIDO' ? 'VENDIDO' : (meta.status === 'VENTA' ? 'VENTA' : 'LIQUIDADO')));
+    const pillW = isDesapartado ? 156 : 136;
+    const textX = 16 + pillW + 12;
+    const pill = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, 16, 13, pillW, 36);
+    pill.getFill().setSolidFill(isDesapartado ? '#1F5B2E' : (isApartado ? '#C9A66B' : '#7B1E24'));
     pill.getBorder().setTransparent();
     const pTxt = pill.getText();
     pTxt.setText(pillText);
     pTxt.getTextStyle()
       .setFontFamily('Arial')
-      .setFontSize(14)
+      .setFontSize(isDesapartado ? 13 : 14)
       .setBold(true)
       .setForegroundColor(isApartado ? '#1B1714' : '#F8F5F0');
     pill.getText().getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);
@@ -531,14 +582,14 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
 
     const notaTxt = meta.nota ? ('NOTA ' + meta.nota) : 'NOTA S/N';
     const skuTxt = meta.sku ? ('SKU: ' + meta.sku) : (meta.short_description ? meta.short_description.slice(0, 28) : 'SIN SKU');
-    const titleBox = slide.insertTextBox(notaTxt + '  |  ' + skuTxt, 164, 7, 420, 24);
+    const titleBox = slide.insertTextBox(notaTxt + '  |  ' + skuTxt, textX, 7, 410, 24);
     titleBox.getText().getTextStyle()
       .setFontFamily('Arial')
       .setFontSize(14)
       .setBold(true)
       .setForegroundColor('#F8F5F0');
 
-    const subBox = slide.insertTextBox((meta.stampPrefix || 'Recibido por correo: ') + meta.receivedAtMx, 164, 30, 440, 22);
+    const subBox = slide.insertTextBox((meta.stampPrefix || 'Recibido por correo: ') + meta.receivedAtMx, textX, 30, 430, 22);
     subBox.getText().getTextStyle()
       .setFontFamily('Arial')
       .setFontSize(11)
@@ -671,7 +722,7 @@ function syncGmailToDrive() {
   const reviewLabel = getOrCreateLabel_(CONFIG.LABELS.REVIEW);
   const ignoredLabel = getOrCreateLabel_(CONFIG.LABELS.IGNORED);
   const threads = GmailApp.search(CONFIG.SEARCH_QUERY, 0, CONFIG.MAX_THREADS_PER_RUN);
-  Logger.log('[ADG Mover v2.5] DRY_RUN=' + CONFIG.DRY_RUN + ' | Hilos encontrados (solo 2 remitentes): ' + threads.length);
+  Logger.log('[ADG Mover v2.6] DRY_RUN=' + CONFIG.DRY_RUN + ' | Hilos encontrados (solo 2 remitentes): ' + threads.length);
 
   threads.forEach(function (thread) {
     const msgs = thread.getMessages();
@@ -720,16 +771,23 @@ function syncGmailToDrive() {
             if (nm) notaClean = nm[1];
           }
           const combinedTxt = (subject + ' ' + body).toLowerCase();
-          const isApartado = String(info.status || '').toUpperCase() === 'APARTADO' || /\b(apartad|a\/c|separa|reserva)\b/i.test(combinedTxt);
-          const status = isApartado ? 'APARTADO' : 'VENTA';
-          const pillLabel = isApartado ? 'APARTADO' : (/\bliquid/i.test(combinedTxt) ? 'LIQUIDADO' : 'VENTA');
+          const aiStatus = String(info.status || '').toUpperCase();
+          const isDesapartado = aiStatus === 'DESAPARTADO' || /\b(desapartad\w*|cancel\w*\s+apartad\w*|liber\w*\s+apartad\w*|regresa\w*\s+a\s+stock)\b/i.test(combinedTxt);
+          const isApartado = !isDesapartado && (aiStatus === 'APARTADO' || /\b(apartad|a\/c|separa|reserva)\b/i.test(combinedTxt));
+          const routeStatus = isDesapartado ? 'DESAPARTADO' : (isApartado ? 'APARTADO' : 'LIQUIDADO');
+          const pillLabel = isDesapartado
+            ? 'DESAPARTADO'
+            : (isApartado ? 'APARTADO' : (/\bvendid/i.test(combinedTxt) ? 'VENDIDO' : (/\bliquid/i.test(combinedTxt) ? 'LIQUIDADO' : 'VENTA')));
 
           // Branch is strictly locked to the authorized sender email (zero guessing!)
           const finalBranch = senderBranch;
           const branchSource = 'remitente-autorizado (' + senderEmail + ')';
           info.branch = finalBranch;
 
-          const match = findMatchingStockFile_(att, info);
+          // DESAPARTADO searches inside that branch's APARTADO folder; APARTADO/VENTA/VENDIDO searches active stock!
+          const match = isDesapartado
+            ? findMatchingApartadoFile_(att, finalBranch, info, notaClean)
+            : findMatchingStockFile_(att, info);
           Logger.log('  → Match: ' + (match.file ? match.meta.name + ' (' + match.meta.folderPath + ')' : 'NINGUNO') + ' | conf=' + match.confidence.toFixed(2) + ' | ' + match.reason);
 
           if (!match.file) {
@@ -742,9 +800,9 @@ function syncGmailToDrive() {
           const skuPart = sanitizeFilePart_(info.sku || info.short_description || catPart, 'ITEM');
           const newName = pillLabel + '_' + notaPart + '_' + fileStamp + '_' + finalBranch + '_' + catPart + '_' + skuPart + '.png';
 
-          const destId = resolveDestFolderId_(status === 'APARTADO' ? 'APARTADO' : 'LIQUIDADO', finalBranch);
+          const destId = resolveDestFolderId_(routeStatus, finalBranch);
           if (!destId) {
-            Logger.log('  ⏸ OMITIDO (NO movido): Venta/Liquidación de ' + finalBranch + ' sin carpeta destino configurada. Original intacto: "' + match.meta.folderPath + '/' + match.meta.name + '"');
+            Logger.log('  ⏸ OMITIDO (NO movido): ' + routeStatus + ' de ' + finalBranch + ' sin carpeta destino configurada. Original intacto: "' + match.meta.folderPath + '/' + match.meta.name + '"');
             threadNeedsReview = true;
             return;
           }
@@ -775,7 +833,7 @@ function syncGmailToDrive() {
             sender_email: senderEmail,
             email_subject: subject,
             email_received_at: receivedAtMx,
-            status: status === 'APARTADO' ? 'APARTADO' : 'LIQUIDADO',
+            status: routeStatus,
             branch: finalBranch,
             nota: notaClean,
             sku: info.sku || '',
@@ -843,7 +901,7 @@ function stampExistingApartadosLast30Days() {
     { branch: 'MATRIZ', id: CONFIG.DEST_FOLDERS.MATRIZ_APARTADO },
     { branch: 'SUCURSAL', id: CONFIG.DEST_FOLDERS.SUCURSAL_APARTADO }
   ];
-  const alreadyStampedRe = /^(APARTADO|VENTA|LIQUIDADO|TEST_STAMP)_/i;
+  const alreadyStampedRe = /^(APARTADO|DESAPARTADO|VENTA|VENDIDO|LIQUIDADO|TEST_STAMP)_/i;
   let found = 0;
   let stamped = 0;
 
