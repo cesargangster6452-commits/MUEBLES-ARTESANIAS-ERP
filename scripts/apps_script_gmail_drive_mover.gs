@@ -1,15 +1,19 @@
 /**
- * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2: Category + Thumbnail Visual Match)
+ * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.1: Category + Thumbnails + 3-Layer Branch Routing)
  * Runs 100% inside Google Apps Script under: mueblesadgoficial@gmail.com (NO spreadsheets required!)
  *
- * WHY v2: Works even when ALL email attachments and Drive files are named "WhatsApp Image 2026-...jpeg"!
- *  1. Gemini Vision reads the attachment + email text → picks exact Drive category folder(s)
- *     (AFRICANAS, ELEFANTES, BOTONES, CARACOLES, JARRONES, VELAS, etc.).
- *  2. Opens ONLY those matching category subfolder(s) (no 600-file truncation blind spot!).
- *  3. Compares lightweight Drive thumbnails (getThumbnail(), ~20 KB each) in batches of 12 —
- *     prevents 413/payload-size crashes from sending 9 raw multi-MB WhatsApp images at once.
- *  4. Stamps the Editorial Luxury top banner via Google Slides API, saves to existing destination
- *     folder, verifies size, and trashes the unstamped active-stock original (30-day recoverable).
+ * WHY v2.1:
+ *  1. Works when email attachments and Drive files are named "WhatsApp Image 2026-...jpeg"!
+ *     Gemini Vision picks the Drive category folder(s) and compares lightweight Drive thumbnails
+ *     (getThumbnail(), ~20 KB each) in batches of 12 (no 600-file truncation, no 413 crashes).
+ *  2. Captures BOTH regular attachments AND inline/pasted photos (>= 15 KB; skips tiny email logos).
+ *  3. 3-layer branch routing (MATRIZ vs SUCURSAL):
+ *       Layer 1: Explicit sender/text signatures (e.g. adgsucursal.apizaco, Xicohténcatl, Juárez, Atotonilco)
+ *       Layer 2: Gemini Vision/text classification
+ *       Layer 3: Matched Drive stock folder origin (ACC.MATRIZ DISPONIBLE → MATRIZ, SUCURSAL ACCESORIO → SUCURSAL)
+ *  4. Stamps the Editorial Luxury top banner via Google Slides API, saves to existing live destination
+ *     folder, verifies size >= 1000 bytes, trashes the unstamped active-stock original (30-day recoverable),
+ *     and optionally logs drive_url + drive_file_id + to_folder to the ERP webhook.
  *
  * ONE-TIME SETUP (https://script.google.com signed in as mueblesadgoficial@gmail.com):
  *  1. Replace ALL of Code.gs with this file and click Save (Ctrl+S).
@@ -18,8 +22,8 @@
  *       - GEMINI_API_KEY   = your Gemini API key from https://aistudio.google.com/apikey
  *       - ADG_SYNC_SECRET  = (optional) your Render ADG_SYNC_SECRET for ERP logs
  *  4. Confirm Editor access on "Liquidaciones Sucursal" (1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S).
- *  5. Keep DRY_RUN: true first → Run `syncGmailToDrive` → inspect Execution Log.
- *  6. When matches look accurate, flip DRY_RUN: false, Save, and keep your 5-minute trigger.
+ *  5. Keep DRY_RUN: true first → Run `retryAdgRevisar()` (clears old v1 ADG_REVISAR tags & dry-runs).
+ *  6. Inspect Execution Log → flip DRY_RUN: false, Save, and keep your 5-minute `syncGmailToDrive` trigger.
  */
 
 const CONFIG = {
@@ -28,6 +32,7 @@ const CONFIG = {
   SEARCH_QUERY: 'in:inbox newer_than:30d has:attachment -label:ADG_MOVED -label:ADG_REVISAR',
   MAX_THREADS_PER_RUN: 5,       // Safe under Apps Script's 6-minute execution limit
   MIN_MATCH_CONFIDENCE: 0.78,
+  MIN_INLINE_IMAGE_BYTES: 15 * 1024, // Ignore tiny signature icons while catching pasted photos
   THUMB_BATCH_SIZE: 12,         // Lightweight thumbnails per Gemini call
   MAX_BATCHES_PER_ATT: 6,       // Up to 72 visual candidates per attachment
   MAX_RAW_FALLBACK_BYTES: 900 * 1024, // Only used if getThumbnail() returns null
@@ -36,17 +41,23 @@ const CONFIG = {
     MOVED: 'ADG_MOVED',
     REVIEW: 'ADG_REVISAR'
   },
-  // Existing active stock root folders (all organized into category subfolders)
+  // Deterministic branch signatures (checked before Gemini / folder fallback)
+  BRANCH_SIGNATURES: {
+    MATRIZ: ['matriz', 'adgmuebles.apizaco', 'juarez', '2414179350', '2411249836', 'atotonilco', 'tlaloc'],
+    SUCURSAL: ['sucursal', 'adgsucursal.apizaco', 'araceli', 'xicohtencatl', '2414179175', '2411326213']
+  },
+  // Existing LIVE active stock root folders (do NOT swap for frozen Dec-02 backup copies!)
   ACTIVE_STOCK_FOLDERS: [
     { id: '12IS15hmhU6ZobxElVWdxUFJuG9mgQFqF', name: 'SUCURSAL ACCESORIO', branch: 'SUCURSAL' },
     { id: '16xD4JiKdQaeNUZbNKtKVbVlqUYrHq5Gq', name: 'ACC.MATRIZ DISPONIBLE', branch: 'MATRIZ' },
     { id: '1fcQsVpHXAlGoR1LQGNn_2GEyyUvcpU7W', name: 'ACC. DISPONIBLE BODEGA A.D.G', branch: 'BODEGA' }
   ],
-  // Existing destination folders (NEVER creates duplicates)
+  // Existing LIVE destination folders (NEVER creates duplicates)
   DEST_FOLDERS: {
-    SUCURSAL_APARTADO: '15DIV4F-iL_5w_4LTsUmdh8u5WxfpHzhV',     // SUCURSAL ACC.APARTADO
-    MATRIZ_APARTADO: '1ZxYv1JWPZ9DQrwG_etltw8l7blzU9S70',       // MATRIZ ACC.APARTADO
-    LIQUIDACIONES_SUCURSAL: '1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S' // Liquidaciones Sucursal
+    SUCURSAL_APARTADO: '15DIV4F-iL_5w_4LTsUmdh8u5WxfpHzhV',      // SUCURSAL ACC.APARTADO (live)
+    MATRIZ_APARTADO: '1ZxYv1JWPZ9DQrwG_etltw8l7blzU9S70',        // MATRIZ ACC.APARTADO (live)
+    LIQUIDACIONES_SUCURSAL: '1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S', // Liquidaciones Sucursal (live)
+    LIQUIDACIONES_MATRIZ: '' // Optional: paste folder ID here if you create a Matriz liquidations folder
   },
   CATEGORY_HINT_LIST: [
     'AFRICANAS', 'ALAJEROS', 'ANIMALES', 'BOTONES', 'CANDELABROS', 'CARACOLES',
@@ -66,6 +77,23 @@ function norm_(s) {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function detectBranchFromEmail_(senderEmail, subject, body) {
+  const hay = norm_(senderEmail + ' ' + subject + ' ' + body);
+  const compactDigits = hay.replace(/\D+/g, '');
+  const matchAny = function (keys) {
+    return keys.some(function (k) {
+      const nk = norm_(k);
+      if (/^\d+$/.test(nk)) return compactDigits.indexOf(nk) !== -1;
+      return hay.indexOf(nk) !== -1;
+    });
+  };
+  const isM = matchAny(CONFIG.BRANCH_SIGNATURES.MATRIZ);
+  const isS = matchAny(CONFIG.BRANCH_SIGNATURES.SUCURSAL);
+  if (isM && !isS) return 'MATRIZ';
+  if (isS && !isM) return 'SUCURSAL';
+  return ''; // Ambiguous or neither → defer to Gemini / matched Drive folder origin
 }
 
 function getOrCreateLabel_(name) {
@@ -164,7 +192,7 @@ function classifyAttachmentWithGemini_(imageBlob, subject, body, senderEmail) {
     'Reglas:',
     '- "is_inventory_movement": true SOLO si el correo reporta un apartado, venta, liquidación o producto vendido.',
     '- "status": "APARTADO" si dice apartado / A/c / separa / reserva; "LIQUIDADO" si dice venta / vendido / liquidado / liquidación / pagado.',
-    '- "branch": "MATRIZ" si el remitente o texto indica Matriz; de lo contrario "SUCURSAL".',
+    '- "branch": "MATRIZ" si el remitente o texto indica Matriz/Av. Juárez/Atotonilco; "SUCURSAL" si indica Sucursal/Xicohténcatl/Apizaco/Araceli; vacío "" si NO está claro.',
     '- "nota": solo dígitos/código de la nota (ej. "0510"), vacío si no aparece.',
     '- "sku": clave/SKU si aparece (ej. "COM-01TUL" o "#163").',
     '- "item_code_digits": dígitos del código de artículo si se ve en la foto (ej. "163" si dice "#163"), NO confundir con precio "$590".',
@@ -353,7 +381,15 @@ function findMatchingStockFile_(attachmentBlob, info) {
 }
 
 function resolveDestFolderId_(status, branch) {
-  if (status === 'LIQUIDADO') return CONFIG.DEST_FOLDERS.LIQUIDACIONES_SUCURSAL;
+  if (status === 'LIQUIDADO') {
+    if (branch === 'MATRIZ' && CONFIG.DEST_FOLDERS.LIQUIDACIONES_MATRIZ) {
+      return CONFIG.DEST_FOLDERS.LIQUIDACIONES_MATRIZ;
+    }
+    if (branch === 'MATRIZ') {
+      Logger.log('  ℹ Aviso: No hay LIQUIDACIONES_MATRIZ configurada; usando Liquidaciones Sucursal.');
+    }
+    return CONFIG.DEST_FOLDERS.LIQUIDACIONES_SUCURSAL;
+  }
   return branch === 'MATRIZ' ? CONFIG.DEST_FOLDERS.MATRIZ_APARTADO : CONFIG.DEST_FOLDERS.SUCURSAL_APARTADO;
 }
 
@@ -483,10 +519,18 @@ function syncGmailToDrive() {
       const receivedAtMx = formatReceiptMx_(msgDate);
       const fileStamp = formatReceiptFileStamp_(msgDate);
 
-      const atts = (msg.getAttachments({ includeInlineImages: false }) || []).filter(function (a) {
-        return /^image\//i.test(a.getContentType() || '');
+      const atts = (msg.getAttachments({ includeInlineImages: true }) || []).filter(function (a) {
+        if (!/^image\//i.test(a.getContentType() || '')) return false;
+        try {
+          const sz = (typeof a.getSize === 'function') ? a.getSize() : a.getBytes().length;
+          return sz >= CONFIG.MIN_INLINE_IMAGE_BYTES;
+        } catch (e) {
+          return true;
+        }
       });
       if (!atts.length) return;
+
+      const textBranch = detectBranchFromEmail_(senderEmail, subject, body);
 
       atts.forEach(function (att) {
         try {
@@ -503,11 +547,12 @@ function syncGmailToDrive() {
           const isApartado = String(info.status || '').toUpperCase() === 'APARTADO' || /\b(apartad|a\/c|separa|reserva)\b/i.test(combinedTxt);
           const status = isApartado ? 'APARTADO' : 'VENTA';
           const pillLabel = isApartado ? 'APARTADO' : (/\bliquid/i.test(combinedTxt) ? 'LIQUIDADO' : 'VENTA');
-          const branch = String(info.branch || 'SUCURSAL').toUpperCase() === 'MATRIZ' ? 'MATRIZ' : 'SUCURSAL';
-          const notaPart = notaClean ? ('NOTA' + sanitizeFilePart_(notaClean, '')) : 'NOTA_SN';
-          const catPart = sanitizeFilePart_((info.categories || [])[0] || '', 'ACC');
-          const skuPart = sanitizeFilePart_(info.sku || info.short_description || catPart, 'ITEM');
-          const newName = pillLabel + '_' + notaPart + '_' + fileStamp + '_' + catPart + '_' + skuPart + '.png';
+
+          // Layer 1 (deterministic text/sender) → Layer 2 (Gemini) for search priority
+          const geminiBranch = String(info.branch || '').toUpperCase();
+          let preBranch = textBranch || ((geminiBranch === 'MATRIZ' || geminiBranch === 'SUCURSAL') ? geminiBranch : '');
+          let branchSource = textBranch ? 'correo/firma' : (preBranch ? 'Gemini' : '');
+          info.branch = preBranch || 'SUCURSAL';
 
           const match = findMatchingStockFile_(att, info);
           Logger.log('  → Match: ' + (match.file ? match.meta.name + ' (' + match.meta.folderPath + ')' : 'NINGUNO') + ' | conf=' + match.confidence.toFixed(2) + ' | ' + match.reason);
@@ -517,11 +562,27 @@ function syncGmailToDrive() {
             return;
           }
 
-          const destId = resolveDestFolderId_(status === 'APARTADO' ? 'APARTADO' : 'LIQUIDADO', branch);
+          // Layer 3: if email & Gemini were ambiguous, trust the matched active-stock root folder!
+          let finalBranch = preBranch;
+          if (!finalBranch && (match.meta.rootBranch === 'MATRIZ' || match.meta.rootBranch === 'SUCURSAL')) {
+            finalBranch = match.meta.rootBranch;
+            branchSource = 'carpeta-origen (' + match.meta.rootBranch + ')';
+          }
+          if (!finalBranch) {
+            finalBranch = 'SUCURSAL';
+            branchSource = 'default-sucursal';
+          }
+
+          const notaPart = notaClean ? ('NOTA' + sanitizeFilePart_(notaClean, '')) : 'NOTA_SN';
+          const catPart = sanitizeFilePart_((info.categories || [])[0] || '', 'ACC');
+          const skuPart = sanitizeFilePart_(info.sku || info.short_description || catPart, 'ITEM');
+          const newName = pillLabel + '_' + notaPart + '_' + fileStamp + '_' + finalBranch + '_' + catPart + '_' + skuPart + '.png';
+
+          const destId = resolveDestFolderId_(status === 'APARTADO' ? 'APARTADO' : 'LIQUIDADO', finalBranch);
           const destFolder = DriveApp.getFolderById(destId);
 
           if (CONFIG.DRY_RUN) {
-            Logger.log('  [DRY_RUN] Se estamparía "' + pillLabel + ' | NOTA ' + (notaClean || 'S/N') + ' | Recibido por correo: ' + receivedAtMx + '" y movería "' + match.meta.folderPath + '/' + match.meta.name + '" → "' + destFolder.getName() + '/' + newName + '"');
+            Logger.log('  [DRY_RUN] Rama=' + finalBranch + ' (' + branchSource + ') | Se estamparía "' + pillLabel + ' | NOTA ' + (notaClean || 'S/N') + ' | Recibido por correo: ' + receivedAtMx + '" y movería "' + match.meta.folderPath + '/' + match.meta.name + '" → "' + destFolder.getName() + '/' + newName + '"');
             return;
           }
 
@@ -540,7 +601,7 @@ function syncGmailToDrive() {
           }
 
           match.file.setTrashed(true);
-          Logger.log('  ✅ MOVIDO Y ESTAMPADO → ' + destFolder.getName() + '/' + newName + ' (original en papelera: ' + match.meta.id + ')');
+          Logger.log('  ✅ MOVIDO Y ESTAMPADO [' + finalBranch + ' vía ' + branchSource + '] → ' + destFolder.getName() + '/' + newName + ' (original en papelera: ' + match.meta.id + ')');
           threadMoved = true;
 
           notifyErpOptional_({
@@ -551,11 +612,14 @@ function syncGmailToDrive() {
             email_subject: subject,
             email_received_at: receivedAtMx,
             status: status === 'APARTADO' ? 'APARTADO' : 'LIQUIDADO',
+            branch: finalBranch,
             nota: notaClean,
             sku: info.sku || '',
             reason: (body || subject).slice(0, 400),
             from_folder: match.meta.folderPath,
             to_folder: destFolder.getName(),
+            drive_file_id: created.getId(),
+            drive_url: created.getUrl(),
             attachment_names: [newName],
             image_base64: Utilities.base64Encode(stampedBlob.getBytes()),
             mime_type: 'image/png'

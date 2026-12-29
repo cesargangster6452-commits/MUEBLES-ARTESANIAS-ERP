@@ -930,7 +930,7 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
       const status = isApartado ? 'APARTADO' : (isLiquidado ? 'LIQUIDADO' : 'GENERAL');
       const nota = String(b.nota || ext.nota || (subject.match(/\b(\d{3,5})\b/) || [])[1] || 'S/N').trim();
       const id = `MOV-WH-${nota.replace(/[^A-Za-z0-9]/g, '') || 'ADG'}-${Date.now().toString().slice(-5)}`;
-      const toFolder = status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal';
+      const toFolder = String(b.to_folder || '').trim() || (status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal');
 
       const nowIso = new Date().toISOString();
       const senderName = String(b.sender_name || accountLabel || 'Sucursal Apizaco').trim();
