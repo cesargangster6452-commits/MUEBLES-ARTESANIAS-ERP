@@ -1,20 +1,20 @@
 /**
- * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.2: 8 Live Roots + Flat Pools + Report-Only Fallback)
+ * A.D.G. Muebles & Artesanías — Gmail → Drive Photo Matcher (v2.3: 8 Live Roots + Ventas Matriz/Sucursal + 30d Apartado Stamper)
  * Runs 100% inside Google Apps Script under: mueblesadgoficial@gmail.com (NO spreadsheets required!)
  *
- * WHY v2.2:
+ * WHY v2.3:
  *  1. Searches ALL 8 live accessory roots (Santa Ana intentionally EXCLUDED!):
  *       - Category roots: SUCURSAL ACCESORIO, ACC.MATRIZ DISPONIBLE, ACC. DISPONIBLE BODEGA A.D.G,
  *         ACC.2026BODEGA OCTUBRE, ACC.2026 OFICINA OCTUBRE, ACC. PENDIENTE X REVISAR (pantallas)
  *       - Flat-image roots (no subfolders): ACC DE TIENDA DE MAT (59 imgs), ACC.QUE SE LLEVO DE SUC. REJAS (21 imgs)
- *     Uses category aliases (e.g. FRUTAS → manzanas/cerezas/piñas, ANIMALES → conejos/gatos/jirafas/osos/perros,
- *     LAMPARAS → pantallas) and lightweight Drive thumbnails (~20 KB) in batches of 12.
- *  2. Phase 1 checks matched category folders; Phase 2 checks flat/VARIEDAD/pendiente pools only if Phase 1 misses;
- *     Phase 3 runs a metadata-only Drive-wide hint search (logs folder name ONLY — NEVER moves or trashes!).
- *  3. Captures BOTH regular attachments AND inline/pasted photos (>= 15 KB; skips tiny email logos).
- *  4. 3-layer branch routing (MATRIZ vs SUCURSAL): email/text signatures → Gemini → matched Drive root folder.
- *  5. Stamps the solid Espresso/Gold top banner via Google Slides API, saves to existing live destination folder,
- *     verifies size >= 1000 bytes, trashes unstamped original (30-day recoverable), and optionally pings ERP webhook.
+ *  2. Dedicated destination folders (NEVER mixes Matriz sales into Sucursal!):
+ *       - MATRIZ:   APARTADO → MATRIZ ACC.APARTADO   | VENTA/LIQUIDADO → Ventas Matriz
+ *       - SUCURSAL: APARTADO → SUCURSAL ACC.APARTADO | VENTA/LIQUIDADO → Ventas Sucursal
+ *  3. 30-day coverage for BOTH email & Drive:
+ *       - `backfillLast30Days()` loops up to 4.5 min across all non-spam/trash last-30d mail (inbox + archived).
+ *       - `retryAdgRevisar()` clears old `ADG_REVISAR` tags from last 30d and runs `backfillLast30Days()`.
+ *       - `stampExistingApartadosLast30Days()` stamps any unstamped photo from the last 30d already sitting inside
+ *         `MATRIZ ACC.APARTADO` and `SUCURSAL ACC.APARTADO` (skips already-stamped files).
  *
  * ONE-TIME SETUP (https://script.google.com signed in as mueblesadgoficial@gmail.com):
  *  1. Replace ALL of Code.gs with this file and click Save (Ctrl+S).
@@ -22,16 +22,18 @@
  *  3. Left sidebar → Project Settings (gear) → Script Properties → Add:
  *       - GEMINI_API_KEY   = your Gemini API key from https://aistudio.google.com/apikey
  *       - ADG_SYNC_SECRET  = (optional) your Render ADG_SYNC_SECRET for ERP logs
- *  4. Confirm Editor access on "Liquidaciones Sucursal" (1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S).
- *  5. Keep DRY_RUN: true first → Run `retryAdgRevisar()` (clears old v1 ADG_REVISAR tags & dry-runs).
- *  6. Inspect Execution Log → flip DRY_RUN: false, Save, and keep your 5-minute `syncGmailToDrive` trigger.
+ *  4. Confirm Editor access on "Ventas Sucursal" (1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S)
+ *     and "Ventas Matriz" (18ZUHqQyoKkXczxIOGRJdnnByeP9BCYYD).
+ *  5. Keep DRY_RUN: true first → Run `retryAdgRevisar()` and `stampExistingApartadosLast30Days()`.
+ *  6. Inspect Execution Log → flip DRY_RUN: false, Save, re-run both once, and keep your 5-min `syncGmailToDrive` trigger.
  */
 
 const CONFIG = {
   DRY_RUN: true, // Flip to false after reviewing dry-run matches in Execution Log!
   ACCOUNT_EMAIL: 'mueblesadgoficial@gmail.com',
-  SEARCH_QUERY: 'in:inbox newer_than:30d has:attachment -label:ADG_MOVED -label:ADG_REVISAR',
-  MAX_THREADS_PER_RUN: 5,       // Safe under Apps Script's 6-minute execution limit
+  SEARCH_QUERY: 'newer_than:30d has:attachment -in:spam -in:trash -in:drafts -label:ADG_MOVED -label:ADG_REVISAR',
+  MAX_THREADS_PER_RUN: 5,       // Safe batch size per iteration
+  BACKFILL_MAX_RUNTIME_MS: 270000, // 4.5 min safe ceiling inside backfillLast30Days()
   MIN_MATCH_CONFIDENCE: 0.78,
   MIN_INLINE_IMAGE_BYTES: 15 * 1024, // Ignore tiny signature icons while catching pasted photos
   THUMB_BATCH_SIZE: 12,         // Lightweight thumbnails per Gemini call
@@ -59,12 +61,12 @@ const CONFIG = {
     { id: '1bAUzMXtcwBIqTBApB6i0bUjkZajWvDev', name: 'ACC.QUE SE LLEVO DE SUC. REJAS', branch: 'SUCURSAL', allowRootImages: true },
     { id: '1v3MdPfar7mqdeRUXd1rsAk3LxYRo5NxF', name: 'ACC. PENDIENTE X REVISAR', branch: 'BODEGA', includeAllSubfolders: true }
   ],
-  // Existing LIVE destination folders (NEVER creates duplicates)
+  // Existing LIVE destination folders (NEVER creates duplicates; NEVER mixes Matriz into Sucursal!)
   DEST_FOLDERS: {
-    SUCURSAL_APARTADO: '15DIV4F-iL_5w_4LTsUmdh8u5WxfpHzhV',      // SUCURSAL ACC.APARTADO (live)
-    MATRIZ_APARTADO: '1ZxYv1JWPZ9DQrwG_etltw8l7blzU9S70',        // MATRIZ ACC.APARTADO (live)
-    LIQUIDACIONES_SUCURSAL: '1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S', // Liquidaciones Sucursal (live)
-    LIQUIDACIONES_MATRIZ: '' // Optional: paste folder ID here if you create a Matriz liquidations folder
+    SUCURSAL_APARTADO: '15DIV4F-iL_5w_4LTsUmdh8u5WxfpHzhV', // SUCURSAL ACC.APARTADO (live)
+    MATRIZ_APARTADO: '1ZxYv1JWPZ9DQrwG_etltw8l7blzU9S70',   // MATRIZ ACC.APARTADO (live)
+    VENTAS_SUCURSAL: '1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S',   // Ventas Sucursal (live, renamed from Liquidaciones Sucursal)
+    VENTAS_MATRIZ: '18ZUHqQyoKkXczxIOGRJdnnByeP9BCYYD'      // Ventas Matriz (live, inside ACCESORIO MATRIZ)
   },
   CATEGORY_HINT_LIST: [
     'AFRICANAS', 'ALAJEROS', 'ANIMALES', 'BOTONES', 'CANDELABROS', 'CARACOLES',
@@ -81,7 +83,7 @@ const CONFIG = {
     lamparas: ['lamparas', 'pantallas'],
     pantallas: ['pantallas', 'lamparas']
   },
-  SKIP_FOLDER_REGEX: /(apartad|liquidac|vendid|editadas|respaldo|backup|ganancias|santa\s*ana)/i,
+  SKIP_FOLDER_REGEX: /(apartad|liquidac|ventas|vendid|editadas|respaldo|backup|ganancias|santa\s*ana)/i,
   GEMINI_MODELS: ['gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest'],
   ERP_WEBHOOK_URL: 'https://muebles-artesanias-erp.onrender.com/api/audit/ingest-webhook'
 };
@@ -474,13 +476,10 @@ function findMatchingStockFile_(attachmentBlob, info) {
 
 function resolveDestFolderId_(status, branch) {
   if (status === 'LIQUIDADO') {
-    if (branch === 'MATRIZ' && CONFIG.DEST_FOLDERS.LIQUIDACIONES_MATRIZ) {
-      return CONFIG.DEST_FOLDERS.LIQUIDACIONES_MATRIZ;
-    }
     if (branch === 'MATRIZ') {
-      Logger.log('  ℹ Aviso: No hay LIQUIDACIONES_MATRIZ configurada; usando Liquidaciones Sucursal.');
+      return CONFIG.DEST_FOLDERS.VENTAS_MATRIZ || ''; // NEVER route Matriz sales into Sucursal!
     }
-    return CONFIG.DEST_FOLDERS.LIQUIDACIONES_SUCURSAL;
+    return CONFIG.DEST_FOLDERS.VENTAS_SUCURSAL;
   }
   return branch === 'MATRIZ' ? CONFIG.DEST_FOLDERS.MATRIZ_APARTADO : CONFIG.DEST_FOLDERS.SUCURSAL_APARTADO;
 }
@@ -531,7 +530,7 @@ function stampTopBannerViaSlides_(imageBlob, meta) {
       .setBold(true)
       .setForegroundColor('#F8F5F0');
 
-    const subBox = slide.insertTextBox('Recibido por correo: ' + meta.receivedAtMx, 164, 30, 440, 22);
+    const subBox = slide.insertTextBox((meta.stampPrefix || 'Recibido por correo: ') + meta.receivedAtMx, 164, 30, 440, 22);
     subBox.getText().getTextStyle()
       .setFontFamily('Arial')
       .setFontSize(11)
@@ -671,6 +670,11 @@ function syncGmailToDrive() {
           const newName = pillLabel + '_' + notaPart + '_' + fileStamp + '_' + finalBranch + '_' + catPart + '_' + skuPart + '.png';
 
           const destId = resolveDestFolderId_(status === 'APARTADO' ? 'APARTADO' : 'LIQUIDADO', finalBranch);
+          if (!destId) {
+            Logger.log('  ⏸ OMITIDO (NO movido): Venta/Liquidación de ' + finalBranch + ' sin carpeta destino configurada. Original intacto: "' + match.meta.folderPath + '/' + match.meta.name + '"');
+            threadNeedsReview = true;
+            return;
+          }
           const destFolder = DriveApp.getFolderById(destId);
 
           if (CONFIG.DRY_RUN) {
@@ -728,23 +732,97 @@ function syncGmailToDrive() {
       else if (threadNeedsReview) thread.addLabel(reviewLabel);
     }
   });
+  return threads.length;
 }
 
 function backfillLast30Days() {
-  const remaining = GmailApp.search(CONFIG.SEARCH_QUERY, 0, 100).length;
-  Logger.log('[ADG Backfill 30d] Hilos pendientes encontrados (últimos 30 días): ' + remaining);
-  syncGmailToDrive();
+  const t0 = Date.now();
+  const initial = GmailApp.search(CONFIG.SEARCH_QUERY, 0, 100).length;
+  Logger.log('[ADG Backfill 30d] Hilos pendientes encontrados (últimos 30 días, inbox + archivados): ' + initial);
+  if (CONFIG.DRY_RUN) {
+    syncGmailToDrive();
+    Logger.log('[ADG Backfill 30d] DRY_RUN=true: solo se previsualizó 1 lote (máx ' + CONFIG.MAX_THREADS_PER_RUN + ' hilos).');
+    return;
+  }
+  let runs = 0;
+  while (Date.now() - t0 < CONFIG.BACKFILL_MAX_RUNTIME_MS) {
+    const processed = syncGmailToDrive();
+    runs++;
+    if (!processed) break;
+  }
   const after = GmailApp.search(CONFIG.SEARCH_QUERY, 0, 100).length;
-  Logger.log('[ADG Backfill 30d] Hilos pendientes restantes: ' + after);
+  Logger.log('[ADG Backfill 30d] Lotes corridos: ' + runs + ' | Hilos pendientes restantes: ' + after);
 }
 
 function retryAdgRevisar() {
   const reviewLabel = getOrCreateLabel_(CONFIG.LABELS.REVIEW);
-  const query = 'in:inbox newer_than:30d has:attachment label:' + CONFIG.LABELS.REVIEW + ' -label:' + CONFIG.LABELS.MOVED;
+  const query = 'newer_than:30d has:attachment -in:spam -in:trash label:' + CONFIG.LABELS.REVIEW + ' -label:' + CONFIG.LABELS.MOVED;
   const threads = GmailApp.search(query, 0, 100);
   Logger.log('[ADG Retry] Quitando ' + CONFIG.LABELS.REVIEW + ' de ' + threads.length + ' hilo(s) de los últimos 30 días...');
   threads.forEach(function (t) { t.removeLabel(reviewLabel); });
   backfillLast30Days();
+}
+
+/**
+ * Retroactively stamps ALL unstamped photos modified within the last 30 days
+ * already sitting inside MATRIZ ACC.APARTADO and SUCURSAL ACC.APARTADO.
+ * Skips anything already prefixed with APARTADO_, VENTA_, LIQUIDADO_, or TEST_STAMP_.
+ */
+function stampExistingApartadosLast30Days() {
+  const cutoffMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
+  const targets = [
+    { branch: 'MATRIZ', id: CONFIG.DEST_FOLDERS.MATRIZ_APARTADO },
+    { branch: 'SUCURSAL', id: CONFIG.DEST_FOLDERS.SUCURSAL_APARTADO }
+  ];
+  const alreadyStampedRe = /^(APARTADO|VENTA|LIQUIDADO|TEST_STAMP)_/i;
+  let found = 0;
+  let stamped = 0;
+
+  targets.forEach(function (t) {
+    const folder = DriveApp.getFolderById(t.id);
+    const files = folder.getFiles();
+    while (files.hasNext()) {
+      const f = files.next();
+      const mime = f.getMimeType() || '';
+      if (!/^image\//i.test(mime)) continue;
+      const name = f.getName() || '';
+      if (alreadyStampedRe.test(name)) continue;
+      const updated = f.getLastUpdated();
+      if (!updated || updated.getTime() < cutoffMs) continue;
+
+      found++;
+      const stampMx = formatReceiptMx_(updated);
+      const fileStamp = formatReceiptFileStamp_(updated);
+      const notaMatch = name.match(/(?:nota[\s\-_]*)([0-9]{2,6})/i);
+      const notaClean = notaMatch ? notaMatch[1] : '';
+      const notaPart = notaClean ? ('NOTA' + notaClean) : 'NOTA_SN';
+      const baseSlug = sanitizeFilePart_(name.replace(/\.[^.]+$/, ''), 'APARTADO');
+      const newName = 'APARTADO_' + notaPart + '_' + fileStamp + '_' + t.branch + '_' + baseSlug + '.png';
+
+      if (CONFIG.DRY_RUN) {
+        Logger.log('  [DRY_RUN 30d Apartado] ' + folder.getName() + '/' + name + ' → se estamparía "' + stampMx + '" como ' + newName);
+        continue;
+      }
+
+      const stampedBlob = stampTopBannerViaSlides_(f.getBlob(), {
+        status: 'APARTADO',
+        nota: notaClean,
+        sku: '',
+        short_description: name.replace(/\.[^.]+$/, '').slice(0, 28),
+        receivedAtMx: stampMx,
+        stampPrefix: 'En carpeta APARTADO: '
+      }).setName(newName);
+
+      const created = folder.createFile(stampedBlob);
+      if (!created || !created.getId() || created.getSize() < 1000) {
+        throw new Error('Falló la verificación de estampado para ' + name);
+      }
+      f.setTrashed(true);
+      stamped++;
+      Logger.log('  ✅ APARTADO 30d ESTAMPADO [' + t.branch + '] → ' + folder.getName() + '/' + newName + ' (original en papelera: ' + f.getId() + ')');
+    }
+  });
+  Logger.log('[ADG Apartados 30d] Encontrados sin sello (últimos 30d): ' + found + ' | Estampados: ' + stamped + ' (DRY_RUN=' + CONFIG.DRY_RUN + ')');
 }
 
 function testBannerStamp() {

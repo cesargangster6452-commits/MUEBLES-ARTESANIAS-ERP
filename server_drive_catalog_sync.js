@@ -1,7 +1,7 @@
 /**
  * Live Google Drive <-> A.D.G. ERP Catalog Sync & Image Proxy
  * - Scans SUCURSAL ACCESORIO (all 17 category subfolders) & FOTOS SELECIONADAS
- * - Tracks SUCURSAL ACC.APARTADO & Liquidaciones Sucursal to auto-hide apartados/vendidos
+ * - Tracks SUCURSAL ACC.APARTADO, MATRIZ ACC.APARTADO, Ventas Sucursal & Ventas Matriz to auto-hide apartados/vendidos
  * - Proxies live Drive images via /api/public/drive-image/:fileId?v=<modifiedMs>
  *   so editing/replacing a file in Drive updates the live catalog automatically.
  * - Triggers via: (1) 10-min cron + boot sync, (2) POST /api/catalog/drive-sync-webhook,
@@ -25,7 +25,7 @@ const DEFAULT_SYNC_CONFIG = {
   ].filter(Boolean),
   liquidacionesFolderIds: [
     process.env.GOOGLE_DRIVE_LIQUIDACIONES_SUCURSAL_ID || '1zrEOWQlHQU-OagTk1mqVPJHlEAPjd60S',
-    process.env.GOOGLE_DRIVE_LIQUIDACIONES_MATRIZ_ID || ''
+    process.env.GOOGLE_DRIVE_LIQUIDACIONES_MATRIZ_ID || '18ZUHqQyoKkXczxIOGRJdnnByeP9BCYYD'
   ].filter(Boolean),
   extraFolderIds: String(process.env.GOOGLE_DRIVE_CATALOG_EXTRA_FOLDERS || '')
     .split(',')
@@ -319,7 +319,7 @@ module.exports = function registerDriveCatalogSync(app, deps) {
               if (
                 DEFAULT_SYNC_CONFIG.apartadosFolderIds.includes(f.id) ||
                 DEFAULT_SYNC_CONFIG.liquidacionesFolderIds.includes(f.id) ||
-                /APARTAD|LIQUIDAC|VENDID|SANTA\s*ANA/i.test(f.name || '')
+                /APARTAD|LIQUIDAC|VENTAS|VENDID|SANTA\s*ANA/i.test(f.name || '')
               ) {
                 continue;
               }
@@ -722,7 +722,7 @@ module.exports = function registerDriveCatalogSync(app, deps) {
       let movementId = null;
       const isMatriz = /matriz/i.test(resolvedBranch);
       const toFolder = isVendido
-        ? (isMatriz ? 'Liquidaciones Matriz' : 'Liquidaciones Sucursal')
+        ? (isMatriz ? 'Ventas Matriz' : 'Ventas Sucursal')
         : (isMatriz ? 'MATRIZ ACC.APARTADO' : 'SUCURSAL ACC.APARTADO');
 
       try {

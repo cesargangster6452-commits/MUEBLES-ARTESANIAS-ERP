@@ -747,7 +747,7 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
       const emailSubject = String(b.email_subject || `${status} DE LA NOTA ${nota}`).trim();
       const emailReceivedAt = String(b.email_received_at || '').trim() || formatMxTimestamp();
       const fromFolder = String(b.from_folder || 'SUCURSAL ACCESORIO').trim();
-      const toFolder = String(b.to_folder || (status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal')).trim();
+      const toFolder = String(b.to_folder || (status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Ventas Sucursal')).trim();
       const reason = String(b.reason || `${emailSubject} — registrado con respaldo fotográfico.`).trim();
       const driveUrl = String(b.drive_url || '').trim();
       const id = `MOV-${nota.replace(/[^A-Za-z0-9]/g, '') || 'ADG'}-${Date.now().toString().slice(-5)}`;
@@ -930,7 +930,7 @@ Analiza esta foto de nota manuscrita o artículo movido y extrae EXCLUSIVAMENTE 
       const status = isApartado ? 'APARTADO' : (isLiquidado ? 'LIQUIDADO' : 'GENERAL');
       const nota = String(b.nota || ext.nota || (subject.match(/\b(\d{3,5})\b/) || [])[1] || 'S/N').trim();
       const id = `MOV-WH-${nota.replace(/[^A-Za-z0-9]/g, '') || 'ADG'}-${Date.now().toString().slice(-5)}`;
-      const toFolder = String(b.to_folder || '').trim() || (status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal');
+      const toFolder = String(b.to_folder || '').trim() || (status === 'APARTADO' ? 'SUCURSAL ACC.APARTADO' : 'Ventas Sucursal');
 
       const nowIso = new Date().toISOString();
       const senderName = String(b.sender_name || accountLabel || 'Sucursal Apizaco').trim();

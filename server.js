@@ -2849,7 +2849,7 @@ app.post('/api/ocr/procesar', requireAuth, requireAnyPermission('subirNotas', 'm
         const hhmm = nowMx.toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hour12: false });
         const mxStamp = `${dd}-${mm}-${yyyy} ${hhmm} MX`;
         const statusLabel = isApartado ? 'APARTADO' : 'LIQUIDADO';
-        const toFolder = isApartado ? 'SUCURSAL ACC.APARTADO' : 'Liquidaciones Sucursal';
+        const toFolder = isApartado ? 'SUCURSAL ACC.APARTADO' : 'Ventas Sucursal';
         db.prepare(`
           INSERT INTO audit_movement_log (
             id, nota, sku, item_description, price_mxn, status, reason,
